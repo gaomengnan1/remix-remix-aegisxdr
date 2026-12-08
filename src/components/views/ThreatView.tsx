@@ -22,7 +22,7 @@ export function ThreatView({ activeSubId, onNavigate }: ThreatViewProps) {
       <BlockLogsView
         activeSubId={activeSubId}
         onTabNavigate={(tab: BlockLogsTab) =>
-          onNavigate('threat', tab === 'ndr' ? 'block-logs-ndr' : 'block-logs-policy')
+          onNavigate('risk-governance', tab === 'ndr' ? 'block-logs-ndr' : 'block-logs-policy')
         }
       />
     );

@@ -1,55 +1,36 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, useReducedMotion } from 'motion/react';
 import {
   ArrowDown,
   ArrowRight,
-  Award,
   BellRing,
   Check,
   CheckCircle2,
   ChevronDown,
-  ChevronRight,
-  Copy,
+  ChevronUp,
   Download,
-  Eye,
-  EyeOff,
-  Flame,
   Globe,
-  History,
   KeyRound,
-  ListFilter,
-  Minimize2,
   Network,
-  PanelLeftOpen,
   Radar,
-  RotateCcw,
   Search,
   Server,
   ShieldAlert,
   ShieldBan,
-  ShieldCheck,
   Undo2,
-  Wrench,
   X,
 } from 'lucide-react';
 import { VULN_LEVEL_META, VulnLevel, VulnLevelText } from '../common/SecurityPrimitives';
 import {
   AegisButton,
-  AegisEmptyState,
   AegisInput,
-  AegisModal,
-  AegisPagination,
-  AegisSelect,
   AegisToastItem,
   AegisToastTone,
   AegisToastViewport,
 } from '../ui';
-import {
-  AttackPath3DTopology,
+import type {
   SubnetId,
   SubnetSummary,
-  VerticalAttackPathTopology,
 } from './AttackPath3DTopology';
 import {
   ConvergenceMethod,
@@ -60,29 +41,13 @@ import {
 } from './MicroSegmentationDrawer';
 import { microSegPolicyKey, normalizePolicySource } from './microSegPolicies';
 import type { MicroSegDispatch, MicroSegPolicy, MicroSegPolicyInput } from './microSegPolicies';
+import { TwoHighOneWeakListSection } from './TwoHighOneWeakListSection';
+import {
+  TwoHighOneWeakDetailDrawer,
+  TwoHighOneWeakDetailTarget,
+} from './TwoHighOneWeakDetailDrawer';
 
 type PortType = '缓存中间件' | '数据库' | '远程管理' | '容器编排' | 'Web服务';
-
-function FullscreenFocusIcon({ className = 'w-3.5 h-3.5' }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={className}
-      aria-hidden="true"
-    >
-      <path d="M2.5 5.75V3.5a1 1 0 0 1 1-1H5.75" />
-      <path d="M10.25 2.5h2.25a1 1 0 0 1 1 1v2.25" />
-      <path d="M13.5 10.25v2.25a1 1 0 0 1-1 1h-2.25" />
-      <path d="M5.75 13.5H3.5a1 1 0 0 1-1-1v-2.25" />
-      <rect x="5.5" y="5.5" width="5" height="5" rx="1" strokeWidth="1.25" />
-    </svg>
-  );
-}
 type RuleMode = 'alert' | 'block';
 type VulnRuleType = '暂无规则' | '告警' | '阻断';
 type VulnLifecycleState =
@@ -549,8 +514,10 @@ const INITIAL_IP_ASSETS: IpRiskAsset[] = [
         linkedPort: 6379,
         description: '特制 Lua 脚本调用 bit 库参数可导致栈溢出并触发任意指令执行。',
         remediation: '下发 Lua 命令入向阻断策略并排期升级至 Redis 7.2.6+',
-        lifecycleState: '未处置',
-        status: 'open',
+        ruleAction: 'block',
+        ruleType: '阻断',
+        lifecycleState: '已下发规则',
+        status: 'mitigated',
       },
       {
         id: 'v-103',
@@ -563,8 +530,10 @@ const INITIAL_IP_ASSETS: IpRiskAsset[] = [
         linkedPort: 6379,
         description: '执行特制 HINCRBYFLOAT 参数可触发堆内存越界写入与权限提升风险。',
         remediation: '升级 Redis 至 >= 6.2.12 并禁用公网映射入口',
-        lifecycleState: '未处置',
-        status: 'open',
+        ruleAction: 'alert',
+        ruleType: '告警',
+        lifecycleState: '已下发规则',
+        status: 'mitigated',
       },
       {
         id: 'v-104',
@@ -766,8 +735,10 @@ const INITIAL_IP_ASSETS: IpRiskAsset[] = [
         linkedPort: 445,
         description: '处理特制压缩 SMBv3 数据包时发生内存越界写入，可致蠕虫级远程代码执行。',
         remediation: '立即收敛 445 暴露面并安装 KB4551762 累计更新',
-        lifecycleState: '未处置',
-        status: 'open',
+        ruleAction: 'block',
+        ruleType: '阻断',
+        lifecycleState: '已下发规则',
+        status: 'mitigated',
       },
       {
         id: 'v-403',
@@ -977,8 +948,10 @@ const INITIAL_IP_ASSETS: IpRiskAsset[] = [
         linkedPort: 9200,
         description: '老旧日志集群依赖的 Log4j2 组件未打补丁，外部恶意请求可触发远程加载执行。',
         remediation: '升级集群至 Elasticsearch >= 7.17.16 并下发边界 IPS 阻断规则',
-        lifecycleState: '未处置',
-        status: 'open',
+        ruleAction: 'alert',
+        ruleType: '告警',
+        lifecycleState: '已下发规则',
+        status: 'mitigated',
       },
       {
         id: 'v-502',
@@ -1374,19 +1347,46 @@ function buildScaleIpAssets(base: IpRiskAsset[], extraCount = 233): IpRiskAsset[
     if (hasVuln) {
       const vId1 = `v-gen-${seq}-1`;
       primaryLinkedIds.push(vId1);
+      const sev1: VulnLevel =
+        isDirectPublic && profile.severity === 'high' ? 'urgent' : profile.severity;
+      const isKeyVulnFixed = sev1 === 'key-vuln' && idx % 9 === 0;
+      const seedRule1: RuleMode | undefined =
+        sev1 === 'key-vuln' && !isKeyVulnFixed
+          ? seq % 5 === 0
+            ? 'block'
+            : seq % 5 === 2
+            ? 'alert'
+            : undefined
+          : undefined;
       vulns.push({
         id: vId1,
         cve: profile.cve,
         title: profile.vulnTitle,
-        severity: isDirectPublic && profile.severity === 'high' ? 'urgent' : profile.severity,
+        severity: sev1,
         cvss: profile.cvss,
         hasExp: profile.hasExp && idx % 2 === 0,
         component: profile.service,
         linkedPort: profile.port,
         description: `${profile.service} 当前版本存在已知安全缺陷，建议联动阻断并利用微隔离收敛端口暴露面。`,
         remediation: `收敛 :${profile.port} 暴露面并升级 ${profile.service.split(' ')[0]} 至最新安全基线版本`,
-        lifecycleState: isConvergedAsset ? '暴露面已收敛' : '未处置',
-        status: isConvergedAsset ? 'converged' : 'open',
+        ruleAction: seedRule1,
+        ruleType: seedRule1 === 'block' ? '阻断' : seedRule1 === 'alert' ? '告警' : undefined,
+        lifecycleState: isKeyVulnFixed
+          ? '已修复'
+          : seedRule1
+          ? '已下发规则'
+          : isConvergedAsset
+          ? '暴露面已收敛'
+          : '未处置',
+        lastVerifyResult: isKeyVulnFixed ? 'fixed' : undefined,
+        lastVerifyAt: isKeyVulnFixed ? '09:42' : undefined,
+        status: isKeyVulnFixed
+          ? 'resolved'
+          : seedRule1
+          ? 'mitigated'
+          : isConvergedAsset
+          ? 'converged'
+          : 'open',
       });
     }
 
@@ -1465,6 +1465,14 @@ function buildScaleIpAssets(base: IpRiskAsset[], extraCount = 233): IpRiskAsset[
       if (hasVuln) {
         const auxVulnId = `v-gen-${seq}-aux`;
         auxVulnIds.push(auxVulnId);
+        const auxSeedRule: RuleMode | undefined =
+          !isConvergedAsset && auxPort === 22
+            ? (seq + 1) % 4 === 0
+              ? 'block'
+              : (seq + 1) % 4 === 2
+              ? 'alert'
+              : undefined
+            : undefined;
         vulns.push(
           auxPort === 22
             ? {
@@ -1479,8 +1487,15 @@ function buildScaleIpAssets(base: IpRiskAsset[], extraCount = 233): IpRiskAsset[
                 description:
                   'sshd 信号处理器存在条件竞争漏洞；虽无公网直连入口，但在同机跳板或内网横向可达情况下仍可触发远程代码执行。',
                 remediation: '升级 OpenSSH 至安全版本，并通过微隔离限制仅运维堡垒机访问 :22',
-                lifecycleState: isConvergedAsset ? '暴露面已收敛' : '未处置',
-                status: isConvergedAsset ? 'converged' : 'open',
+                ruleAction: auxSeedRule,
+                ruleType:
+                  auxSeedRule === 'block' ? '阻断' : auxSeedRule === 'alert' ? '告警' : undefined,
+                lifecycleState: isConvergedAsset
+                  ? '暴露面已收敛'
+                  : auxSeedRule
+                  ? '已下发规则'
+                  : '未处置',
+                status: isConvergedAsset ? 'converged' : auxSeedRule ? 'mitigated' : 'open',
               }
             : {
                 id: auxVulnId,
@@ -1520,6 +1535,7 @@ function buildScaleIpAssets(base: IpRiskAsset[], extraCount = 233): IpRiskAsset[
       });
     }
 
+    const isWeakPwdResolved = hasWeakPwd && idx % 11 === 0;
     const weakPasswords: IpWeakPwdRisk[] = hasWeakPwd
       ? [
           {
@@ -1531,8 +1547,8 @@ function buildScaleIpAssets(base: IpRiskAsset[], extraCount = 233): IpRiskAsset[
             rawSecret: 'Ops@2024',
             description: '基线巡检命中常用年限组合弱口令字典。',
             remediation: '立即变更为 >= 16 位随机强口令并开启登录失败锁定',
-            notified: idx % 4 === 1,
-            status: 'open',
+            notified: isWeakPwdResolved || idx % 4 === 1,
+            status: isWeakPwdResolved ? 'resolved' : 'open',
           },
         ]
       : [];
@@ -1745,32 +1761,38 @@ function sortAssetVulns(vulns: IpVulnRisk[]): IpVulnRisk[] {
   });
 }
 
+type RiskOverviewTab = 'key-vuln' | 'high-port' | 'weak-pwd';
+type VulnRuleFilter = 'all' | 'no-rule' | 'has-rule' | 'block' | 'alert';
+
 export function TwoHighOneWeakView() {
-  const prefersReducedMotion = Boolean(useReducedMotion());
   const [assets, setAssets] = useState<IpRiskAsset[]>(ALL_SEED_ASSETS);
   const [policies, setPolicies] = useState<MicroSegPolicy[]>(SEED_MICRO_SEG_POLICIES);
   const policiesRef = useRef(policies);
   const [trackedAssetId, setTrackedAssetId] = useState<string>(ALL_SEED_ASSETS[0].id);
-  const [expandedAssetId, setExpandedAssetId] = useState<string | null>(null);
-  const [showAllInCard, setShowAllInCard] = useState(false);
-  const [cardFocusMap, setCardFocusMap] = useState<
-    Record<string, 'all' | 'ports' | 'vulns' | 'weak'>
-  >({});
-  const [cardExpandedListsMap, setCardExpandedListsMap] = useState<
-    Record<string, { ports?: boolean; vulns?: boolean; weak?: boolean }>
-  >({});
+
+  // 独立拆分的风险治理 Tab（默认选中「关键漏洞」）与处置状态筛选（待处置 / 已处置）
+  const [activeTab, setActiveTab] = useState<RiskOverviewTab>('key-vuln');
+  const [dispositionFilter, setDispositionFilter] = useState<'pending' | 'resolved'>('pending');
 
   // 多维筛选、排序与分页
   const [search, setSearch] = useState('');
-  const [filterKeyVuln, setFilterKeyVuln] = useState(false);
-  const [filterHighPort, setFilterHighPort] = useState(false);
-  const [filterWeakPwd, setFilterWeakPwd] = useState(false);
-  const [vulnLevelFilter, setVulnLevelFilter] = useState<'all' | VulnLevel>('all');
-  const [portTypeFilter, setPortTypeFilter] = useState<'all' | PortType>('all');
-  const [agentFilter, setAgentFilter] = useState<'all' | 'installed'>('all');
   const [subnetFilter, setSubnetFilter] = useState<'all' | SubnetId>('all');
-  const [sortBy, setSortBy] = useState<'risk' | 'linked-vulns' | 'count'>('risk');
-  const [onlyUnresolved, setOnlyUnresolved] = useState(false);
+
+  // 关键漏洞独立筛选与排序
+  const [vulnRuleFilter, setVulnRuleFilter] = useState<VulnRuleFilter>('all');
+  const [vulnExpOnly, setVulnExpOnly] = useState(false);
+  const [vulnSortBy, setVulnSortBy] = useState<'cvss' | 'no-rule-first' | 'has-rule-first' | 'ip'>('cvss');
+
+  // 高危端口独立筛选与排序
+  const [portTypeFilter, setPortTypeFilter] = useState<'all' | PortType>('all');
+  const [portExposureFilter, setPortExposureFilter] = useState<'all' | 'public' | 'lateral'>('all');
+  const [agentFilter, setAgentFilter] = useState<'all' | 'installed' | 'uninstalled'>('all');
+  const [portSortBy, setPortSortBy] = useState<'linked-vulns' | 'public-first' | 'port'>('linked-vulns');
+
+  // 弱口令独立筛选与排序
+  const [weakNotifyFilter, setWeakNotifyFilter] = useState<'all' | 'unnotified' | 'notified'>('all');
+  const [weakSortBy, setWeakSortBy] = useState<'unnotified-first' | 'ip'>('unnotified-first');
+
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -1803,16 +1825,18 @@ export function TwoHighOneWeakView() {
     targetIds: string[];
   } | null>(null);
 
-  // 单 IP 卡片全屏专注观看与处置模式
-  const [fullscreenAssetId, setFullscreenAssetId] = useState<string | null>(null);
-  const [fullscreenTopologyCollapsed, setFullscreenTopologyCollapsed] = useState(false);
-
   const [verifyModal, setVerifyModal] = useState<{
     assetId: string;
     riskId: string;
     kind: 'vuln' | 'weak-password';
     result: 'pending' | 'exists' | 'not-exists';
   } | null>(null);
+
+  // 单条风险详情抽屉（关键漏洞 / 高危端口 / 弱口令）
+  const [detailTarget, setDetailTarget] = useState<TwoHighOneWeakDetailTarget | null>(null);
+
+  // 顶部指标概览默认收起，点击可一键展开四张指标卡
+  const [kpiCollapsed, setKpiCollapsed] = useState(true);
 
   // 关键漏洞单按钮规则策略选择菜单（阻断 / 告警）
   const [rulePickerMenu, setRulePickerMenu] = useState<{
@@ -1856,39 +1880,6 @@ export function TwoHighOneWeakView() {
       timersRef.current.forEach((id) => window.clearTimeout(id));
     };
   }, []);
-
-  useEffect(() => {
-    if (!fullscreenAssetId) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.key === 'Escape' &&
-        !microSegState.open &&
-        !containModal &&
-        !verifyModal &&
-        !rulePickerMenu &&
-        !portVulnPopover &&
-        !portExposurePopover
-      ) {
-        setFullscreenAssetId(null);
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [
-    fullscreenAssetId,
-    microSegState.open,
-    containModal,
-    verifyModal,
-    rulePickerMenu,
-    portVulnPopover,
-    portExposurePopover,
-  ]);
 
   useEffect(() => {
     if (!portExposurePopover) return;
@@ -1993,12 +1984,6 @@ export function TwoHighOneWeakView() {
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [verifyModal]);
 
-  const openFullscreenAsset = (assetId: string) => {
-    setTrackedAssetId(assetId);
-    setFullscreenTopologyCollapsed(false);
-    setFullscreenAssetId(assetId);
-  };
-
   const scheduleTimer = (fn: () => void, ms: number) => {
     const id = window.setTimeout(fn, ms);
     timersRef.current.push(id);
@@ -2098,162 +2083,346 @@ export function TwoHighOneWeakView() {
     };
   }, [assetsWithMetrics, assets]);
 
-  const filteredIpList = useMemo(() => {
+  // 拆分为独立单条数据：关键漏洞 / 高危端口 / 弱口令
+  const allKeyVulnItems = useMemo(() => {
+    const items: Array<{ asset: IpRiskAsset; vuln: IpVulnRisk; ruleType: VulnRuleType }> = [];
+    assets.forEach((asset) => {
+      asset.vulns.forEach((vuln) => {
+        if (vuln.severity === 'key-vuln') {
+          items.push({ asset, vuln, ruleType: getVulnRuleType(vuln) });
+        }
+      });
+    });
+    return items;
+  }, [assets]);
+
+  const allHighPortItems = useMemo(() => {
+    const items: Array<{
+      asset: IpRiskAsset;
+      port: IpPortRisk;
+      portInfo: ReturnType<typeof getPortDisplayMeta>;
+      portVulns: IpVulnRisk[];
+      publicEndpointCount: number;
+    }> = [];
+    assets.forEach((asset) => {
+      asset.ports.forEach((port) => {
+        const linkedSet = new Set(port.linkedVulnIds);
+        const portVulns = sortAssetVulns(asset.vulns.filter((v) => linkedSet.has(v.id)));
+        items.push({
+          asset,
+          port,
+          portInfo: getPortDisplayMeta(port, asset),
+          portVulns,
+          publicEndpointCount: port.publicEndpoints?.length ?? 0,
+        });
+      });
+    });
+    return items;
+  }, [assets]);
+
+  const allWeakPwdItems = useMemo(() => {
+    const items: Array<{ asset: IpRiskAsset; weak: IpWeakPwdRisk }> = [];
+    assets.forEach((asset) => {
+      asset.weakPasswords.forEach((weak) => {
+        items.push({ asset, weak });
+      });
+    });
+    return items;
+  }, [assets]);
+
+  // 三个 Tab 的计数（随当前「待处置 / 已处置」视图同步变化）
+  const tabCounts = useMemo(() => {
+    const isResolvedView = dispositionFilter === 'resolved';
+    return {
+      keyVuln: allKeyVulnItems.filter(({ vuln }) =>
+        isResolvedView ? vuln.status === 'resolved' : vuln.status !== 'resolved'
+      ).length,
+      highPort: allHighPortItems.filter(({ port }) =>
+        isResolvedView ? port.status === 'converged' : port.status === 'exposed'
+      ).length,
+      weakPwd: allWeakPwdItems.filter(({ weak }) =>
+        isResolvedView ? weak.status === 'resolved' : weak.status === 'open'
+      ).length,
+    };
+  }, [allKeyVulnItems, allHighPortItems, allWeakPwdItems, dispositionFilter]);
+
+  // 顶部四联 KPI 统计：
+  // - 关键漏洞已处置 = 漏洞状态变为「已修复」(status === 'resolved')
+  // - 高危端口已处置 = 端口已完成微隔离收敛 (status === 'converged')
+  // - 弱口令已处置 = 验证不存在弱口令并关闭 (status === 'resolved')
+  const kpiStats = useMemo(() => {
+    const pendingKeyVulns = allKeyVulnItems.filter(({ vuln }) => vuln.status !== 'resolved');
+    const keyVulnNoRule = pendingKeyVulns.filter(({ ruleType }) => ruleType === '暂无规则').length;
+    const keyVulnBlock = pendingKeyVulns.filter(({ ruleType }) => ruleType === '阻断').length;
+    const keyVulnAlert = pendingKeyVulns.filter(({ ruleType }) => ruleType === '告警').length;
+    const keyVulnsResolved = allKeyVulnItems.filter(({ vuln }) => vuln.status === 'resolved').length;
+
+    const exposedPorts = allHighPortItems.filter(({ port }) => port.status === 'exposed');
+    const highPortPublic = exposedPorts.filter(({ publicEndpointCount }) => publicEndpointCount > 0).length;
+    const highPortLateral = exposedPorts.length - highPortPublic;
+    const portsConverged = allHighPortItems.filter(({ port }) => port.status === 'converged').length;
+
+    const openWeakPwds = allWeakPwdItems.filter(({ weak }) => weak.status === 'open');
+    const weakPwdUnnotified = openWeakPwds.filter(({ weak }) => !weak.notified).length;
+    const weakPwdNotified = openWeakPwds.length - weakPwdUnnotified;
+    const weakPwdsResolved = allWeakPwdItems.filter(({ weak }) => weak.status === 'resolved').length;
+
+    return {
+      keyVulnOpen: pendingKeyVulns.length,
+      keyVulnNoRule,
+      keyVulnBlock,
+      keyVulnAlert,
+      keyVulnsResolved,
+      highPortExposed: exposedPorts.length,
+      highPortPublic,
+      highPortLateral,
+      portsConverged,
+      weakPwdOpen: openWeakPwds.length,
+      weakPwdUnnotified,
+      weakPwdNotified,
+      weakPwdsResolved,
+      totalResolved: keyVulnsResolved + portsConverged + weakPwdsResolved,
+    };
+  }, [allKeyVulnItems, allHighPortItems, allWeakPwdItems]);
+
+  // 关键漏洞基线筛选（在应用规则筛选前，用于展示规则筛选各维度的准确计数）
+  const baseFilteredKeyVulns = useMemo(() => {
     const q = search.trim().toLowerCase();
-
-    const list = assetsWithMetrics.filter(({ asset, metrics }) => {
-      if (onlyUnresolved && metrics.isFullyConverged) return false;
-      if (subnetFilter !== 'all' && asset.subnet !== subnetFilter) return false;
-
-      // 多维风险勾选过滤（满足 1.6.3-1.3）
-      if (filterKeyVuln && !metrics.hasKeyVulnAlert) return false;
-      if (filterHighPort && metrics.openPortsCount === 0) return false;
-      if (filterWeakPwd && metrics.openWeakPwdsCount === 0) return false;
-
-      // 漏洞等级过滤
-      if (
-        vulnLevelFilter !== 'all' &&
-        !asset.vulns.some((v) => v.status === 'open' && v.severity === vulnLevelFilter)
-      ) {
+    return allKeyVulnItems.filter(({ asset, vuln }) => {
+      if (dispositionFilter === 'resolved' ? vuln.status !== 'resolved' : vuln.status === 'resolved') {
         return false;
       }
-
-      // 端口类型过滤
-      if (
-        portTypeFilter !== 'all' &&
-        !asset.ports.some((p) => p.status === 'exposed' && p.portType === portTypeFilter)
-      ) {
-        return false;
-      }
-
-      // Agent 安装状态过滤
-      if (agentFilter === 'installed' && !asset.agentInstalled) return false;
-
-      // 关键词搜索（IP、系统/主机名、组件、漏洞名称/CVE、端口、责任人）
+      if (vulnExpOnly && !vuln.hasExp) return false;
       if (q) {
         const hit =
           asset.ip.toLowerCase().includes(q) ||
-          asset.subnet.toLowerCase().includes(q) ||
           asset.hostname.toLowerCase().includes(q) ||
-          asset.protocol.toLowerCase().includes(q) ||
-          asset.component.toLowerCase().includes(q) ||
+          asset.businessUnit.toLowerCase().includes(q) ||
           asset.owner.toLowerCase().includes(q) ||
-          asset.vulns.some(
-            (v) => v.cve.toLowerCase().includes(q) || v.title.toLowerCase().includes(q)
-          ) ||
-          asset.ports.some(
-            (port) => String(port.port).includes(q) ||
-              port.publicEndpoints?.some((endpoint) => endpoint.toLowerCase().includes(q))
-          );
+          vuln.cve.toLowerCase().includes(q) ||
+          vuln.title.toLowerCase().includes(q) ||
+          vuln.component.toLowerCase().includes(q) ||
+          (vuln.linkedPort ? String(vuln.linkedPort).includes(q) : false);
+        if (!hit) return false;
+      }
+      return true;
+    });
+  }, [allKeyVulnItems, dispositionFilter, vulnExpOnly, search]);
+
+  const vulnRuleFilterCounts = useMemo(() => {
+    let noRule = 0;
+    let hasRule = 0;
+    let block = 0;
+    let alert = 0;
+    baseFilteredKeyVulns.forEach(({ ruleType }) => {
+      if (ruleType === '暂无规则') {
+        noRule += 1;
+      } else {
+        hasRule += 1;
+        if (ruleType === '阻断') block += 1;
+        if (ruleType === '告警') alert += 1;
+      }
+    });
+    return {
+      all: baseFilteredKeyVulns.length,
+      noRule,
+      hasRule,
+      block,
+      alert,
+    };
+  }, [baseFilteredKeyVulns]);
+
+  const filteredKeyVulns = useMemo(() => {
+    const list = baseFilteredKeyVulns.filter(({ ruleType }) => {
+      if (vulnRuleFilter === 'no-rule') return ruleType === '暂无规则';
+      if (vulnRuleFilter === 'has-rule') return ruleType !== '暂无规则';
+      if (vulnRuleFilter === 'block') return ruleType === '阻断';
+      if (vulnRuleFilter === 'alert') return ruleType === '告警';
+      return true;
+    });
+
+    const statusWeight = (s: IpVulnRisk['status']) =>
+      s === 'open' ? 3 : s === 'mitigated' ? 2 : s === 'converged' ? 1 : 0;
+
+    return [...list].sort((a, b) => {
+      if (vulnSortBy === 'no-rule-first') {
+        const diff =
+          (a.ruleType === '暂无规则' ? 0 : 1) - (b.ruleType === '暂无规则' ? 0 : 1);
+        if (diff !== 0) return diff;
+        return b.vuln.cvss - a.vuln.cvss;
+      }
+      if (vulnSortBy === 'has-rule-first') {
+        const diff =
+          (a.ruleType !== '暂无规则' ? 0 : 1) - (b.ruleType !== '暂无规则' ? 0 : 1);
+        if (diff !== 0) return diff;
+        return b.vuln.cvss - a.vuln.cvss;
+      }
+      if (vulnSortBy === 'ip') {
+        const ipDiff = a.asset.ip.localeCompare(b.asset.ip, undefined, { numeric: true });
+        if (ipDiff !== 0) return ipDiff;
+        return b.vuln.cvss - a.vuln.cvss;
+      }
+      const cvssDiff = b.vuln.cvss - a.vuln.cvss;
+      if (cvssDiff !== 0) return cvssDiff;
+      const expDiff = (b.vuln.hasExp ? 1 : 0) - (a.vuln.hasExp ? 1 : 0);
+      if (expDiff !== 0) return expDiff;
+      return statusWeight(b.vuln.status) - statusWeight(a.vuln.status);
+    });
+  }, [baseFilteredKeyVulns, vulnRuleFilter, vulnSortBy]);
+
+  // 高危端口单条筛选与排序
+  const filteredHighPorts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = allHighPortItems.filter(({ asset, port, portInfo, publicEndpointCount }) => {
+      if (dispositionFilter === 'resolved' ? port.status !== 'converged' : port.status !== 'exposed') {
+        return false;
+      }
+      if (portTypeFilter !== 'all' && port.portType !== portTypeFilter) return false;
+      if (portExposureFilter === 'public' && publicEndpointCount === 0) return false;
+      if (portExposureFilter === 'lateral' && publicEndpointCount > 0) return false;
+      if (agentFilter === 'installed' && !asset.agentInstalled) return false;
+      if (agentFilter === 'uninstalled' && asset.agentInstalled) return false;
+      if (q) {
+        const hit =
+          asset.ip.toLowerCase().includes(q) ||
+          asset.hostname.toLowerCase().includes(q) ||
+          asset.businessUnit.toLowerCase().includes(q) ||
+          asset.owner.toLowerCase().includes(q) ||
+          String(port.port).includes(q) ||
+          port.portType.toLowerCase().includes(q) ||
+          portInfo.service.toLowerCase().includes(q) ||
+          portInfo.protocol.toLowerCase().includes(q) ||
+          Boolean(port.publicEndpoints?.some((ep) => ep.toLowerCase().includes(q)));
         if (!hit) return false;
       }
       return true;
     });
 
     return [...list].sort((a, b) => {
-      if (sortBy === 'linked-vulns') {
-        const diff = b.metrics.maxPortLinkedVulns - a.metrics.maxPortLinkedVulns;
-        if (diff !== 0) return diff;
-        const totalDiff = b.metrics.totalPortLinkedVulns - a.metrics.totalPortLinkedVulns;
-        if (totalDiff !== 0) return totalDiff;
+      if (portSortBy === 'public-first') {
+        const pubDiff = (b.publicEndpointCount > 0 ? 1 : 0) - (a.publicEndpointCount > 0 ? 1 : 0);
+        if (pubDiff !== 0) return pubDiff;
+        return b.portVulns.length - a.portVulns.length;
       }
-      if (sortBy === 'count') {
-        const diff = b.metrics.activeRiskCount - a.metrics.activeRiskCount;
-        if (diff !== 0) return diff;
+      if (portSortBy === 'port') {
+        const pDiff = a.port.port - b.port.port;
+        if (pDiff !== 0) return pDiff;
+        return a.asset.ip.localeCompare(b.asset.ip, undefined, { numeric: true });
       }
-      return b.metrics.riskScore - a.metrics.riskScore;
+      const vulnDiff = b.portVulns.length - a.portVulns.length;
+      if (vulnDiff !== 0) return vulnDiff;
+      return (b.publicEndpointCount > 0 ? 1 : 0) - (a.publicEndpointCount > 0 ? 1 : 0);
     });
   }, [
-    assetsWithMetrics,
-    search,
-    filterKeyVuln,
-    filterHighPort,
-    filterWeakPwd,
-    vulnLevelFilter,
+    allHighPortItems,
+    dispositionFilter,
     portTypeFilter,
+    portExposureFilter,
     agentFilter,
-    subnetFilter,
-    sortBy,
-    onlyUnresolved,
+    search,
+    portSortBy,
   ]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredIpList.length / pageSize));
+  // 弱口令单条筛选与排序
+  const filteredWeakPwds = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = allWeakPwdItems.filter(({ asset, weak }) => {
+      if (dispositionFilter === 'resolved' ? weak.status !== 'resolved' : weak.status !== 'open') {
+        return false;
+      }
+      if (dispositionFilter === 'pending') {
+        if (weakNotifyFilter === 'unnotified' && weak.notified) return false;
+        if (weakNotifyFilter === 'notified' && !weak.notified) return false;
+      }
+      if (q) {
+        const hit =
+          asset.ip.toLowerCase().includes(q) ||
+          asset.hostname.toLowerCase().includes(q) ||
+          asset.businessUnit.toLowerCase().includes(q) ||
+          asset.owner.toLowerCase().includes(q) ||
+          weak.title.toLowerCase().includes(q) ||
+          weak.account.toLowerCase().includes(q) ||
+          weak.protocol.toLowerCase().includes(q);
+        if (!hit) return false;
+      }
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      if (weakSortBy === 'ip') {
+        return a.asset.ip.localeCompare(b.asset.ip, undefined, { numeric: true });
+      }
+      const notifyDiff = (a.weak.notified ? 1 : 0) - (b.weak.notified ? 1 : 0);
+      if (notifyDiff !== 0) return notifyDiff;
+      return a.asset.ip.localeCompare(b.asset.ip, undefined, { numeric: true });
+    });
+  }, [allWeakPwdItems, dispositionFilter, weakNotifyFilter, search, weakSortBy]);
+
+  const currentTabTotal =
+    activeTab === 'key-vuln'
+      ? filteredKeyVulns.length
+      : activeTab === 'high-port'
+      ? filteredHighPorts.length
+      : filteredWeakPwds.length;
+
+  const totalPages = Math.max(1, Math.ceil(currentTabTotal / pageSize));
   const safePage = Math.min(page, totalPages);
 
-  const paginatedIpList = useMemo(() => {
+  const paginatedKeyVulns = useMemo(() => {
     const start = (safePage - 1) * pageSize;
-    return filteredIpList.slice(start, start + pageSize);
-  }, [filteredIpList, safePage, pageSize]);
+    return filteredKeyVulns.slice(start, start + pageSize);
+  }, [filteredKeyVulns, safePage, pageSize]);
 
-  const pageStartIdx = filteredIpList.length === 0 ? 0 : (safePage - 1) * pageSize + 1;
-  const pageEndIdx = Math.min(filteredIpList.length, safePage * pageSize);
+  const paginatedHighPorts = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredHighPorts.slice(start, start + pageSize);
+  }, [filteredHighPorts, safePage, pageSize]);
+
+  const paginatedWeakPwds = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredWeakPwds.slice(start, start + pageSize);
+  }, [filteredWeakPwds, safePage, pageSize]);
 
   useEffect(() => {
     setPage(1);
   }, [
+    activeTab,
     search,
-    filterKeyVuln,
-    filterHighPort,
-    filterWeakPwd,
-    vulnLevelFilter,
+    dispositionFilter,
+    vulnRuleFilter,
+    vulnExpOnly,
+    vulnSortBy,
     portTypeFilter,
+    portExposureFilter,
     agentFilter,
-    subnetFilter,
-    sortBy,
-    onlyUnresolved,
+    portSortBy,
+    weakNotifyFilter,
+    weakSortBy,
   ]);
-
-  const trackedAssetEntry = useMemo(() => {
-    const found = filteredIpList.find((item) => item.asset.id === trackedAssetId);
-    if (found) return found;
-    if (paginatedIpList.length > 0) return paginatedIpList[0];
-    if (filteredIpList.length > 0) return filteredIpList[0];
-    return assetsWithMetrics[0];
-  }, [filteredIpList, paginatedIpList, trackedAssetId, assetsWithMetrics]);
-
-  useEffect(() => {
-    if (paginatedIpList.length > 0 && !paginatedIpList.some((x) => x.asset.id === trackedAssetId)) {
-      const firstOnPage = paginatedIpList[0];
-      setTrackedAssetId(firstOnPage.asset.id);
-    }
-  }, [paginatedIpList, trackedAssetId]);
-
-  const fullscreenEntry = useMemo(
-    () =>
-      fullscreenAssetId
-        ? assetsWithMetrics.find((item) => item.asset.id === fullscreenAssetId) ?? null
-        : null,
-    [fullscreenAssetId, assetsWithMetrics]
-  );
-  const fullscreenAllPorts = fullscreenEntry?.asset.ports ?? [];
-  const fullscreenExposedVulns = new Set(
-    fullscreenAllPorts.filter((port) => port.status === 'exposed').flatMap((port) => port.linkedVulnIds)
-  );
 
   const activeFilterCount = [
     Boolean(search.trim()),
-    filterKeyVuln,
-    filterHighPort,
-    filterWeakPwd,
-    vulnLevelFilter !== 'all',
-    portTypeFilter !== 'all',
-    agentFilter !== 'all',
-    subnetFilter !== 'all',
-    onlyUnresolved,
+    dispositionFilter === 'resolved',
+    activeTab === 'key-vuln' && vulnRuleFilter !== 'all',
+    activeTab === 'key-vuln' && vulnExpOnly,
+    activeTab === 'high-port' && portTypeFilter !== 'all',
+    activeTab === 'high-port' && portExposureFilter !== 'all',
+    activeTab === 'high-port' && agentFilter !== 'all',
+    activeTab === 'weak-pwd' && dispositionFilter === 'pending' && weakNotifyFilter !== 'all',
   ].filter(Boolean).length;
 
   const hasFilters = activeFilterCount > 0;
 
   const resetFilters = () => {
     setSearch('');
-    setFilterKeyVuln(false);
-    setFilterHighPort(false);
-    setFilterWeakPwd(false);
-    setVulnLevelFilter('all');
-    setPortTypeFilter('all');
-    setAgentFilter('all');
     setSubnetFilter('all');
-    setOnlyUnresolved(false);
+    setDispositionFilter('pending');
+    setVulnRuleFilter('all');
+    setVulnExpOnly(false);
+    setPortTypeFilter('all');
+    setPortExposureFilter('all');
+    setAgentFilter('all');
+    setWeakNotifyFilter('all');
     setPage(1);
   };
 
@@ -3264,39 +3433,100 @@ export function TwoHighOneWeakView() {
   };
 
   const handleExportCsv = () => {
-    const headers = [
-      'IP地址',
-      '所属网段',
-      '公网入口',
-      'Agent状态',
-      '主机名',
-      '业务归属',
-      '高危端口待治',
-      '端口最高关联漏洞数',
-      '待处置漏洞',
-      '已收敛漏洞',
-      '弱口令待治',
-      '综合风险值',
-      '责任人',
-    ];
     const escapeCell = (val: string | number) =>
       `"${String(val).replace(/"/g, '""')}"`;
 
-    const rows = filteredIpList.map(({ asset, metrics }) => [
-      asset.ip,
-      asset.subnet,
-      getAssetExternalEndpoint(asset),
-      asset.agentInstalled ? '已安装' : '未安装',
-      asset.hostname,
-      asset.businessUnit,
-      metrics.openPortsCount,
-      metrics.maxPortLinkedVulns,
-      metrics.openVulnsCount,
-      metrics.convergedVulnsCount,
-      metrics.openWeakPwdsCount,
-      metrics.riskScore,
-      asset.owner,
-    ]);
+    let headers: string[] = [];
+    let rows: Array<Array<string | number>> = [];
+    let fileSuffix = '';
+    let label = '';
+
+    if (activeTab === 'key-vuln') {
+      headers = [
+        '漏洞名称',
+        'CVE编号',
+        'CVSS',
+        'EXP',
+        '资产IP',
+        '主机名',
+        '端口',
+        '组件',
+        '漏洞状态',
+        '规则类型',
+        '责任人',
+      ];
+      rows = filteredKeyVulns.map(({ asset, vuln, ruleType }) => [
+        vuln.title,
+        vuln.cve,
+        vuln.cvss.toFixed(1),
+        vuln.hasExp ? '存在EXP' : '否',
+        asset.ip,
+        asset.hostname,
+        vuln.linkedPort ?? '通用组件',
+        vuln.component,
+        vuln.lifecycleState,
+        ruleType,
+        asset.owner,
+      ]);
+      fileSuffix = 'key-vulns';
+      label = '关键漏洞';
+    } else if (activeTab === 'high-port') {
+      headers = [
+        '资产IP',
+        '主机名',
+        '端口号',
+        '端口类型',
+        '服务',
+        '协议',
+        '版本',
+        '暴露状态',
+        '公网入口',
+        '关联漏洞数',
+        'Agent状态',
+        '处置状态',
+        '责任人',
+      ];
+      rows = filteredHighPorts.map(({ asset, port, portInfo, portVulns, publicEndpointCount }) => [
+        asset.ip,
+        asset.hostname,
+        port.port,
+        port.portType,
+        portInfo.service,
+        portInfo.protocol,
+        portInfo.version,
+        publicEndpointCount > 0 ? '互联网暴露' : '无公网暴露',
+        port.publicEndpoints?.join(' / ') || '无',
+        portVulns.length,
+        asset.agentInstalled ? '已安装' : '未安装',
+        port.status === 'converged' ? '已收敛' : '待收敛',
+        asset.owner,
+      ]);
+      fileSuffix = 'high-ports';
+      label = '高危端口';
+    } else {
+      headers = [
+        '弱口令描述',
+        '资产IP',
+        '主机名',
+        '账号',
+        '协议',
+        '通知状态',
+        '处置状态',
+        '责任人',
+      ];
+      rows = filteredWeakPwds.map(({ asset, weak }) => [
+        weak.title,
+        asset.ip,
+        asset.hostname,
+        weak.account,
+        weak.protocol,
+        weak.notified ? '已通知' : '未通知',
+        weak.status === 'resolved' ? '已验证关闭' : '待改密',
+        asset.owner,
+      ]);
+      fileSuffix = 'weak-passwords';
+      label = '弱口令';
+    }
 
     const csv =
       '\uFEFF' + [headers, ...rows].map((r) => r.map(escapeCell).join(',')).join('\n');
@@ -3304,7 +3534,7 @@ export function TwoHighOneWeakView() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `aegis-two-high-one-weak-ip-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `aegis-two-high-one-weak-${fileSuffix}-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -3312,8 +3542,8 @@ export function TwoHighOneWeakView() {
 
     pushToast(
       'success',
-      'IP 风险台账导出成功',
-      `已导出当前列表中的 ${filteredIpList.length} 台公网暴露资产治理记录。`
+      `${label}台账导出成功`,
+      `已导出当前列表中的 ${rows.length} 条${label}治理记录。`
     );
   };
 
@@ -3383,12 +3613,6 @@ export function TwoHighOneWeakView() {
   const handlePageChange = (nextPage: number) => {
     const clamped = Math.max(1, Math.min(totalPages, nextPage));
     setPage(clamped);
-    const start = (clamped - 1) * pageSize;
-    const firstOnNewPage = filteredIpList[start];
-    if (firstOnNewPage) {
-      setTrackedAssetId(firstOnNewPage.asset.id);
-    }
-    setExpandedAssetId(null);
     if (typeof document !== 'undefined') {
       document
         .getElementById('asset-governance-stage')
@@ -3399,43 +3623,51 @@ export function TwoHighOneWeakView() {
   const handlePageSizeChange = (nextSize: number) => {
     setPageSize(nextSize);
     setPage(1);
-    if (filteredIpList[0]) {
-      setTrackedAssetId(filteredIpList[0].asset.id);
-    }
-    setExpandedAssetId(null);
   };
 
   const focusAssetCard = (assetId: string) => {
-    const idxInFiltered = filteredIpList.findIndex((x) => x.asset.id === assetId);
-    if (idxInFiltered >= 0) {
-      const targetPage = Math.floor(idxInFiltered / pageSize) + 1;
-      if (targetPage !== safePage) setPage(targetPage);
-    }
+    const target = assets.find((a) => a.id === assetId);
     setTrackedAssetId(assetId);
-    setExpandedAssetId(assetId);
+    if (target) {
+      setSearch(target.ip);
+      setPage(1);
+    }
     if (typeof document !== 'undefined') {
       window.setTimeout(() => {
-        const targetEl =
-          document.getElementById(`asset-card-${assetId}`) ||
-          document.getElementById('asset-governance-stage');
-        targetEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        document
+          .getElementById('asset-governance-stage')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 60);
     }
   };
 
   return (
-    <div className="space-y-3.5">
-      {/* 紧凑页头 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-slate-800">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 min-w-0">
+    <div className="space-y-4">
+      {/* 极简页头 */}
+      <div className="flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-slate-800">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white font-display">
             两高一弱专项治理
           </h1>
-          <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
-            Neo4j 基线微隔离收敛 · 关键漏洞阻断 · 战果按等级实时量化
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            关键漏洞规则拦截与验证 · 高危端口微隔离收敛 · 弱口令限期改密闭环
           </span>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          <AegisButton
+            variant="ghost"
+            size="table"
+            leftIcon={
+              kpiCollapsed ? (
+                <ChevronDown className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronUp className="w-3.5 h-3.5" />
+              )
+            }
+            onClick={() => setKpiCollapsed((prev) => !prev)}
+          >
+            {kpiCollapsed ? '展开概览' : '收起概览'}
+          </AegisButton>
           <AegisButton
             variant="default"
             size="table"
@@ -3456,1914 +3688,492 @@ export function TwoHighOneWeakView() {
         </div>
       </div>
 
-      {/* 顶部一体化舞台：左侧紧凑 2.5D 拓扑 + 右侧融合「头号优先止血」与「收敛战果」 */}
-      <section
-        aria-label="2.5D 外部攻击路径与头号优先止血"
-        className="rounded-2xl bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] overflow-hidden grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_336px] xl:grid-cols-[minmax(0,1fr)_360px]"
-      >
-        <div className="p-3.5 min-w-0">
-          <AttackPath3DTopology
-            activeIp={trackedAssetEntry.asset.ip}
-            activeHostname={trackedAssetEntry.asset.hostname}
-            activeSubnet={trackedAssetEntry.asset.subnet}
-            activeExternalEndpoint={getAssetExternalEndpoint(trackedAssetEntry.asset)}
-            activeProtocol={trackedAssetEntry.asset.protocol}
-            isEntryExposed={trackedAssetEntry.metrics.openPublicPortsCount > 0}
-            isLateralExposed={trackedAssetEntry.metrics.openLateralPortsCount > 0}
-            lateralExposedPortsCount={trackedAssetEntry.metrics.openLateralPortsCount}
-            hasActivePublicEndpoint={trackedAssetEntry.asset.ports.some((p) =>
-              Boolean(p.publicEndpoints?.length)
-            )}
-            isFullyConverged={trackedAssetEntry.metrics.isFullyConverged}
-            subnets={posture.subnets}
-            selectedSubnetFilter={subnetFilter}
-            isExposedEntryFilterActive={filterHighPort}
-            onSelectSubnet={(id) =>
-              setSubnetFilter((prev) => (prev === id ? 'all' : id))
-            }
-            onToggleExposedEntryFilter={() => setFilterHighPort((prev) => !prev)}
-            onResetTopologyFilters={resetFilters}
-          />
-        </div>
-
-        {/* 右侧融合区：仅保留「头号优先止血」与「实时收敛战果」 */}
-        <div className="p-3.5 border-t lg:border-t-0 lg:border-l border-slate-200/75 dark:border-white/[0.08] bg-slate-50/55 dark:bg-white/[0.015] flex flex-col justify-between gap-3">
-          {posture.topPriority ? (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-rose-600 dark:text-rose-400">
-                  <Flame className="w-3.5 h-3.5 shrink-0" />
-                  <span>头号优先止血</span>
-                </span>
-                <span className="font-mono text-[11px] font-semibold text-rose-600 dark:text-rose-400 tabular-nums">
-                  风险值 {posture.topPriority.metrics.riskScore}
-                </span>
-              </div>
-
-              <div className="space-y-0.5 min-w-0">
-                <div className="flex items-center gap-1.5 text-xs min-w-0">
-                  <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums shrink-0">
-                    {posture.topPriority.asset.ip}
-                  </span>
-                  <span className="text-slate-300 dark:text-slate-600">·</span>
-                  <span className="text-slate-600 dark:text-slate-300 truncate">
-                    {posture.topPriority.asset.hostname}
-                  </span>
-                </div>
-                <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
-                  公网 {getAssetExternalEndpoint(posture.topPriority.asset)} · 端口最高关联{' '}
-                  {posture.topPriority.metrics.maxPortLinkedVulns} 漏洞
-                </p>
-              </div>
-
-              <div className="flex items-center gap-1.5 pt-0.5">
-                <AegisButton
-                  variant="outline"
-                  size="table"
-                  onClick={() => focusAssetCard(posture.topPriority!.asset.id)}
-                >
-                  定位
-                </AegisButton>
-                {posture.topPriority.metrics.openPortsCount > 0 &&
-                  posture.topPriority.asset.agentInstalled && (
-                    <AegisButton
-                      variant="primary"
-                      size="table"
-                      leftIcon={<ShieldBan className="w-3 h-3" />}
-                      onClick={() => openMicroSegForAssetPorts(posture.topPriority!.asset.id)}
-                    >
-                      微隔离收敛
-                    </AegisButton>
-                  )}
-                <AegisButton
-                  variant="danger"
-                  size="table"
-                  onClick={() => {
-                    const topId = posture.topPriority!.asset.id;
-                    setTrackedAssetId(topId);
-                    setExpandedAssetId(topId);
-                    setContainModal({
-                      mode: 'single',
-                      targetIds: [topId],
-                    });
-                  }}
-                >
-                  整机止血
-                </AegisButton>
-              </div>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 text-xs font-medium text-emerald-600 dark:text-emerald-400 py-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>全网公网入口与高危漏洞均已受控闭环</span>
-            </div>
-          )}
-
-          {/* 漏洞收敛战果实时量化（按关键、高、中、低分级统计） */}
-          <div className="pt-2.5 border-t border-slate-200/75 dark:border-white/[0.07] space-y-1.5">
-            {(() => {
-              const displayStats = lastOutcome
-                ? lastOutcome.byLevel
-                : posture.convergedByLevel;
-              const displayPorts = lastOutcome
-                ? lastOutcome.convergedPortsCount
-                : posture.convergedPortsTotal;
-              const displayVulns = lastOutcome
-                ? lastOutcome.totalLinkedVulnsConverged
-                : posture.convergedVulnsTotal;
-
-              return (
-                <>
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400">
-                      <Award className="w-3.5 h-3.5 shrink-0" />
-                      <span>{lastOutcome ? '最近单次战果' : '累计已收敛战果'}</span>
-                    </span>
-                    {lastOutcome ? (
-                      <button
-                        type="button"
-                        onClick={() => setLastOutcome(null)}
-                        className="text-[11px] text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 underline underline-offset-2"
-                      >
-                        切回累计
-                      </button>
-                    ) : (
-                      <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                        端口 <strong className="text-slate-900 dark:text-white">{displayPorts}</strong> · 漏洞{' '}
-                        <strong className="text-emerald-600 dark:text-emerald-400">{displayVulns}</strong>
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                    {lastOutcome && (
-                      <span>
-                        端口 <strong className="text-slate-900 dark:text-white">{displayPorts}</strong> · 漏洞{' '}
-                        <strong className="text-emerald-600 dark:text-emerald-400">{displayVulns}</strong>
-                      </span>
-                    )}
-                    <span className="text-slate-500 dark:text-slate-400">
-                      关键 <strong className="text-rose-600 dark:text-rose-400">{displayStats.critical}</strong> · 高{' '}
-                      <strong className="text-amber-600 dark:text-amber-400">{displayStats.high}</strong> · 中{' '}
-                      <strong className="text-violet-600 dark:text-violet-300">{displayStats.medium}</strong> · 低{' '}
-                      <strong>{displayStats.low}</strong>
-                    </span>
-                  </div>
-                </>
-              );
-            })()}
-          </div>
-        </div>
-      </section>
-
-      {/* 底部：风险资产总览 + 紧凑双排多维筛选排序 + 重构治理卡片列表 */}
-      <section
-        id="asset-governance-stage"
-        aria-label="公网暴露资产总览与微隔离内联治理"
-        className="space-y-3"
-      >
-        <div className="relative z-20 rounded-2xl bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08]">
-          {/* 第一排：标题总览 + 网段联动状态 + 搜索 / 排序 / 批量操作 */}
-          <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-              <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white font-display whitespace-nowrap">
-                风险资产总览
-              </h2>
-              <span className="text-xs text-slate-400 dark:text-slate-500 tabular-nums whitespace-nowrap">
-                {hasFilters
-                  ? `已筛 ${filteredIpList.length} / ${posture.totalAssets} 台 · 待治 ${posture.unresolvedIpCount}`
-                  : `共 ${filteredIpList.length} 台 · 待治 ${posture.unresolvedIpCount}`}
+      {/* 顶部 4 指标概览：保持原四张独立卡片样式，支持一键收起为单行摘要条 */}
+      {kpiCollapsed ? (
+        <section
+          aria-label="两高一弱概览收起摘要"
+          className="rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
+        >
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('key-vuln');
+                setDispositionFilter('pending');
+                setVulnRuleFilter('all');
+              }}
+              className={`inline-flex items-center gap-1.5 transition-colors ${
+                activeTab === 'key-vuln' && dispositionFilter === 'pending'
+                  ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <ShieldAlert className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+              <span>关键漏洞</span>
+              <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
+                {kpiStats.keyVulnOpen}
+              </strong>
+              <span className="text-[11px] font-mono text-rose-600/90 dark:text-rose-400/90">
+                (暂无规则 {kpiStats.keyVulnNoRule})
               </span>
+            </button>
 
-              {subnetFilter !== 'all' && (
-                <button
-                  type="button"
-                  onClick={() => setSubnetFilter('all')}
-                  title="点击清除网段筛选"
-                  className="inline-flex items-center gap-1 h-[24px] px-2 rounded-lg bg-violet-500/10 dark:bg-violet-500/15 border border-violet-400/35 text-[11px] font-mono font-medium text-violet-700 dark:text-violet-300 hover:bg-violet-500/15 transition-colors whitespace-nowrap"
-                >
-                  <span>网段 {subnetFilter}</span>
-                  <X className="w-3 h-3 shrink-0" />
-                </button>
-              )}
+            <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">|</span>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('high-port');
+                setDispositionFilter('pending');
+                setPortExposureFilter('all');
+              }}
+              className={`inline-flex items-center gap-1.5 transition-colors ${
+                activeTab === 'high-port' && dispositionFilter === 'pending'
+                  ? 'text-violet-600 dark:text-violet-400 font-semibold'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Network className="w-3.5 h-3.5 text-violet-500 shrink-0" />
+              <span>高危端口</span>
+              <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
+                {kpiStats.highPortExposed}
+              </strong>
+              <span className="text-[11px] font-mono text-rose-600/90 dark:text-rose-400/90">
+                (公网 {kpiStats.highPortPublic})
+              </span>
+            </button>
+
+            <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">|</span>
+
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('weak-pwd');
+                setDispositionFilter('pending');
+                setWeakNotifyFilter('all');
+              }}
+              className={`inline-flex items-center gap-1.5 transition-colors ${
+                activeTab === 'weak-pwd' && dispositionFilter === 'pending'
+                  ? 'text-amber-600 dark:text-amber-400 font-semibold'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <KeyRound className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+              <span>弱口令</span>
+              <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
+                {kpiStats.weakPwdOpen}
+              </strong>
+              <span className="text-[11px] font-mono text-amber-600/90 dark:text-amber-400/90">
+                (未通知 {kpiStats.weakPwdUnnotified})
+              </span>
+            </button>
+
+            <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">|</span>
+
+            <button
+              type="button"
+              onClick={() =>
+                setDispositionFilter((prev) => (prev === 'resolved' ? 'pending' : 'resolved'))
+              }
+              className={`inline-flex items-center gap-1.5 transition-colors ${
+                dispositionFilter === 'resolved'
+                  ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400'
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              <span>累计已处置</span>
+              <strong className="font-mono text-sm tabular-nums text-emerald-600 dark:text-emerald-400">
+                {kpiStats.totalResolved}
+              </strong>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setKpiCollapsed(false)}
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 transition-colors shrink-0"
+          >
+            <span>展开指标卡</span>
+            <ChevronDown className="w-3.5 h-3.5" />
+          </button>
+        </section>
+      ) : (
+        <section
+          aria-label="两高一弱待处置与累计已处置概览"
+          className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
+        >
+          {/* 指标 1: 关键漏洞 */}
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => {
+              setActiveTab('key-vuln');
+              setDispositionFilter('pending');
+              setVulnRuleFilter('all');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setActiveTab('key-vuln');
+                setDispositionFilter('pending');
+                setVulnRuleFilter('all');
+              }
+            }}
+            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
+              activeTab === 'key-vuln' && dispositionFilter === 'pending'
+                ? 'border-rose-300/90 dark:border-rose-500/45 shadow-sm'
+                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
+                <ShieldAlert className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                <span>关键漏洞</span>
+              </span>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">未修复</span>
             </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <AegisInput
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="搜索 IP、主机名、CVE 或端口"
-                prefixIcon={<Search className="w-3.5 h-3.5" />}
-                onClear={() => setSearch('')}
-                containerClassName="w-60 sm:w-64"
-              />
-
-              <AegisSelect
-                value={sortBy}
-                onChange={(val) =>
-                  setSortBy(val as 'risk' | 'linked-vulns' | 'count')
-                }
-                variant="standard"
-                options={[
-                  { value: 'risk', label: '按风险值降序' },
-                  { value: 'count', label: '按待治风险项' },
-                  { value: 'linked-vulns', label: '按关联漏洞数' },
-                ]}
-                className="w-[138px]"
-              />
+            <div className="mt-2 flex items-baseline gap-2">
+              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
+                {kpiStats.keyVulnOpen}
+              </strong>
+              <span className="text-xs text-slate-400 dark:text-slate-500">条</span>
+            </div>
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveTab('key-vuln');
+                  setDispositionFilter('pending');
+                  setVulnRuleFilter('no-rule');
+                }}
+                className="text-rose-600 dark:text-rose-400 font-medium hover:underline underline-offset-2"
+              >
+                暂无规则 {kpiStats.keyVulnNoRule}
+              </button>
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveTab('key-vuln');
+                  setDispositionFilter('pending');
+                  setVulnRuleFilter('block');
+                }}
+                className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+              >
+                阻断 {kpiStats.keyVulnBlock}
+              </button>
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveTab('key-vuln');
+                  setDispositionFilter('pending');
+                  setVulnRuleFilter('alert');
+                }}
+                className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
+              >
+                告警 {kpiStats.keyVulnAlert}
+              </button>
             </div>
           </div>
 
-          {/* 第二排：去繁留简多维筛选（两高一弱分段切换 + 核心属性下拉 + 视图范围切换与一键重置） */}
-          <div className="px-4 py-2.5 border-t border-slate-200/70 dark:border-white/[0.06] bg-slate-50/45 dark:bg-white/[0.015] rounded-b-2xl flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <div
-                role="group"
-                aria-label="两高一弱风险维度筛选"
-                className="inline-flex items-center p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-900/75 border border-slate-200/75 dark:border-white/[0.07]"
-              >
-                {(
-                  [
-                    {
-                      id: 'key-vuln',
-                      label: '关键漏洞',
-                      active: filterKeyVuln,
-                      toggle: () => setFilterKeyVuln((v) => !v),
-                    },
-                    {
-                      id: 'high-port',
-                      label: '高危端口',
-                      active: filterHighPort,
-                      toggle: () => setFilterHighPort((v) => !v),
-                    },
-                    {
-                      id: 'weak-pwd',
-                      label: '弱口令',
-                      active: filterWeakPwd,
-                      toggle: () => setFilterWeakPwd((v) => !v),
-                    },
-                  ] as const
-                ).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={item.active}
-                    onClick={item.toggle}
-                    className={`h-[27px] px-2.5 rounded-[9px] text-xs inline-flex items-center gap-1 transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 ${
-                      item.active
-                        ? 'bg-white dark:bg-[#1E293B] text-violet-700 dark:text-violet-300 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/25 dark:ring-violet-400/35'
-                        : 'text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-white/[0.04]'
-                    }`}
-                  >
-                    {item.active && <Check className="w-3 h-3 shrink-0" />}
-                    <span>{item.label}</span>
-                  </button>
-                ))}
-              </div>
-
-              <span className="hidden sm:block h-4 w-px bg-slate-200/85 dark:bg-white/[0.08] mx-0.5" />
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                <AegisSelect
-                  value={vulnLevelFilter}
-                  active={vulnLevelFilter !== 'all'}
-                  onChange={(val) => setVulnLevelFilter(val as 'all' | VulnLevel)}
-                  variant="standard"
-                  options={[
-                    { value: 'all', label: '漏洞等级' },
-                    { value: 'key-vuln', label: '关键漏洞' },
-                    { value: 'urgent', label: '紧急' },
-                    { value: 'high', label: '高危' },
-                    { value: 'medium', label: '中危' },
-                    { value: 'low', label: '低危' },
-                  ]}
-                  className="w-[110px]"
-                />
-
-                <AegisSelect
-                  value={portTypeFilter}
-                  active={portTypeFilter !== 'all'}
-                  onChange={(val) => setPortTypeFilter(val as 'all' | PortType)}
-                  variant="standard"
-                  options={[
-                    { value: 'all', label: '端口类型' },
-                    { value: '缓存中间件', label: '缓存中间件' },
-                    { value: '数据库', label: '数据库' },
-                    { value: '远程管理', label: '远程管理' },
-                    { value: '容器编排', label: '容器编排' },
-                    { value: 'Web服务', label: 'Web服务' },
-                  ]}
-                  className="w-[116px]"
-                />
-
-                <div
-                  role="tablist"
-                  aria-label="Agent 安装状态筛选"
-                  className="inline-flex items-center p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-900/75 border border-slate-200/75 dark:border-white/[0.07]"
-                >
-                  {(
-                    [
-                      { id: 'all', label: '全部' },
-                      { id: 'installed', label: '已安装 Agent' },
-                    ] as const
-                  ).map((tab) => {
-                    const active = agentFilter === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setAgentFilter(tab.id)}
-                        className={`h-[27px] px-2.5 rounded-[9px] text-xs inline-flex items-center gap-1 transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 ${
-                          active
-                            ? 'bg-white dark:bg-[#1E293B] text-violet-700 dark:text-violet-300 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/25 dark:ring-violet-400/35'
-                            : 'text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-white/[0.04]'
-                        }`}
-                      >
-                        <span>{tab.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+          {/* 指标 2: 高危端口 */}
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => {
+              setActiveTab('high-port');
+              setDispositionFilter('pending');
+              setPortExposureFilter('all');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setActiveTab('high-port');
+                setDispositionFilter('pending');
+                setPortExposureFilter('all');
+              }
+            }}
+            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
+              activeTab === 'high-port' && dispositionFilter === 'pending'
+                ? 'border-violet-300/90 dark:border-violet-500/45 shadow-sm'
+                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
+                <Network className="w-3.5 h-3.5 text-violet-500 shrink-0" />
+                <span>高危端口</span>
+              </span>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">待收敛</span>
             </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="mt-2 flex items-baseline gap-2">
+              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
+                {kpiStats.highPortExposed}
+              </strong>
+              <span className="text-xs text-slate-400 dark:text-slate-500">个</span>
+            </div>
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
               <button
                 type="button"
-                aria-pressed={onlyUnresolved}
-                onClick={() => setOnlyUnresolved((v) => !v)}
-                className={`h-[31px] px-2.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-all duration-150 whitespace-nowrap shrink-0 tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 ${
-                  onlyUnresolved
-                    ? 'bg-violet-50/80 dark:bg-violet-500/15 border-violet-400/75 dark:border-violet-400/50 text-violet-700 dark:text-violet-200'
-                    : 'bg-white dark:bg-slate-900/90 border-slate-200/90 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 hover:text-slate-900 dark:hover:text-white'
-                }`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveTab('high-port');
+                  setDispositionFilter('pending');
+                  setPortExposureFilter('public');
+                }}
+                className="text-rose-600 dark:text-rose-400 font-medium hover:underline underline-offset-2"
               >
-                {onlyUnresolved && <Check className="w-3 h-3 shrink-0" />}
-                <span>
-                  {onlyUnresolved ? `仅待治 · ${posture.unresolvedIpCount}` : '仅待治'}
-                </span>
+                互联网暴露 {kpiStats.highPortPublic}
               </button>
-
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
               <button
                 type="button"
-                aria-pressed={showAllInCard}
-                onClick={() => setShowAllInCard((v) => !v)}
-                className={`h-[31px] px-2.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-all duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 ${
-                  showAllInCard
-                    ? 'bg-violet-50/80 dark:bg-violet-500/15 border-violet-400/75 dark:border-violet-400/50 text-violet-700 dark:text-violet-200'
-                    : 'bg-white dark:bg-slate-900/90 border-slate-200/90 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 hover:text-slate-900 dark:hover:text-white'
-                }`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveTab('high-port');
+                  setDispositionFilter('pending');
+                  setPortExposureFilter('lateral');
+                }}
+                className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
               >
-                {showAllInCard ? (
-                  <Eye className="w-3.5 h-3.5 shrink-0" />
-                ) : (
-                  <EyeOff className="w-3.5 h-3.5 shrink-0 text-slate-400 dark:text-slate-500" />
-                )}
-                <span>显示已处置</span>
+                横向风险 {kpiStats.highPortLateral}
               </button>
-
-              {hasFilters && (
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className="h-[31px] px-2.5 rounded-xl text-xs font-medium inline-flex items-center gap-1 text-slate-500 hover:text-violet-700 dark:text-slate-400 dark:hover:text-violet-300 hover:bg-violet-500/[0.08] transition-colors whitespace-nowrap shrink-0 tabular-nums"
-                >
-                  <RotateCcw className="w-3 h-3 shrink-0" />
-                  <span>{activeFilterCount > 1 ? `重置 (${activeFilterCount})` : '重置'}</span>
-                </button>
-              )}
             </div>
           </div>
-        </div>
 
-        {/* 资产治理卡片列表与全屏单 IP 专注工作台 */}
-        {(() => {
-          const renderAssetGovernanceBody = (
-            asset: IpRiskAsset,
-            metrics: ReturnType<typeof computeAssetMetrics>,
-            isTracked: boolean,
-            inFullscreen = false
-          ) => {
-            const openPortsList = asset.ports.filter((p) => p.status === 'exposed');
-            const cardFocus = cardFocusMap[asset.id] || 'all';
-            const expandedLists = cardExpandedListsMap[asset.id] || {};
-
-            // 已收敛的端口不出现在两高一弱高危端口列表中
-            const visiblePorts = openPortsList;
-            const sortedVulns = sortAssetVulns(asset.vulns);
-            const keyVulnsList = sortedVulns.filter((v) => v.severity === 'key-vuln');
-            const baseVisibleVulns = showAllInCard
-              ? keyVulnsList
-              : keyVulnsList.filter((v) => v.status === 'open' || v.status === 'mitigated');
-            const filteredVulns = baseVisibleVulns;
-            const convergedKeyVulnCount = keyVulnsList.filter(
-              (v) => v.status === 'converged'
-            ).length;
-            const visibleWeak = showAllInCard
-              ? asset.weakPasswords
-              : asset.weakPasswords.filter((w) => w.status === 'open');
-
-            const unnotifiedWeakCount = asset.weakPasswords.filter(
-              (w) => w.status === 'open' && !w.notified
-            ).length;
-
-            const PORT_CAP = 3;
-            const VULN_CAP = 4;
-            const WEAK_CAP = 4;
-
-            const portsExpanded =
-              inFullscreen || cardFocus === 'ports' || Boolean(expandedLists.ports);
-            const vulnsExpanded =
-              inFullscreen || cardFocus === 'vulns' || Boolean(expandedLists.vulns);
-            const weakExpanded =
-              inFullscreen || cardFocus === 'weak' || Boolean(expandedLists.weak);
-
-            const displayedPorts = portsExpanded
-              ? visiblePorts
-              : visiblePorts.slice(0, PORT_CAP);
-            const displayedVulns = vulnsExpanded
-              ? filteredVulns
-              : filteredVulns.slice(0, VULN_CAP);
-            const displayedWeak = weakExpanded
-              ? visibleWeak
-              : visibleWeak.slice(0, WEAK_CAP);
-
-            const tabsList = [
-              {
-                id: 'all' as const,
-                label: '全部维度',
-                count: visiblePorts.length + baseVisibleVulns.length + visibleWeak.length,
-              },
-              { id: 'vulns' as const, label: '关键漏洞', count: baseVisibleVulns.length },
-              { id: 'ports' as const, label: '高危端口', count: visiblePorts.length },
-              { id: 'weak' as const, label: '弱口令', count: visibleWeak.length },
-            ];
-
-            return (
-              <>
-                {/* 展开态统一调度栏 */}
-                <div className="px-5 py-3 bg-slate-50/75 dark:bg-white/[0.02] border-b border-slate-200/70 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-3">
-                  <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-200/60 dark:bg-white/[0.05] overflow-x-auto max-w-full">
-                    {tabsList.map((tab) => {
-                      const active = cardFocus === tab.id;
-                      return (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          onClick={() =>
-                            setCardFocusMap((prev) => ({
-                              ...prev,
-                              [asset.id]: tab.id,
-                            }))
-                          }
-                          className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors tabular-nums ${
-                            active
-                              ? 'bg-white dark:bg-[#1E2942] text-slate-900 dark:text-white shadow-xs'
-                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                          }`}
-                        >
-                          {tab.label}
-                          <span
-                            className={`ml-1.5 font-mono text-[11px] ${
-                              active
-                                ? 'text-violet-600 dark:text-violet-300'
-                                : 'text-slate-400 dark:text-slate-500'
-                            }`}
-                          >
-                            {tab.count}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {!inFullscreen && (
-                    <div className="flex flex-wrap items-center gap-3 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTrackedAssetId(asset.id);
-                          pushToast(
-                            'info',
-                            `已在 2.5D 拓扑锁定 ${asset.ip}`,
-                            '顶部外部穿透路径已切换至该节点的实时映射链。'
-                          );
-                        }}
-                        className={`inline-flex items-center gap-1 font-medium whitespace-nowrap transition-colors ${
-                          isTracked
-                            ? 'text-violet-700 dark:text-violet-300'
-                            : 'text-slate-600 dark:text-slate-300 hover:text-violet-700 dark:hover:text-violet-300'
-                        }`}
-                      >
-                        <Radar className="w-3.5 h-3.5" />
-                        <span>{isTracked ? '拓扑已追踪' : '追踪攻击路径'}</span>
-                      </button>
-
-                      <span className="text-slate-300 dark:text-slate-600">·</span>
-
-                      <button
-                        type="button"
-                        onClick={() => handleCopyRemediationChecklist(asset)}
-                        className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300 hover:text-violet-700 dark:hover:text-violet-300 font-medium whitespace-nowrap"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                        <span>复制整改清单</span>
-                      </button>
-
-                      <span className="text-slate-300 dark:text-slate-600">·</span>
-
-                      <button
-                        type="button"
-                        onClick={() => openFullscreenAsset(asset.id)}
-                        className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300 hover:text-violet-700 dark:hover:text-violet-300 font-medium whitespace-nowrap"
-                      >
-                        <FullscreenFocusIcon className="w-3.5 h-3.5" />
-                        <span>全屏专注</span>
-                      </button>
-
-                      <span className="hidden sm:inline text-slate-300 dark:text-slate-600">
-                        ·
-                      </span>
-
-                      <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
-                        <span>
-                          闭环{' '}
-                          <strong className="font-mono font-semibold text-slate-700 dark:text-slate-200">
-                            {metrics.handledRiskItems}/{metrics.totalRiskItems}
-                          </strong>
-                        </span>
-                        <div className="w-20 h-1.5 rounded-full bg-slate-200/80 dark:bg-white/[0.08] overflow-hidden">
-                          <div
-                            style={{ width: `${metrics.completionPct}%` }}
-                            className={`h-full rounded-full transition-all duration-300 ${
-                              metrics.completionPct === 100
-                                ? 'bg-emerald-500'
-                                : 'bg-violet-500'
-                            }`}
-                          />
-                        </div>
-                        <span className="font-mono text-slate-400 dark:text-slate-500">
-                          {metrics.completionPct}%
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                  {/* 分层发丝线治理工作区（单层平铺，无嵌套框） */}
-                  <div className="divide-y divide-slate-200/75 dark:divide-white/[0.07]">
-                    {/* 带 1：关键漏洞（仅展示关键漏洞，下发检测/阻断规则 · 端口收敛同步标记为暴露面已收敛） */}
-                    {(cardFocus === 'all' || cardFocus === 'vulns') && (
-                      <div className="px-5 py-4 space-y-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2.5">
-                          <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <Flame className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                            <span className="font-semibold text-slate-800 dark:text-slate-100">
-                              关键漏洞
-                            </span>
-                            <span className="text-slate-300 dark:text-slate-600">·</span>
-                            <span className="text-slate-500 dark:text-slate-400 tabular-nums">
-                              共 {keyVulnsList.length} 项
-                            </span>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2">
-                            {metrics.openKeyVulnCount > 1 && (
-                              <AegisButton
-                                variant="danger"
-                                size="table"
-                                leftIcon={<ShieldCheck className="w-3 h-3" />}
-                                onClick={() => handleBlockAllKeyVulns(asset.id)}
-                              >
-                                一键阻断关键漏洞 ({metrics.openKeyVulnCount})
-                              </AegisButton>
-                            )}
-                          </div>
-                        </div>
-
-                        {filteredVulns.length === 0 ? (
-                          <p className="text-xs text-emerald-600 dark:text-emerald-400 py-1">
-                            {keyVulnsList.length === 0
-                              ? '该节点未检出关键漏洞'
-                              : '当前关键漏洞均已验证修复或收敛暴露面'}
-                          </p>
-                        ) : (
-                          <>
-                            <div
-                              className={`divide-y divide-slate-200/70 dark:divide-white/[0.06] border-t border-slate-200/70 dark:border-white/[0.06] ${
-                                !inFullscreen && vulnsExpanded && filteredVulns.length > 5
-                                  ? 'max-h-[420px] overflow-y-auto workspace-scroll pr-1'
-                                  : ''
-                              }`}
-                            >
-                              {displayedVulns.map((vuln) => {
-                                const ruleType = getVulnRuleType(vuln);
-                                const statusText = vuln.lifecycleState || '未处置';
-                                const isConvergedOrFixed =
-                                  statusText === '暴露面已收敛' || statusText === '已修复';
-                                const isRuleDispatched = statusText === '已下发规则';
-                                const isRuleMenuOpen =
-                                  rulePickerMenu?.assetId === asset.id &&
-                                  rulePickerMenu?.vulnId === vuln.id;
-
-                                return (
-                                  <div
-                                    key={vuln.id}
-                                    className="py-3.5 px-2.5 -mx-2.5 rounded-lg flex flex-col lg:flex-row lg:items-start justify-between gap-4 transition-colors hover:bg-slate-50/80 dark:hover:bg-white/[0.02]"
-                                  >
-                                    <div className="min-w-0 flex-1 space-y-2">
-                                      {/* 第 1 层：漏洞名称 + 漏洞编号 */}
-                                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                                        <h4 className="text-[13.5px] font-semibold text-slate-900 dark:text-white leading-snug">
-                                          {vuln.title}
-                                        </h4>
-                                        <span className="font-mono text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
-                                          {vuln.cve}
-                                        </span>
-                                      </div>
-
-                                      {/* 第 2 层：漏洞描述 + 修复建议 */}
-                                      <div className="space-y-1 text-xs leading-relaxed">
-                                        <p className="text-slate-600 dark:text-slate-300">
-                                          <span className="text-slate-400 dark:text-slate-500 mr-1.5">
-                                            漏洞描述
-                                          </span>
-                                          {vuln.description}
-                                        </p>
-                                        <p className="text-slate-600 dark:text-slate-300">
-                                          <span className="text-slate-400 dark:text-slate-500 mr-1.5">
-                                            修复建议
-                                          </span>
-                                          {vuln.remediation}
-                                        </p>
-                                      </div>
-
-                                      {/* 第 3 层：端口号 · 漏洞状态 · 规则类型 */}
-                                      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 pt-0.5 text-[11.5px]">
-                                        <div className="inline-flex items-center gap-1.5">
-                                          <span className="text-slate-400 dark:text-slate-500">
-                                            端口
-                                          </span>
-                                          <span className="font-mono font-medium text-slate-800 dark:text-slate-200 tabular-nums">
-                                            {vuln.linkedPort ? `:${vuln.linkedPort}` : '通用组件'}
-                                          </span>
-                                        </div>
-
-                                        <span className="text-slate-200 dark:text-white/10">|</span>
-
-                                        <div className="inline-flex items-center gap-1.5">
-                                          <span className="text-slate-400 dark:text-slate-500">
-                                            漏洞状态
-                                          </span>
-                                          <span
-                                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-medium ${
-                                              isConvergedOrFixed
-                                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                                : isRuleDispatched
-                                                ? 'bg-violet-500/10 text-violet-700 dark:text-violet-300'
-                                                : 'bg-slate-100 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300'
-                                            }`}
-                                          >
-                                            <span
-                                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                                isConvergedOrFixed
-                                                  ? 'bg-emerald-500'
-                                                  : isRuleDispatched
-                                                  ? 'bg-violet-500'
-                                                  : 'bg-slate-400 dark:bg-slate-500'
-                                              }`}
-                                            />
-                                            {statusText}
-                                          </span>
-                                        </div>
-
-                                        <span className="text-slate-200 dark:text-white/10">|</span>
-
-                                        <div className="inline-flex items-center gap-1.5">
-                                          <span className="text-slate-400 dark:text-slate-500">
-                                            规则类型
-                                          </span>
-                                          <span
-                                            className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] ${
-                                              ruleType === '阻断'
-                                                ? 'font-semibold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                                                : ruleType === '告警'
-                                                ? 'font-semibold bg-amber-500/12 text-amber-700 dark:text-amber-300'
-                                                : 'font-normal bg-slate-100 dark:bg-white/[0.06] text-slate-400 dark:text-slate-500'
-                                            }`}
-                                          >
-                                            {ruleType}
-                                          </span>
-                                        </div>
-
-                                        {vuln.lastVerifyResult === 'still-exists' &&
-                                          (vuln.status === 'open' || vuln.status === 'mitigated') && (
-                                            <>
-                                              <span className="text-slate-200 dark:text-white/10">
-                                                |
-                                              </span>
-                                              <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
-                                                验证结果：存在漏洞（{vuln.lastVerifyAt || '刚刚'}）
-                                              </span>
-                                            </>
-                                          )}
-                                      </div>
-                                    </div>
-
-                                    {/* 右侧动作区：单一规则动作按钮 + 无图标「验证」按钮 */}
-                                    <div className="shrink-0 flex flex-wrap items-center justify-end gap-2 lg:pt-0.5">
-                                      {vuln.status === 'converged' ? (
-                                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                                          <CheckCircle2 className="w-3.5 h-3.5" />
-                                          <span>已收敛</span>
-                                        </span>
-                                      ) : vuln.status === 'resolved' ? (
-                                        <div className="inline-flex items-center gap-1.5">
-                                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                                            <CheckCircle2 className="w-3.5 h-3.5" />
-                                            <span>已修复</span>
-                                          </span>
-                                          <button
-                                            type="button"
-                                            title="撤回状态"
-                                            onClick={() => handleUndoVulnAction(asset.id, vuln.id)}
-                                            className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
-                                          >
-                                            <Undo2 className="w-3 h-3" />
-                                          </button>
-                                        </div>
-                                      ) : (
-                                        <>
-                                          <button
-                                            type="button"
-                                            data-rule-picker="true"
-                                            aria-haspopup="menu"
-                                            aria-expanded={isRuleMenuOpen}
-                                            onClick={(e) =>
-                                              handleToggleRulePicker(e, asset.id, vuln.id)
-                                            }
-                                            className={`inline-flex items-center gap-1 h-[26px] px-2.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors border ${
-                                              vuln.ruleAction === 'block'
-                                                ? 'bg-emerald-500/10 border-emerald-300/80 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/18'
-                                                : vuln.ruleAction === 'alert'
-                                                ? 'bg-amber-500/10 border-amber-300/80 dark:border-amber-500/35 text-amber-700 dark:text-amber-300 hover:bg-amber-500/18'
-                                                : 'bg-gradient-to-b from-violet-500 via-violet-600 to-purple-700 hover:from-violet-500 hover:to-purple-600 text-white border-violet-500/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.34),0_4px_12px_-4px_rgba(124,58,237,0.45)]'
-                                            }`}
-                                          >
-                                            <span>
-                                              {vuln.ruleAction === 'block'
-                                                ? '规则：阻断'
-                                                : vuln.ruleAction === 'alert'
-                                                ? '规则：告警'
-                                                : '下发规则'}
-                                            </span>
-                                            <ChevronDown
-                                              className={`w-3 h-3 transition-transform duration-150 ${
-                                                isRuleMenuOpen ? 'rotate-180' : ''
-                                              }`}
-                                            />
-                                          </button>
-
-                                          <AegisButton
-                                            variant="outline"
-                                            size="table"
-                                            onClick={() => handleOpenVerifyModal(asset.id, vuln.id)}
-                                          >
-                                            验证
-                                          </AegisButton>
-                                        </>
-                                      )}
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-
-                            {cardFocus === 'all' && filteredVulns.length > VULN_CAP && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setCardExpandedListsMap((prev) => ({
-                                    ...prev,
-                                    [asset.id]: {
-                                      ...prev[asset.id],
-                                      vulns: !prev[asset.id]?.vulns,
-                                    },
-                                  }))
-                                }
-                                className="inline-flex items-center gap-1 text-xs font-medium text-violet-700 dark:text-violet-300 hover:underline underline-offset-2"
-                              >
-                                <ChevronDown
-                                  className={`w-3.5 h-3.5 transition-transform ${
-                                    vulnsExpanded ? 'rotate-180' : ''
-                                  }`}
-                                />
-                                <span>
-                                  {vulnsExpanded
-                                    ? '收起部分关键漏洞'
-                                    : `展开其余 ${filteredVulns.length - VULN_CAP} 项关键漏洞（已按 CVSS 排序）`}
-                                </span>
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    )}
-
-                    {/* 带 2：高危端口（基于微隔离与 Neo4j 流量基线收敛） */}
-                    {(cardFocus === 'all' || cardFocus === 'ports') && (
-                      <div className="px-5 py-4 space-y-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <Network className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                            <span className="font-semibold text-slate-800 dark:text-slate-100">
-                              高危端口 · 微隔离收敛
-                            </span>
-                            <span className="text-slate-300 dark:text-slate-600">·</span>
-                            <span className="text-slate-500 dark:text-slate-400 tabular-nums">
-                              共 {visiblePorts.length} 个
-                            </span>
-                            <span className="text-slate-300 dark:text-slate-600">·</span>
-                            <span
-                              className={`text-[11px] font-medium ${
-                                asset.agentInstalled
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : 'text-amber-600 dark:text-amber-400'
-                              }`}
-                            >
-                              {asset.agentInstalled
-                                ? '已安装 Agent（推荐微隔离）'
-                                : '未安装 Agent（点击端口「微隔离收敛」安装后可收敛）'}
-                            </span>
-                          </div>
-
-                          {metrics.openPortsCount > 1 && asset.agentInstalled && (
-                            <AegisButton
-                              variant="primary"
-                              size="table"
-                              leftIcon={<ShieldBan className="w-3 h-3" />}
-                              onClick={() => openMicroSegForAssetPorts(asset.id)}
-                            >
-                              全端口微隔离收敛 ({metrics.openPortsCount})
-                            </AegisButton>
-                          )}
-                        </div>
-
-                        {visiblePorts.length === 0 ? (
-                          <p className="text-xs text-emerald-600 dark:text-emerald-400 py-1">
-                            当前没有待收敛的高危端口
-                          </p>
-                        ) : (
-                          <>
-                            <div
-                              className={`grid grid-cols-1 md:grid-cols-2 ${
-                                !inFullscreen || fullscreenTopologyCollapsed
-                                  ? 'xl:grid-cols-3'
-                                  : '2xl:grid-cols-3'
-                              } gap-3 ${
-                                !inFullscreen && portsExpanded && visiblePorts.length > 9
-                                  ? 'max-h-[360px] overflow-y-auto workspace-scroll pr-1'
-                                  : ''
-                              }`}
-                            >
-                              {displayedPorts.map((port) => {
-                                const portInfo = getPortDisplayMeta(port, asset);
-                                const publicEndpointCount = port.publicEndpoints?.length ?? 0;
-                                const isExposurePopoverOpen =
-                                  portExposurePopover?.assetId === asset.id &&
-                                  portExposurePopover.portId === port.id &&
-                                  portExposurePopover.inFullscreen === inFullscreen;
-                                const linkedSet = new Set(port.linkedVulnIds);
-                                const portVulns = sortAssetVulns(
-                                  asset.vulns.filter((v) => linkedSet.has(v.id))
-                                );
-                                const isVulnPopoverOpen =
-                                  portVulnPopover?.assetId === asset.id &&
-                                  portVulnPopover?.portId === port.id;
-
-                                return (
-                                  <div
-                                    key={port.id}
-                                    className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.025] hover:border-slate-300/90 dark:hover:border-white/[0.14] px-4 py-3.5 flex flex-col justify-between gap-3 transition-colors"
-                                  >
-                                    <div className="space-y-2.5">
-                                      {/* 头部：端口号 + 暴露标签 + 微隔离收敛按钮 */}
-                                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                                        <div className="flex items-center gap-2 min-w-0">
-                                          <span className="font-mono text-[16px] font-semibold text-slate-900 dark:text-white tabular-nums tracking-tight">
-                                            :{port.port}
-                                          </span>
-                                          {publicEndpointCount > 0 ? (
-                                            <button
-                                              type="button"
-                                              data-port-exposure-popover
-                                              aria-haspopup="dialog"
-                                              aria-expanded={isExposurePopoverOpen}
-                                              aria-controls={isExposurePopoverOpen ? 'port-exposure-popover' : undefined}
-                                              aria-label={`端口 ${port.port} 互联网暴露，${publicEndpointCount} 个公网入口`}
-                                              onClick={(e) => togglePortExposurePopover(e.currentTarget, asset.id, port.id, inFullscreen)}
-                                              className="inline-flex min-h-6 items-center gap-1 whitespace-nowrap rounded-md bg-rose-500/10 px-1.5 text-[11px] font-medium text-rose-700 hover:bg-rose-500/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600 aria-expanded:bg-rose-500/20 dark:text-rose-300 dark:focus-visible:outline-rose-400"
-                                            >
-                                              <Globe className="h-3 w-3 shrink-0" aria-hidden="true" />
-                                              互联网暴露
-                                            </button>
-                                          ) : port.status === 'exposed' &&
-                                            portVulns.some((v) => v.status === 'open') ? (
-                                            <span
-                                              title="无互联网直连入口，但端口未做微隔离且关联未修复漏洞，仍存在同机跳板或内网横向攻击风险"
-                                              className="inline-flex min-h-6 items-center whitespace-nowrap rounded-md bg-amber-500/10 px-1.5 text-[11px] font-medium text-amber-700 dark:text-amber-300"
-                                            >
-                                              无公网 · 横向风险
-                                            </span>
-                                          ) : port.status === 'converged' ? (
-                                            <span className="inline-flex min-h-6 items-center whitespace-nowrap rounded-md bg-emerald-500/10 px-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                                              无公网 · 已微隔离
-                                            </span>
-                                          ) : (
-                                            <span className="text-[11px] whitespace-nowrap text-slate-500 dark:text-slate-400">
-                                              无公网暴露
-                                            </span>
-                                          )}
-                                        </div>
-
-                                        <AegisButton
-                                          variant="primary"
-                                          size="table"
-                                          leftIcon={<ShieldBan className="w-3 h-3" />}
-                                          onClick={() =>
-                                            openMicroSegForSinglePort(asset.id, port.id)
-                                          }
-                                        >
-                                          微隔离收敛
-                                        </AegisButton>
-                                      </div>
-
-                                      {/* 属性网格：服务 · 协议 · 版本号 */}
-                                      <div className="grid grid-cols-3 gap-2 rounded-lg bg-white/85 dark:bg-[#0F172A]/55 border border-slate-200/65 dark:border-white/[0.06] px-2.5 py-2">
-                                        <div className="min-w-0">
-                                          <span className="block text-[10.5px] text-slate-400 dark:text-slate-500">
-                                            服务
-                                          </span>
-                                          <span
-                                            className="mt-0.5 block text-xs font-medium text-slate-800 dark:text-slate-100 truncate"
-                                            title={portInfo.service}
-                                          >
-                                            {portInfo.service}
-                                          </span>
-                                        </div>
-                                        <div className="min-w-0">
-                                          <span className="block text-[10.5px] text-slate-400 dark:text-slate-500">
-                                            协议
-                                          </span>
-                                          <span
-                                            className="mt-0.5 block font-mono text-[11.5px] font-medium text-slate-700 dark:text-slate-200 truncate"
-                                            title={portInfo.protocol}
-                                          >
-                                            {portInfo.protocol}
-                                          </span>
-                                        </div>
-                                        <div className="min-w-0">
-                                          <span className="block text-[10.5px] text-slate-400 dark:text-slate-500">
-                                            版本号
-                                          </span>
-                                          <span
-                                            className="mt-0.5 block font-mono text-[11.5px] font-medium text-slate-700 dark:text-slate-200 truncate tabular-nums"
-                                            title={portInfo.version}
-                                          >
-                                            {portInfo.version}
-                                          </span>
-                                        </div>
-                                      </div>
-
-                                      {/* 漏洞数量（点击弹出 Popover 查看明细） */}
-                                      <div className="flex items-center justify-between gap-2 text-xs">
-                                        <span className="text-slate-400 dark:text-slate-500">
-                                          端口漏洞
-                                        </span>
-                                        <button
-                                          type="button"
-                                          data-port-vuln-popover="true"
-                                          disabled={portVulns.length === 0}
-                                          onClick={(e) =>
-                                            handleTogglePortVulnPopover(e, asset.id, port.id)
-                                          }
-                                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium transition-colors tabular-nums ${
-                                            portVulns.length > 0
-                                              ? isVulnPopoverOpen
-                                                ? 'bg-violet-600 text-white'
-                                                : 'bg-violet-500/10 hover:bg-violet-500/18 text-violet-700 dark:text-violet-300 cursor-pointer'
-                                              : 'bg-slate-100 dark:bg-white/[0.05] text-slate-400 dark:text-slate-500 cursor-default'
-                                          }`}
-                                        >
-                                          <span className="font-mono font-semibold">
-                                            {portVulns.length}
-                                          </span>
-                                          <span>个漏洞</span>
-                                          {portVulns.length > 0 && (
-                                            <ChevronDown
-                                              className={`w-3 h-3 transition-transform duration-150 ${
-                                                isVulnPopoverOpen ? 'rotate-180' : ''
-                                              }`}
-                                            />
-                                          )}
-                                        </button>
-                                      </div>
-                                    </div>
-
-                                    {/* 底部：处置建议 */}
-                                    <p className="text-[11.5px] text-slate-500 dark:text-slate-400 leading-relaxed pt-2.5 border-t border-slate-200/70 dark:border-white/[0.06]">
-                                      <span className="text-slate-400 dark:text-slate-500 mr-1">
-                                        建议：
-                                      </span>
-                                      <span className="text-slate-600 dark:text-slate-300">
-                                        {port.remediation}
-                                      </span>
-                                    </p>
-                                  </div>
-                                );
-                              })}
-                            </div>
-
-                            {cardFocus === 'all' && visiblePorts.length > PORT_CAP && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setCardExpandedListsMap((prev) => ({
-                                    ...prev,
-                                    [asset.id]: {
-                                      ...prev[asset.id],
-                                      ports: !prev[asset.id]?.ports,
-                                    },
-                                  }))
-                                }
-                                className="inline-flex items-center gap-1 text-xs font-medium text-violet-700 dark:text-violet-300 hover:underline underline-offset-2"
-                              >
-                                <ChevronDown
-                                  className={`w-3.5 h-3.5 transition-transform ${
-                                    portsExpanded ? 'rotate-180' : ''
-                                  }`}
-                                />
-                                <span>
-                                  {portsExpanded
-                                    ? '收起部分高危端口'
-                                    : `展开其余 ${visiblePorts.length - PORT_CAP} 个高危端口`}
-                                </span>
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    )}
-
-                    {/* 带 3：弱口令 */}
-                    {(cardFocus === 'all' || cardFocus === 'weak') && (
-                      <div className="px-5 py-4 space-y-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 text-xs">
-                            <KeyRound className="w-3.5 h-3.5 text-violet-500 shrink-0" />
-                            <span className="font-semibold text-slate-800 dark:text-slate-100">
-                              弱口令
-                            </span>
-                            <span className="text-slate-300 dark:text-slate-600">·</span>
-                            <span className="text-slate-500 dark:text-slate-400 tabular-nums">
-                              共 {asset.weakPasswords.length} 项
-                            </span>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2">
-                            {unnotifiedWeakCount > 1 && (
-                              <AegisButton
-                                variant="outline"
-                                size="table"
-                                leftIcon={<BellRing className="w-3 h-3" />}
-                                onClick={() => handleNotifyAllWeakPwds(asset.id)}
-                              >
-                                全部通知改密 ({unnotifiedWeakCount})
-                              </AegisButton>
-                            )}
-                          </div>
-                        </div>
-
-                        {visibleWeak.length === 0 ? (
-                          <p className="text-xs text-slate-500 dark:text-slate-400 py-1">
-                            {asset.weakPasswords.length === 0
-                              ? '该节点未检出弱口令风险'
-                              : '所有弱口令风险已验证关闭'}
-                          </p>
-                        ) : (
-                          <>
-                            <div
-                              className={`grid grid-cols-1 lg:grid-cols-2 gap-3 ${
-                                !inFullscreen && weakExpanded && visibleWeak.length > 6
-                                  ? 'max-h-[360px] overflow-y-auto workspace-scroll pr-1'
-                                  : ''
-                              }`}
-                            >
-                              {displayedWeak.map((weak) => {
-                                const isRevealed = Boolean(revealedSecretIds[weak.id]);
-                                const isResolved = weak.status === 'resolved';
-                                return (
-                                  <div
-                                    key={weak.id}
-                                    className={`rounded-xl px-4 py-3 flex flex-col justify-between gap-2.5 transition-colors ${
-                                      isResolved
-                                        ? 'bg-emerald-500/[0.045] dark:bg-emerald-500/[0.06]'
-                                        : 'bg-slate-50/85 dark:bg-white/[0.03]'
-                                    }`}
-                                  >
-                                    <div className="space-y-1.5">
-                                      <div className="flex items-start justify-between gap-3">
-                                        <p className="text-xs font-medium text-slate-900 dark:text-white leading-snug">
-                                          {weak.title}
-                                        </p>
-
-                                        <div className="flex items-center gap-1.5 shrink-0">
-                                          {isResolved ? (
-                                            <div className="inline-flex items-center gap-1.5">
-                                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                                                <CheckCircle2 className="w-3.5 h-3.5" />
-                                                <span>已验证关闭</span>
-                                              </span>
-                                              <button
-                                                type="button"
-                                                title="重新打开弱口令风险"
-                                                onClick={() => handleUndoWeakPwd(asset.id, weak.id)}
-                                                className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
-                                              >
-                                                <Undo2 className="w-3 h-3" />
-                                              </button>
-                                            </div>
-                                          ) : (
-                                            <>
-                                              <AegisButton
-                                                variant={weak.notified ? 'subtle' : 'default'}
-                                                size="table"
-                                                leftIcon={<BellRing className="w-3 h-3" />}
-                                                onClick={() =>
-                                                  handleNotifyWeakPwd(asset.id, weak.id)
-                                                }
-                                              >
-                                                {weak.notified ? '已通知' : '通知改密'}
-                                              </AegisButton>
-                                              <AegisButton
-                                                variant="outline"
-                                                size="table"
-                                                onClick={() => handleOpenVerifyModal(asset.id, weak.id, 'weak-password')}
-                                              >
-                                                验证
-                                              </AegisButton>
-                                            </>
-                                          )}
-                                        </div>
-                                      </div>
-
-                                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-slate-600 dark:text-slate-300">
-                                        <span>账号: {weak.account}</span>
-                                        <span className="text-slate-300 dark:text-slate-600">·</span>
-                                        <span>{weak.protocol}</span>
-                                        <span className="text-slate-300 dark:text-slate-600">·</span>
-                                        <span className="inline-flex items-center gap-1">
-                                          口令: {isRevealed ? weak.rawSecret : weak.maskedSecret}
-                                          <button
-                                            type="button"
-                                            aria-label={isRevealed ? '隐藏弱口令' : '查看弱口令'}
-                                            onClick={() =>
-                                              setRevealedSecretIds((prev) => ({
-                                                ...prev,
-                                                [weak.id]: !prev[weak.id],
-                                              }))
-                                            }
-                                            className="text-slate-400 hover:text-violet-600 dark:hover:text-violet-300"
-                                          >
-                                            {isRevealed ? (
-                                              <EyeOff className="w-3 h-3" />
-                                            ) : (
-                                              <Eye className="w-3 h-3" />
-                                            )}
-                                          </button>
-                                        </span>
-                                      </div>
-                                    </div>
-
-                                    <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed pt-2 border-t border-slate-200/60 dark:border-white/[0.06]">
-                                      整改：{weak.remediation}
-                                    </p>
-                                  </div>
-                                );
-                              })}
-                            </div>
-
-                            {cardFocus === 'all' && visibleWeak.length > WEAK_CAP && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setCardExpandedListsMap((prev) => ({
-                                    ...prev,
-                                    [asset.id]: {
-                                      ...prev[asset.id],
-                                      weak: !prev[asset.id]?.weak,
-                                    },
-                                  }))
-                                }
-                                className="inline-flex items-center gap-1 text-xs font-medium text-violet-700 dark:text-violet-300 hover:underline underline-offset-2"
-                              >
-                                <ChevronDown
-                                  className={`w-3.5 h-3.5 transition-transform ${
-                                    weakExpanded ? 'rotate-180' : ''
-                                  }`}
-                                />
-                                <span>
-                                  {weakExpanded
-                                    ? '收起部分弱口令'
-                                    : `展开其余 ${visibleWeak.length - WEAK_CAP} 项弱口令`}
-                                </span>
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    )}
-
-                    {/* 带 4：最新治理审计记录 */}
-                    {asset.logs.length > 0 && (
-                      <div className="px-5 py-2.5 bg-slate-50/60 dark:bg-white/[0.015] flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <History className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span className="font-mono text-slate-400 dark:text-slate-500 shrink-0 tabular-nums">
-                            {asset.logs[0].time}
-                          </span>
-                          <span className="text-slate-300 dark:text-slate-600">·</span>
-                          <span className="font-medium text-slate-700 dark:text-slate-300 shrink-0">
-                            {asset.logs[0].operator}
-                          </span>
-                          <span className="truncate">{asset.logs[0].action}</span>
-                        </div>
-                        <span className="font-mono text-slate-400 dark:text-slate-500 shrink-0 tabular-nums">
-                          共 {asset.logs.length} 条处置记录
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </>
-              );
-            };
-
-            return (
-              <>
-                {filteredIpList.length === 0 ? (
-                  <div className="rounded-2xl bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] p-8">
-                    <AegisEmptyState
-                      variant="inline"
-                      title="没有符合筛选条件的公网暴露资产"
-                      description="尝试清除风险维度、端口类型或 Agent 状态筛选，恢复展示全部纳管主机。"
-                      actionLabel={hasFilters ? '重置全部筛选' : undefined}
-                      onAction={hasFilters ? resetFilters : undefined}
-                    />
-                  </div>
-                ) : (
-                  <div className="space-y-4 pt-2 pr-2">
-                    {paginatedIpList.map(({ asset, metrics }) => {
-                  const isExpanded = expandedAssetId === asset.id;
-                  const isTracked = trackedAssetEntry.asset.id === asset.id;
-
-                  return (
-                    <article
-                      key={asset.id}
-                      id={`asset-card-${asset.id}`}
-                      className={`relative group/card rounded-2xl bg-white/95 dark:bg-[#161F33]/90 backdrop-blur-xl border transition-all duration-150 ${
-                        isExpanded
-                          ? 'border-violet-500/70 dark:border-violet-400/55 shadow-[0_12px_32px_-16px_rgba(124,58,237,0.22)]'
-                          : isTracked
-                          ? 'border-violet-300/85 dark:border-violet-500/40 shadow-[0_8px_24px_-16px_rgba(124,58,237,0.16)]'
-                          : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 hover:shadow-[0_8px_24px_-16px_rgba(15,23,42,0.12)] dark:hover:border-white/[0.16]'
-                      }`}
-                    >
-                      {/* 卡片右上角悬浮全屏按钮（圆形角标略微探出边角，悬停显露文字提示） */}
-                      <div className="absolute -top-2.5 -right-2.5 z-10 group/fs flex items-center">
-                        <span className="pointer-events-none mr-1.5 px-2 py-0.5 rounded-md bg-slate-900/90 dark:bg-slate-800 text-white text-[11px] font-medium whitespace-nowrap shadow-sm opacity-0 translate-x-1 group-hover/fs:opacity-100 group-hover/fs:translate-x-0 transition-all duration-150">
-                          全屏专注
-                        </span>
-                        <button
-                          type="button"
-                          aria-label={`全屏专注处置 ${asset.ip}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openFullscreenAsset(asset.id);
-                          }}
-                          className="w-7 h-7 rounded-full flex items-center justify-center bg-white/95 dark:bg-[#1B263B] border border-slate-200/95 dark:border-white/[0.15] text-slate-500 dark:text-slate-300 hover:bg-violet-600 hover:border-violet-600 hover:text-white dark:hover:bg-violet-500 dark:hover:border-violet-400 shadow-[0_4px_12px_-2px_rgba(15,23,42,0.14)] dark:shadow-[0_4px_14px_-2px_rgba(0,0,0,0.5)] hover:shadow-[0_6px_16px_-2px_rgba(124,58,237,0.38)] hover:scale-105 transition-all duration-150"
-                        >
-                          <FullscreenFocusIcon className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-
-                      <div className="rounded-2xl overflow-hidden">
-                      {/* 关键漏洞资产专属警示引导条（中性浅灰微条 + 局部点缀强调） */}
-                      {metrics.hasKeyVulnAlert && (
-                        <div className="px-5 py-1.5 pr-9 bg-slate-50/85 dark:bg-white/[0.03] border-b border-slate-200/75 dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <div className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300 font-medium">
-                            <Flame
-                              className={`w-3.5 h-3.5 shrink-0 ${
-                                metrics.openKeyVulnCount > 0
-                                  ? 'text-rose-500 dark:text-rose-400'
-                                  : 'text-amber-500 dark:text-amber-400'
-                              }`}
-                            />
-                            <span>
-                              {metrics.openKeyVulnCount > 0 ? (
-                                <>
-                                  包含{' '}
-                                  <strong className="font-mono font-semibold text-rose-600 dark:text-rose-400 tabular-nums">
-                                    {metrics.openKeyVulnCount}
-                                  </strong>{' '}
-                                  项关键漏洞待下发规则，建议优先下发检测/阻断规则并在人工修复后点击验证
-                                </>
-                              ) : (
-                                <>
-                                  存在{' '}
-                                  <strong className="font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
-                                    {metrics.unfixedKeyVulnCount}
-                                  </strong>{' '}
-                                  项关键漏洞已下发规则，人工修复后请点击「验证」确认闭环
-                                </>
-                              )}
-                            </span>
-                          </div>
-                          {metrics.openKeyVulnCount > 0 && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleBlockAllKeyVulns(asset.id);
-                              }}
-                              className="text-[11px] font-semibold text-violet-700 dark:text-violet-300 hover:underline underline-offset-2 whitespace-nowrap"
-                            >
-                              一键下发阻断规则
-                            </button>
-                          )}
-                        </div>
-                      )}
-
-                      {/* 卡片主头部 */}
-                      <div
-                        role="button"
-                        tabIndex={0}
-                        aria-expanded={isExpanded}
-                        onClick={() => {
-                          setTrackedAssetId(asset.id);
-                          setExpandedAssetId((prev) => (prev === asset.id ? null : asset.id));
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            setTrackedAssetId(asset.id);
-                            setExpandedAssetId((prev) => (prev === asset.id ? null : asset.id));
-                          }
-                        }}
-                        className="px-5 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center cursor-pointer transition-colors hover:bg-slate-50/70 dark:hover:bg-white/[0.02]"
-                      >
-                        {/* 左 5 栏：资产身份、Agent 状态与归属信息 */}
-                        <div className="lg:col-span-5 flex items-center gap-3 min-w-0">
-                          <div className="min-w-0 space-y-1.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono text-[15px] font-semibold text-slate-900 dark:text-white tracking-tight tabular-nums">
-                                {asset.ip}
-                              </span>
-                              <button
-                                type="button"
-                                aria-label={`复制 ${asset.ip}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  handleCopyIp(asset.ip);
-                                }}
-                                className="p-0.5 rounded text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 transition-colors"
-                              >
-                                {copiedIp === asset.ip ? (
-                                  <Check className="w-3.5 h-3.5 text-emerald-500" />
-                                ) : (
-                                  <Copy className="w-3.5 h-3.5" />
-                                )}
-                              </button>
-
-                              <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
-                              <span
-                                className={`inline-flex items-center gap-1 text-xs font-medium ${
-                                  asset.agentInstalled
-                                    ? 'text-emerald-600 dark:text-emerald-400'
-                                    : 'text-amber-600 dark:text-amber-400'
-                                }`}
-                              >
-                                <Server className="w-3.5 h-3.5 shrink-0" />
-                                <span>{asset.agentInstalled ? 'Agent 在线' : '未装 Agent'}</span>
-                              </span>
-
-                              {isTracked && (
-                                <>
-                                  <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">·</span>
-                                  <span className="text-[11px] font-medium text-violet-700 dark:text-violet-300">
-                                    路径追踪中
-                                  </span>
-                                </>
-                              )}
-                            </div>
-
-                            <p className="text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums">
-                              <span className="text-slate-700 dark:text-slate-200 font-medium">
-                                {asset.hostname}
-                              </span>
-                              <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
-                              <span>{asset.component}</span>
-                              <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
-                              <span>{asset.businessUnit}</span>
-                              <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
-                              <span>责任人 {asset.owner}</span>
-                            </p>
-                          </div>
-                        </div>
-
-                        {/* 中 4 栏：关键漏洞、高危端口、弱口令读数 */}
-                        <div className="lg:col-span-4 lg:px-5 lg:border-x lg:border-slate-200/75 dark:lg:border-white/[0.07]">
-                          <div className="grid grid-cols-3 divide-x divide-slate-200/60 dark:divide-white/[0.06] text-center lg:text-left">
-                            <div className="min-w-0 pr-3">
-                              <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
-                                关键漏洞
-                              </span>
-                              <div
-                                className={`mt-1 font-mono tabular-nums whitespace-nowrap flex items-baseline justify-center lg:justify-start gap-1 ${
-                                  metrics.openKeyVulnCount > 0
-                                    ? 'text-rose-600 dark:text-rose-400'
-                                    : metrics.unfixedKeyVulnCount > 0
-                                    ? 'text-amber-600 dark:text-amber-400'
-                                    : 'text-emerald-600 dark:text-emerald-400'
-                                }`}
-                              >
-                                <span className="text-base font-semibold leading-none">
-                                  {metrics.unfixedKeyVulnCount}
-                                </span>
-                                <span className="text-[11px] font-sans font-medium opacity-80">项</span>
-                              </div>
-                            </div>
-
-                            <div className="min-w-0 px-3">
-                              <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
-                                高危端口
-                              </span>
-                              <div
-                                className={`mt-1 font-mono tabular-nums whitespace-nowrap flex items-baseline justify-center lg:justify-start gap-1 ${
-                                  metrics.openPortsCount > 0
-                                    ? 'text-amber-600 dark:text-amber-400'
-                                    : 'text-emerald-600 dark:text-emerald-400'
-                                }`}
-                              >
-                                <span className="text-base font-semibold leading-none">
-                                  {metrics.openPortsCount}
-                                </span>
-                                <span className="text-[11px] font-sans font-medium opacity-80">项</span>
-                              </div>
-                            </div>
-
-                            <div className="min-w-0 pl-3">
-                              <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
-                                弱口令
-                              </span>
-                              <div
-                                className={`mt-1 font-mono tabular-nums whitespace-nowrap flex items-baseline justify-center lg:justify-start gap-1 ${
-                                  metrics.openWeakPwdsCount > 0
-                                    ? 'text-violet-700 dark:text-violet-300'
-                                    : 'text-slate-400 dark:text-slate-500'
-                                }`}
-                              >
-                                <span className="text-base font-semibold leading-none">
-                                  {metrics.openWeakPwdsCount}
-                                </span>
-                                <span className="text-[11px] font-sans font-medium opacity-80">项</span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* 右 3 栏：微隔离收敛操作与最右侧综合风险值 */}
-                        <div
-                          className="lg:col-span-3 flex items-center justify-end gap-3"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {(asset.agentInstalled || metrics.openPortsCount === 0) && (
-                            <div className="mr-auto lg:mr-0 flex flex-wrap items-center justify-end gap-2">
-                              {metrics.openPortsCount > 0 ? (
-                                asset.agentInstalled && (
-                                  <AegisButton
-                                    variant="primary"
-                                    size="table"
-                                    leftIcon={<ShieldBan className="w-3 h-3" />}
-                                    onClick={() => openMicroSegForAssetPorts(asset.id)}
-                                  >
-                                    微隔离收敛
-                                  </AegisButton>
-                                )
-                              ) : !metrics.isFullyConverged ? (
-                                <AegisButton
-                                  variant="danger"
-                                  size="table"
-                                  onClick={() => {
-                                    setTrackedAssetId(asset.id);
-                                    setContainModal({
-                                      mode: 'single',
-                                      targetIds: [asset.id],
-                                    });
-                                  }}
-                                >
-                                  一键止血
-                                </AegisButton>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                                  <CheckCircle2 className="w-3.5 h-3.5" />
-                                  <span>已收敛</span>
-                                </span>
-                              )}
-
-                              {asset.agentInstalled && (
-                                <AegisButton
-                                  variant="outline"
-                                  size="table"
-                                  leftIcon={<ListFilter className="w-3 h-3" />}
-                                  aria-label={`查看 ${asset.ip} 的策略台账`}
-                                  onClick={() => openMicroSegPolicies(asset.id)}
-                                >
-                                  策略台账
-                                </AegisButton>
-                              )}
-                            </div>
-                          )}
-
-                          <div className="flex items-center gap-3 shrink-0">
-                            <div className="text-right min-w-[60px]">
-                              <span
-                                className={`font-mono text-lg font-semibold tabular-nums block leading-tight ${
-                                  metrics.riskScore >= 120
-                                    ? 'text-rose-600 dark:text-rose-400'
-                                    : metrics.riskScore > 0
-                                    ? 'text-amber-600 dark:text-amber-400'
-                                    : 'text-emerald-600 dark:text-emerald-400'
-                                }`}
-                              >
-                                {metrics.riskScore}
-                              </span>
-                              <span className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5 block">
-                                综合风险值
-                              </span>
-                            </div>
-
-                            <button
-                              type="button"
-                              aria-label={isExpanded ? '收起治理工作区' : '展开治理工作区'}
-                              aria-expanded={isExpanded}
-                              title={isExpanded ? '收起治理工作区' : '展开治理工作区'}
-                              onClick={() => {
-                                setTrackedAssetId(asset.id);
-                                setExpandedAssetId((prev) => (prev === asset.id ? null : asset.id));
-                              }}
-                              className={`inline-flex items-center justify-center w-7 h-7 rounded-lg transition-colors shrink-0 ${
-                                isExpanded
-                                  ? 'bg-violet-500/10 text-violet-600 dark:text-violet-300'
-                                  : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06]'
-                              }`}
-                            >
-                              <ChevronRight
-                                className={`w-4 h-4 transition-transform duration-200 ${
-                                  isExpanded ? 'rotate-90' : ''
-                                }`}
-                              />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-
-                      {isExpanded && (
-                        <motion.div
-                          initial={prefersReducedMotion ? false : { opacity: 0, y: -4 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                          className="border-t border-slate-200/75 dark:border-white/[0.07]"
-                        >
-                          {renderAssetGovernanceBody(asset, metrics, isTracked)}
-                        </motion.div>
-                      )}
-                      </div>
-                    </article>
-                  );
-                })}
-
-                    <AegisPagination
-                      variant="capsule-bar"
-                      currentPage={safePage}
-                      totalPages={totalPages}
-                      totalItems={filteredIpList.length}
-                      pageSize={pageSize}
-                      pageSizeOptions={[10, 20, 50, 100]}
-                      onPageChange={handlePageChange}
-                      onPageSizeChange={handlePageSizeChange}
-                    />
-                  </div>
-                )}
-
-                {/* 单 IP 全屏专注处置模式（同步展示 2.5D 攻击路径与逐跳链路） */}
-                {fullscreenEntry &&
-                  typeof document !== 'undefined' &&
-                  createPortal(
-                    <div
-                      role="dialog"
-                      aria-modal="true"
-                      aria-label={`全屏专注处置 ${fullscreenEntry.asset.ip}`}
-                      className="fixed inset-0 z-[650] bg-slate-50/96 dark:bg-[#0B1120]/97 backdrop-blur-2xl flex flex-col"
-                    >
-                      {/* 全屏顶部指令栏 */}
-                      <header className="px-6 py-3.5 bg-white/92 dark:bg-[#11192C]/92 border-b border-slate-200/85 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-4 shrink-0">
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2.5">
-                            <span className="text-[11px] font-semibold text-violet-700 dark:text-violet-300">
-                              全屏专注处置
-                            </span>
-                            <span className="text-slate-300 dark:text-slate-600">·</span>
-                            <span className="font-mono text-base font-semibold text-slate-900 dark:text-white tabular-nums">
-                              {fullscreenEntry.asset.ip}
-                            </span>
-                            <button
-                              type="button"
-                              aria-label={`复制 ${fullscreenEntry.asset.ip}`}
-                              onClick={() => handleCopyIp(fullscreenEntry.asset.ip)}
-                              className="p-1 rounded text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 transition-colors"
-                            >
-                              {copiedIp === fullscreenEntry.asset.ip ? (
-                                <Check className="w-3.5 h-3.5 text-emerald-500" />
-                              ) : (
-                                <Copy className="w-3.5 h-3.5" />
-                              )}
-                            </button>
-
-                            {fullscreenEntry.metrics.highestLevel ? (
-                              <VulnLevelText
-                                level={fullscreenEntry.metrics.highestLevel}
-                                showIcon={false}
-                              />
-                            ) : (
-                              <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                                已受控
-                              </span>
-                            )}
-
-                            <span className="text-slate-300 dark:text-slate-600">·</span>
-                            <span
-                              className={`inline-flex items-center gap-1 text-xs font-medium ${
-                                fullscreenEntry.asset.agentInstalled
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : 'text-amber-600 dark:text-amber-400'
-                              }`}
-                            >
-                              <Server className="w-3.5 h-3.5 shrink-0" />
-                              <span>
-                                {fullscreenEntry.asset.agentInstalled
-                                  ? `Agent 在线 (${fullscreenEntry.asset.agentVersion || '已安装'})`
-                                  : '未装 Agent（暂不支持微隔离）'}
-                              </span>
-                            </span>
-                          </div>
-
-                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums">
-                            {fullscreenEntry.asset.hostname} · {fullscreenEntry.asset.component} ·{' '}
-                            {fullscreenEntry.asset.businessUnit} · 责任人{' '}
-                            {fullscreenEntry.asset.owner} · 网段 {fullscreenEntry.asset.subnet}
-                          </p>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                          <div className="pr-2 border-r border-slate-200/80 dark:border-white/[0.08] text-right">
-                            <span className="text-[10px] text-slate-400 dark:text-slate-500 block">
-                              综合风险值
-                            </span>
-                            <span
-                              className={`font-mono text-base font-semibold tabular-nums leading-tight ${
-                                fullscreenEntry.metrics.riskScore >= 120
-                                  ? 'text-rose-600 dark:text-rose-400'
-                                  : fullscreenEntry.metrics.riskScore > 0
-                                  ? 'text-amber-600 dark:text-amber-400'
-                                  : 'text-emerald-600 dark:text-emerald-400'
-                              }`}
-                            >
-                              {fullscreenEntry.metrics.riskScore}
-                            </span>
-                          </div>
-
-                          {fullscreenEntry.metrics.openPortsCount > 0 &&
-                            fullscreenEntry.asset.agentInstalled && (
-                              <AegisButton
-                                variant="primary"
-                                size="table"
-                                leftIcon={<ShieldBan className="w-3.5 h-3.5" />}
-                                onClick={() => openMicroSegForAssetPorts(fullscreenEntry.asset.id)}
-                              >
-                                微隔离收敛 ({fullscreenEntry.metrics.openPortsCount})
-                              </AegisButton>
-                            )}
-
-                          {!fullscreenEntry.metrics.isFullyConverged && (
-                            <AegisButton
-                              variant="danger"
-                              size="table"
-                              onClick={() =>
-                                setContainModal({
-                                  mode: 'single',
-                                  targetIds: [fullscreenEntry.asset.id],
-                                })
-                              }
-                            >
-                              整机止血
-                            </AegisButton>
-                          )}
-
-                          {fullscreenEntry.asset.agentInstalled && (
-                            <AegisButton
-                              variant="outline"
-                              size="table"
-                              leftIcon={<ListFilter className="w-3.5 h-3.5" />}
-                              onClick={() => openMicroSegPolicies(fullscreenEntry.asset.id)}
-                            >
-                              策略台账
-                            </AegisButton>
-                          )}
-
-                          <AegisButton
-                            variant="outline"
-                            size="table"
-                            leftIcon={<Copy className="w-3.5 h-3.5" />}
-                            onClick={() =>
-                              handleCopyRemediationChecklist(fullscreenEntry.asset)
-                            }
-                          >
-                            复制清单
-                          </AegisButton>
-
-                          {fullscreenTopologyCollapsed && (
-                            <AegisButton
-                              variant="outline"
-                              size="table"
-                              leftIcon={<PanelLeftOpen className="w-3.5 h-3.5" />}
-                              onClick={() => setFullscreenTopologyCollapsed(false)}
-                            >
-                              展开攻击路径
-                            </AegisButton>
-                          )}
-
-                          <AegisButton
-                            variant="default"
-                            size="table"
-                            leftIcon={<Minimize2 className="w-3.5 h-3.5" />}
-                            onClick={() => setFullscreenAssetId(null)}
-                          >
-                            退出全屏
-                          </AegisButton>
-                        </div>
-                      </header>
-
-                      {/* 全屏主工作区：左侧瘦身纵向攻击拓扑链（可收起），右侧为主处置工作台 */}
-                      <div className="flex-1 min-h-0 overflow-y-auto xl:overflow-hidden px-5 sm:px-6 py-4">
-                        <div
-                          className={`max-w-[1680px] mx-auto xl:h-full grid grid-cols-1 gap-4 items-stretch ${
-                            fullscreenTopologyCollapsed
-                              ? ''
-                              : 'xl:grid-cols-[304px_minmax(0,1fr)] 2xl:grid-cols-[324px_minmax(0,1fr)]'
-                          }`}
-                        >
-                          {/* 左侧：瘦身纵向攻击路径拓扑 */}
-                          {!fullscreenTopologyCollapsed && (
-                            <aside
-                              aria-label="单机外部攻击路径透视"
-                              className="rounded-2xl bg-white/95 dark:bg-[#161F33]/92 border border-slate-200/90 dark:border-white/[0.08] overflow-hidden xl:h-full flex flex-col"
-                            >
-                              {fullscreenAllPorts.length > 0 ? <VerticalAttackPathTopology
-                                ip={fullscreenEntry.asset.ip}
-                                hostname={fullscreenEntry.asset.hostname}
-                                subnet={fullscreenEntry.asset.subnet}
-                                subnetLabel={SUBNET_LABELS[fullscreenEntry.asset.subnet]}
-                                externalEndpoint={getAssetExternalEndpoint(fullscreenEntry.asset)}
-                                protocol={fullscreenEntry.asset.protocol}
-                                agentInstalled={fullscreenEntry.asset.agentInstalled}
-                                ports={fullscreenAllPorts.map((p) => {
-                                  const linkedSet = new Set(p.linkedVulnIds);
-                                  const isDirectPublic = Boolean(p.publicEndpoints?.length);
-                                  return {
-                                    id: p.id,
-                                    port: p.port,
-                                    portType: p.portType,
-                                    exposureChannel: isDirectPublic ? 'direct-public' : 'lateral-jump',
-                                    exposureLabel: p.exposureLabel,
-                                    publicEndpoint: p.publicEndpoints?.[0],
-                                    linkedVulnCount: p.linkedVulnIds.length,
-                                    linkedVulns: fullscreenEntry.asset.vulns
-                                      .filter((v) => linkedSet.has(v.id))
-                                      .map((v) => ({
-                                        id: v.id,
-                                        cve: v.cve,
-                                        title: v.title,
-                                        severity: v.severity,
-                                        cvss: v.cvss,
-                                        hasExp: v.hasExp,
-                                      })),
-                                    status: p.status,
-                                    whitelistCount: policies.filter((policy) =>
-                                      policy.assetId === fullscreenEntry.asset.id && policy.portId === p.id &&
-                                      policy.method === p.convergenceMethod && policy.action === 'allow'
-                                    ).length,
-                                    convergenceMethod: p.convergenceMethod,
-                                  };
-                                })}
-                                openExpCount={fullscreenEntry.asset.vulns.filter(
-                                  (v) => v.status === 'open' && v.hasExp && fullscreenExposedVulns.has(v.id)
-                                ).length}
-                                isFullyConverged={fullscreenAllPorts.every((p) => p.status === 'converged')}
-                                onConvergePort={(portId) =>
-                                  openMicroSegForSinglePort(fullscreenEntry.asset.id, portId)
-                                }
-                                onConvergeAllPorts={() =>
-                                  openMicroSegForAssetPorts(fullscreenEntry.asset.id, false)
-                                }
-                                onCollapse={() => setFullscreenTopologyCollapsed(true)}
-                              /> : (
-                                <div className="flex items-center justify-between gap-2 px-4 py-3">
-                                  <p className="text-xs font-medium text-slate-600 dark:text-slate-300">该主机暂无待治理端口</p>
-                                  <AegisButton variant="text" size="table" onClick={() => setFullscreenTopologyCollapsed(true)}>
-                                    收起
-                                  </AegisButton>
-                                </div>
-                              )}
-                            </aside>
-                          )}
-
-                          {/* 右侧：主专项治理处置工作台（占 ~78%-100% 宽度） */}
-                          <section
-                            aria-label="单机专项治理任务"
-                            className="rounded-2xl bg-white/95 dark:bg-[#161F33]/92 border border-slate-200/90 dark:border-white/[0.08] min-h-0 xl:h-full xl:overflow-y-auto workspace-scroll flex flex-col"
-                          >
-                            {fullscreenEntry.metrics.hasKeyVulnAlert && (
-                              <div className="px-5 py-2.5 bg-slate-50/85 dark:bg-white/[0.03] border-b border-slate-200/75 dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
-                                <div className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300 font-medium">
-                                  <Flame
-                                    className={`w-3.5 h-3.5 shrink-0 ${
-                                      fullscreenEntry.metrics.openKeyVulnCount > 0
-                                        ? 'text-rose-500 dark:text-rose-400'
-                                        : 'text-amber-500 dark:text-amber-400'
-                                    }`}
-                                  />
-                                  <span>
-                                    {fullscreenEntry.metrics.openKeyVulnCount > 0 ? (
-                                      <>
-                                        包含{' '}
-                                        <strong className="font-mono font-semibold text-rose-600 dark:text-rose-400 tabular-nums">
-                                          {fullscreenEntry.metrics.openKeyVulnCount}
-                                        </strong>{' '}
-                                        项关键漏洞待下发规则，建议优先下发检测/阻断规则并在人工修复后点击验证
-                                      </>
-                                    ) : (
-                                      <>
-                                        存在{' '}
-                                        <strong className="font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
-                                          {fullscreenEntry.metrics.unfixedKeyVulnCount}
-                                        </strong>{' '}
-                                        项关键漏洞已下发规则，人工修复后请点击「验证」确认闭环
-                                      </>
-                                    )}
-                                  </span>
-                                </div>
-                                {fullscreenEntry.metrics.openKeyVulnCount > 0 && (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleBlockAllKeyVulns(fullscreenEntry.asset.id)
-                                    }
-                                    className="text-[11px] font-semibold text-violet-700 dark:text-violet-300 hover:underline underline-offset-2 whitespace-nowrap"
-                                  >
-                                    一键下发阻断规则
-                                  </button>
-                                )}
-                              </div>
-                            )}
-
-                            {renderAssetGovernanceBody(
-                              fullscreenEntry.asset,
-                              fullscreenEntry.metrics,
-                              true,
-                              true
-                            )}
-                          </section>
-                        </div>
-                      </div>
-                    </div>,
-                    document.body
-                  )}
-              </>
-            );
-          })()}
-      </section>
+          {/* 指标 3: 弱口令 */}
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => {
+              setActiveTab('weak-pwd');
+              setDispositionFilter('pending');
+              setWeakNotifyFilter('all');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setActiveTab('weak-pwd');
+                setDispositionFilter('pending');
+                setWeakNotifyFilter('all');
+              }
+            }}
+            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
+              activeTab === 'weak-pwd' && dispositionFilter === 'pending'
+                ? 'border-amber-300/90 dark:border-amber-500/45 shadow-sm'
+                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
+                <KeyRound className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <span>弱口令</span>
+              </span>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">待改密</span>
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
+                {kpiStats.weakPwdOpen}
+              </strong>
+              <span className="text-xs text-slate-400 dark:text-slate-500">条</span>
+            </div>
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveTab('weak-pwd');
+                  setDispositionFilter('pending');
+                  setWeakNotifyFilter('unnotified');
+                }}
+                className="text-amber-600 dark:text-amber-400 font-medium hover:underline underline-offset-2"
+              >
+                未通知 {kpiStats.weakPwdUnnotified}
+              </button>
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveTab('weak-pwd');
+                  setDispositionFilter('pending');
+                  setWeakNotifyFilter('notified');
+                }}
+                className="hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+              >
+                已通知 {kpiStats.weakPwdNotified}
+              </button>
+            </div>
+          </div>
+
+          {/* 指标 4: 累计已处置 */}
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() =>
+              setDispositionFilter((prev) => (prev === 'resolved' ? 'pending' : 'resolved'))
+            }
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setDispositionFilter((prev) => (prev === 'resolved' ? 'pending' : 'resolved'));
+              }
+            }}
+            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
+              dispositionFilter === 'resolved'
+                ? 'border-emerald-300/90 dark:border-emerald-500/45 shadow-sm'
+                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <span>累计已处置</span>
+              </span>
+              <span className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                {dispositionFilter === 'resolved' ? '正在查看已处置' : '点击查看已处置'}
+              </span>
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <strong className="font-mono text-2xl font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums leading-none">
+                {kpiStats.totalResolved}
+              </strong>
+              <span className="text-xs text-slate-400 dark:text-slate-500">项已闭环</span>
+            </div>
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveTab('key-vuln');
+                  setDispositionFilter('resolved');
+                  setVulnRuleFilter('all');
+                }}
+                className="hover:text-emerald-600 dark:hover:text-emerald-400 hover:underline underline-offset-2 transition-colors"
+              >
+                漏洞已修复 {kpiStats.keyVulnsResolved}
+              </button>
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveTab('high-port');
+                  setDispositionFilter('resolved');
+                  setPortExposureFilter('all');
+                }}
+                className="hover:text-emerald-600 dark:hover:text-emerald-400 hover:underline underline-offset-2 transition-colors"
+              >
+                端口已收敛 {kpiStats.portsConverged}
+              </button>
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveTab('weak-pwd');
+                  setDispositionFilter('resolved');
+                  setWeakNotifyFilter('all');
+                }}
+                className="hover:text-emerald-600 dark:hover:text-emerald-400 hover:underline underline-offset-2 transition-colors"
+              >
+                弱口令已关闭 {kpiStats.weakPwdsResolved}
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 底部：风险资产总览（拆分为关键漏洞 / 高危端口 / 弱口令三个独立单条治理列表） */}
+      <TwoHighOneWeakListSection
+        activeTab={activeTab}
+        onChangeTab={setActiveTab}
+        tabCounts={tabCounts}
+        search={search}
+        onSearchChange={setSearch}
+        dispositionFilter={dispositionFilter}
+        onDispositionFilterChange={setDispositionFilter}
+        hasFilters={hasFilters}
+        activeFilterCount={activeFilterCount}
+        onResetFilters={resetFilters}
+        currentTabTotal={currentTabTotal}
+        safePage={safePage}
+        totalPages={totalPages}
+        pageSize={pageSize}
+        onPageChange={handlePageChange}
+        onPageSizeChange={handlePageSizeChange}
+        vulnRuleFilter={vulnRuleFilter}
+        onVulnRuleFilterChange={setVulnRuleFilter}
+        vulnRuleFilterCounts={vulnRuleFilterCounts}
+        vulnExpOnly={vulnExpOnly}
+        onToggleVulnExpOnly={() => setVulnExpOnly((prev) => !prev)}
+        vulnSortBy={vulnSortBy}
+        onVulnSortByChange={setVulnSortBy}
+        paginatedKeyVulns={paginatedKeyVulns}
+        rulePickerMenu={rulePickerMenu}
+        onToggleRulePicker={handleToggleRulePicker}
+        onOpenVerifyModal={handleOpenVerifyModal}
+        onUndoVulnAction={handleUndoVulnAction}
+        portTypeFilter={portTypeFilter}
+        onPortTypeFilterChange={setPortTypeFilter}
+        portExposureFilter={portExposureFilter}
+        onPortExposureFilterChange={setPortExposureFilter}
+        agentFilter={agentFilter}
+        onAgentFilterChange={setAgentFilter}
+        portSortBy={portSortBy}
+        onPortSortByChange={setPortSortBy}
+        paginatedHighPorts={paginatedHighPorts}
+        portExposurePopover={portExposurePopover}
+        portVulnPopover={portVulnPopover}
+        onTogglePortExposurePopover={(trigger, assetId, portId) =>
+          togglePortExposurePopover(trigger, assetId, portId, false)
+        }
+        onTogglePortVulnPopover={handleTogglePortVulnPopover}
+        onOpenMicroSegForSinglePort={openMicroSegForSinglePort}
+        onOpenMicroSegPolicies={openMicroSegPolicies}
+        onReopenPort={handleReopenPort}
+        weakNotifyFilter={weakNotifyFilter}
+        onWeakNotifyFilterChange={setWeakNotifyFilter}
+        weakSortBy={weakSortBy}
+        onWeakSortByChange={setWeakSortBy}
+        paginatedWeakPwds={paginatedWeakPwds}
+        revealedSecretIds={revealedSecretIds}
+        onToggleRevealSecret={(weakId) =>
+          setRevealedSecretIds((prev) => ({ ...prev, [weakId]: !prev[weakId] }))
+        }
+        onNotifyWeakPwd={handleNotifyWeakPwd}
+        onUndoWeakPwd={handleUndoWeakPwd}
+        copiedIp={copiedIp}
+        onCopyIp={handleCopyIp}
+        onOpenDetail={setDetailTarget}
+      />
+
+      {/* 单条风险详情抽屉：关键漏洞 / 高危端口（含全部关联漏洞）/ 弱口令 */}
+      <TwoHighOneWeakDetailDrawer
+        target={detailTarget}
+        asset={detailTarget ? assets.find((a) => a.id === detailTarget.assetId) : undefined}
+        onClose={() => setDetailTarget(null)}
+        onSelectTarget={setDetailTarget}
+        copiedIp={copiedIp}
+        onCopyIp={handleCopyIp}
+        revealedSecretIds={revealedSecretIds}
+        onToggleRevealSecret={(weakId) =>
+          setRevealedSecretIds((prev) => ({ ...prev, [weakId]: !prev[weakId] }))
+        }
+        onDispatchVulnRule={handleVulnRuleDispatch}
+        onUndoVulnAction={handleUndoVulnAction}
+        onOpenVerifyModal={handleOpenVerifyModal}
+        onOpenMicroSegForSinglePort={openMicroSegForSinglePort}
+        onOpenMicroSegPolicies={openMicroSegPolicies}
+        onReopenPort={handleReopenPort}
+        onNotifyWeakPwd={handleNotifyWeakPwd}
+        onUndoWeakPwd={handleUndoWeakPwd}
+      />
 
       {/* 基于微隔离与 Neo4j 流量基线的暴露面收敛向导抽屉 */}
       <MicroSegmentationDrawer
@@ -5378,74 +4188,6 @@ export function TwoHighOneWeakView() {
         onSimulateInstallAgent={handleSimulateInstallAgent}
         onExecuteConvergence={handleExecuteMicroSegConvergence}
       />
-
-      {/* 整机一键止血确认弹框 */}
-      <AegisModal
-        open={Boolean(containModal)}
-        onClose={() => setContainModal(null)}
-        variant="danger"
-        size="standard"
-        title="确认执行整机一键止血"
-        subtitle="公网高危端口立即微隔离收敛，关键漏洞同步下发入向阻断，关联漏洞生命周期标记为「暴露面已收敛」。"
-        footer={
-          containModal && (
-            <>
-              <AegisButton variant="outline" onClick={() => setContainModal(null)}>
-                取消
-              </AegisButton>
-              <AegisButton
-                variant="danger"
-                onClick={() => executeContainment(containModal.targetIds)}
-              >
-                确认执行止血
-              </AegisButton>
-            </>
-          )
-        }
-      >
-        {modalImpactSummary && (
-          <div className="space-y-4">
-            <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
-              <p>即将对以下 {modalImpactSummary.targets.length} 台公网暴露资产同步生效策略：</p>
-              <div className="font-mono text-slate-900 dark:text-white leading-relaxed">
-                {modalImpactSummary.targets
-                  .slice(0, 8)
-                  .map((t) => `${t.ip} (${t.hostname})`)
-                  .join(' · ')}
-                {modalImpactSummary.targets.length > 8 &&
-                  ` 等共 ${modalImpactSummary.targets.length} 台资产`}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-slate-200/80 dark:border-white/[0.08]">
-              <div>
-                <p className="text-[11px] text-slate-400">收敛高危端口</p>
-                <p className="mt-0.5 font-mono text-base font-semibold text-rose-600 dark:text-rose-400">
-                  {modalImpactSummary.ports} 个
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] text-slate-400">阻断关键漏洞</p>
-                <p className="mt-0.5 font-mono text-base font-semibold text-amber-600 dark:text-amber-400">
-                  {modalImpactSummary.keyVulns} 项
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] text-slate-400">派发修复工单</p>
-                <p className="mt-0.5 font-mono text-base font-semibold text-slate-900 dark:text-white">
-                  {modalImpactSummary.otherVulns} 项
-                </p>
-              </div>
-              <div>
-                <p className="text-[11px] text-slate-400">催办弱口令</p>
-                <p className="mt-0.5 font-mono text-base font-semibold text-violet-700 dark:text-violet-300">
-                  {modalImpactSummary.weakPwds} 项
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-      </AegisModal>
 
       {portExposurePopover && portExposureAsset && portExposurePort && portExposureEndpoints.length > 0 &&
         createPortal(

@@ -4,7 +4,6 @@ export type PrimaryMenuId =
   | 'risk'
   | 'assets'
   | 'objects'
-  | 'threat'
   | 'incident'
   | 'config';
 
@@ -68,7 +67,7 @@ export const MENU_STRUCTURE: PrimaryMenuItem[] = [
     label: '风险治理',
     englishLabel: 'Risk Governance',
     hasSubmenu: true,
-    subtitle: '两高一弱、攻击面与暴露面常态收敛治理',
+    subtitle: '两高一弱、攻击面、暴露面及威胁告警与阻断日志治理',
     secondaryItems: [
       {
         id: 'two-high-one-weak',
@@ -85,6 +84,17 @@ export const MENU_STRUCTURE: PrimaryMenuItem[] = [
         id: 'exposure',
         label: '暴露面',
         description: '互联网可达资产发现、双向 NAT 补盲与风险闭环',
+      },
+      {
+        id: 'alert-logs',
+        label: '威胁告警',
+        description: '漏洞利用与扫描探测合并监测，按类型区分处置',
+        count: 14,
+      },
+      {
+        id: 'block-logs',
+        label: '阻断日志',
+        description: '策略阻断与 NDR 实时阻断五元组审计',
       },
     ],
   },
@@ -128,26 +138,6 @@ export const MENU_STRUCTURE: PrimaryMenuItem[] = [
         label: '检测规则库',
         description: 'WAF/IPS 配置指引、模拟流量验证与厂商反馈',
         count: 6,
-      },
-    ],
-  },
-  {
-    id: 'threat',
-    label: '日志',
-    englishLabel: 'Security Logs',
-    hasSubmenu: true,
-    subtitle: '威胁告警研判与阻断日志审计',
-    secondaryItems: [
-      {
-        id: 'alert-logs',
-        label: '威胁告警',
-        description: '漏洞利用与扫描探测合并监测，按类型区分处置',
-        count: 14,
-      },
-      {
-        id: 'block-logs',
-        label: '阻断日志',
-        description: '策略阻断与 NDR 实时阻断五元组审计',
       },
     ],
   },

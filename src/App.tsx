@@ -14,7 +14,6 @@ import { IncidentView } from './components/views/IncidentView';
 import { ObjectsView } from './components/views/ObjectsView';
 import { RiskDiscoveryView } from './components/views/RiskDiscoveryView';
 import { RiskGovernanceView } from './components/views/RiskGovernanceView';
-import { ThreatView } from './components/views/ThreatView';
 import { WorkbenchView } from './components/views/WorkbenchView';
 import { AegisToastProvider } from './components/aegis/AegisToast';
 import { RiskDiscoveryProvider, useRiskDiscovery } from './context/RiskDiscoveryContext';
@@ -48,7 +47,6 @@ function AppShell() {
     risk: 'vuln-intel',
     assets: 'asset-list',
     objects: 'obj-asset-subnet',
-    threat: 'alert-logs',
     config: 'system-status',
   });
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -119,6 +117,7 @@ function AppShell() {
         return (
           <RiskGovernanceView
             activeSubId={secondarySelectionByPrimary['risk-governance'] || 'two-high-one-weak'}
+            onNavigate={handleNavigate}
           />
         );
       case 'risk':
@@ -138,13 +137,6 @@ function AppShell() {
         return (
           <ObjectsView
             activeSubId={secondarySelectionByPrimary.objects || 'obj-asset-subnet'}
-          />
-        );
-      case 'threat':
-        return (
-          <ThreatView
-            activeSubId={secondarySelectionByPrimary.threat || 'alert-logs'}
-            onNavigate={handleNavigate}
           />
         );
       case 'incident':

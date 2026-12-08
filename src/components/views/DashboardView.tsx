@@ -136,7 +136,7 @@ export function DashboardView({
 
         <button
           type="button"
-          onClick={() => onNavigate('threat', 'alert-logs')}
+          onClick={() => onNavigate('risk-governance', 'alert-logs')}
           className="text-left p-5 rounded-2xl bg-white dark:bg-slate-900/85 border border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
         >
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
@@ -331,7 +331,7 @@ export function DashboardView({
             <div className="flex items-center gap-4">
               <button
                 type="button"
-                onClick={() => onNavigate('threat', 'alert-logs')}
+                onClick={() => onNavigate('risk-governance', 'alert-logs')}
                 className="inline-flex items-center gap-1 text-violet-700 dark:text-violet-400 hover:text-violet-800 dark:hover:text-violet-300 font-medium"
               >
                 <span>威胁告警监测</span>
@@ -473,7 +473,7 @@ export function DashboardView({
         </div>
         <button
           type="button"
-          onClick={() => onNavigate('threat', 'alert-logs')}
+          onClick={() => onNavigate('risk-governance', 'alert-logs')}
           className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
         >
           进入研判处置

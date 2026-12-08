@@ -670,7 +670,7 @@ export function WorkbenchView({ onNavigate }: WorkbenchViewProps) {
                     <AegisButton
                       variant="ghost"
                       size="table"
-                      onClick={() => onNavigate('threat', 'block-logs-ndr')}
+                      onClick={() => onNavigate('risk-governance', 'block-logs-ndr')}
                     >
                       NDR阻断日志
                     </AegisButton>
@@ -796,7 +796,7 @@ export function WorkbenchView({ onNavigate }: WorkbenchViewProps) {
                 <AegisButton variant="ghost" size="table" onClick={() => onNavigate('risk', 'vuln-intel')}>
                   漏洞情报
                 </AegisButton>
-                <AegisButton variant="ghost" size="table" onClick={() => onNavigate('threat', 'alert-logs')}>
+                <AegisButton variant="ghost" size="table" onClick={() => onNavigate('risk-governance', 'alert-logs')}>
                   威胁告警
                 </AegisButton>
               </>
@@ -961,7 +961,7 @@ export function WorkbenchView({ onNavigate }: WorkbenchViewProps) {
                 <AegisButton
                   variant="ghost"
                   size="table"
-                  onClick={() => onNavigate('threat', 'block-logs-policy')}
+                  onClick={() => onNavigate('risk-governance', 'block-logs-policy')}
                 >
                   策略日志
                 </AegisButton>

@@ -102,7 +102,7 @@ export function ConfigView({ activeSubId, onNavigate }: ConfigViewProps) {
                   }
                   const target =
                     raw === 'scan-defense' || raw === 'threat-detection' ? 'alert-logs' : raw;
-                  onNavigate('threat', target);
+                  onNavigate('risk-governance', target);
                 }}
               >
                 {returnLabel}
@@ -352,7 +352,7 @@ export function ConfigView({ activeSubId, onNavigate }: ConfigViewProps) {
                 }
                 const target =
                   raw === 'scan-defense' || raw === 'threat-detection' ? 'alert-logs' : raw;
-                onNavigate('threat', target);
+                onNavigate('risk-governance', target);
               }}
             >
               保存并{returnLabel}
