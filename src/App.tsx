@@ -112,7 +112,7 @@ function AppShell() {
   const renderPageContent = () => {
     switch (activePrimaryId) {
       case 'workbench':
-        return <WorkbenchView onNavigate={handleNavigate} />;
+        return <WorkbenchView />;
       case 'risk-governance':
         return (
           <RiskGovernanceView
@@ -294,14 +294,15 @@ function AppShell() {
           {/* Core Content Viewport scrolling smoothly underneath the frosted capsule */}
           {(() => {
             const isViewportLockedPage =
-              activePrimaryId === 'risk' &&
-              (secondarySelectionByPrimary.risk || 'vuln-intel') === 'vuln-intel' &&
-              vulnIntelLayoutMode === 'legacy';
+              activePrimaryId === 'workbench' ||
+              (activePrimaryId === 'risk' &&
+                (secondarySelectionByPrimary.risk || 'vuln-intel') === 'vuln-intel' &&
+                vulnIntelLayoutMode === 'legacy');
             return (
               <main
                 className={
                   isViewportLockedPage
-                    ? 'flex-1 min-h-0 overflow-hidden px-10 pb-5 pt-[86px] flex flex-col'
+                    ? 'flex-1 min-h-0 overflow-y-auto lg:overflow-hidden workspace-scroll px-6 lg:px-10 pb-5 pt-[86px] flex flex-col'
                     : 'flex-1 overflow-y-auto workspace-scroll px-10 pb-10 pt-[90px]'
                 }
               >
@@ -316,7 +317,7 @@ function AppShell() {
                   }
                   className={
                     isViewportLockedPage
-                      ? 'w-full flex-1 min-h-0 flex flex-col overflow-hidden'
+                      ? 'w-full flex-1 min-h-0 flex flex-col lg:overflow-hidden'
                       : 'w-full'
                   }
                 >
