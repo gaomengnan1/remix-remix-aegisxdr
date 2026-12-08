@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix AegisXDR 安全运营平台",
+  "description": "面向企业安全运营中心的下一代 XDR 与态势感知平台，采用浮岛胶囊导航与抽屉层叠式空间交互架构。",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,407 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', 'Noto Sans SC', system-ui, sans-serif;
+    --font-sans: 'DM Sans', 'Noto Sans SC', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    /* AegisXDR 字号阶梯规范 */
+    --fs-xs: 11px;
+    --fs-sm: 12px;
+    --fs-base: 13px;
+    --fs-md: 14px;
+    --fs-lg: 15px;
+    --fs-xl: 16px;
+    --fs-2xl: 18px;
+    --fs-3xl: 20px;
+    --fs-4xl: 24px;
+
+    --fw-normal: 400;
+    --fw-medium: 500;
+    --fw-semibold: 600;
+    --fw-bold: 700;
+
+    --sp-1: 4px;
+    --sp-2: 8px;
+    --sp-3: 12px;
+    --sp-4: 16px;
+    --sp-5: 20px;
+    --sp-6: 24px;
+    --sp-8: 32px;
+    --sp-10: 40px;
+
+    --r-sm: 6px;
+    --r-md: 8px;
+    --r-lg: 10px;
+    --r-xl: 14px;
+    --r-2xl: 16px;
+
+    /* 1. Component-Level Semantic Colors (--c-*) — Light Theme Default */
+    --c-danger: #e11d48;
+    --c-danger-bg: rgba(244, 63, 94, 0.10);
+    --c-warn: #d97706;
+    --c-warn-bg: rgba(245, 158, 11, 0.12);
+    --c-info: #2563eb;
+    --c-info-bg: rgba(59, 130, 246, 0.10);
+    --c-success: #059669;
+    --c-success-bg: rgba(16, 185, 129, 0.10);
+    --c-neutral: #64748b;
+    --c-neutral-bg: rgba(100, 116, 139, 0.10);
+    --c-primary: #7c3aed;
+    --c-primary-light: #7c3aed;
+    --c-primary-hover: #6d28d9;
+    --c-primary-bg: rgba(124, 58, 237, 0.09);
+
+    --c-bg: #ffffff;
+    --c-bg-card: #ffffff;
+    --c-bg-elevated: #f8fafc;
+    --c-bg-hover: #f8fafc;
+    --c-bg-input: #ffffff;
+    --c-table-head: #f8fafc;
+    --c-text: #0f172a;
+    --c-text-secondary: #475569;
+    --c-text-muted: #64748b;
+    --c-border: rgba(226, 232, 240, 0.9);
+    --c-border-light: rgba(241, 245, 249, 0.95);
+    --c-border-strong: #cbd5e1;
+
+    /* 2. Page-Level Tokens (--bg / --ink) */
+    --bg: #f4f7fb;
+    --bg2: #ffffff;
+    --bg3: #f8fafc;
+    --surface: #f1f5f9;
+    --rule: rgba(226, 232, 240, 0.9);
+    --ink: #0f172a;
+    --ink2: #475569;
+    --muted: #64748b;
+    --accent: #7c3aed;
+    --accent2: #a78bfa;
+    --accent3: #7c3aed;
+    --accent4: #6d28d9;
+    --glow: rgba(124, 58, 237, 0.20);
+    --danger: #e11d48;
+    --danger-soft: rgba(244, 63, 94, 0.10);
+    --warn: #d97706;
+    --warn-soft: rgba(245, 158, 11, 0.12);
+    --success: #059669;
+    --success-soft: rgba(16, 185, 129, 0.10);
+    --info: #2563eb;
+    --info-soft: rgba(59, 130, 246, 0.10);
+
+    /* 3. Risk Status & Severity Tokens (--rs-*) */
+    --rs-level-critical: #e11d48;
+    --rs-level-critical-bg: rgba(244, 63, 94, 0.10);
+    --rs-level-high: #ea580c;
+    --rs-level-high-bg: rgba(249, 115, 22, 0.10);
+    --rs-level-medium: #2563eb;
+    --rs-level-medium-bg: rgba(59, 130, 246, 0.10);
+    --rs-level-low: #64748b;
+    --rs-level-low-bg: rgba(100, 116, 139, 0.10);
+
+    --rs-status-fixed: #059669;
+    --rs-status-fixed-bg: rgba(16, 185, 129, 0.11);
+    --rs-status-pending: #7c3aed;
+    --rs-status-pending-bg: rgba(124, 58, 237, 0.11);
+    --rs-status-unfixed: #e11d48;
+    --rs-status-unfixed-bg: rgba(244, 63, 94, 0.11);
+    --rs-status-contained: #0891b2;
+    --rs-status-contained-bg: rgba(8, 145, 178, 0.11);
+    --rs-status-ignored: #64748b;
+    --rs-status-ignored-bg: rgba(100, 116, 139, 0.11);
+
+    --rs-priority-urgent: #f97316;
+    --rs-priority-high: #3b82f6;
+    --rs-priority-track: #6366f1;
+
+    --rs-score-critical: #e11d48;
+    --rs-score-high: #ea580c;
+    --rs-score-medium: #2563eb;
+    --rs-score-low: #64748b;
+
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+    --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.12);
+    --shadow-xl: 0 20px 50px rgba(15, 23, 42, 0.18);
+  }
+
+  .dark {
+    --c-danger: #fb7185;
+    --c-danger-bg: rgba(244, 63, 94, 0.15);
+    --c-warn: #fbbf24;
+    --c-warn-bg: rgba(251, 191, 36, 0.15);
+    --c-info: #60a5fa;
+    --c-info-bg: rgba(59, 130, 246, 0.15);
+    --c-success: #34d399;
+    --c-success-bg: rgba(52, 211, 153, 0.15);
+    --c-neutral: #94a3b8;
+    --c-neutral-bg: rgba(148, 163, 184, 0.14);
+    --c-primary: #7c3aed;
+    --c-primary-light: #a78bfa;
+    --c-primary-hover: #6d28d9;
+    --c-primary-bg: rgba(124, 58, 237, 0.16);
+
+    --c-bg: #111827;
+    --c-bg-card: #172136;
+    --c-bg-elevated: #1e293b;
+    --c-bg-hover: rgba(255, 255, 255, 0.05);
+    --c-bg-input: #0f172a;
+    --c-table-head: rgba(15, 23, 42, 0.65);
+    --c-text: #f8fafc;
+    --c-text-secondary: #cbd5e1;
+    --c-text-muted: #94a3b8;
+    --c-border: rgba(255, 255, 255, 0.09);
+    --c-border-light: rgba(255, 255, 255, 0.06);
+    --c-border-strong: rgba(255, 255, 255, 0.16);
+
+    --bg: #111827;
+    --bg2: #172136;
+    --bg3: #1e293b;
+    --surface: rgba(124, 58, 237, 0.12);
+    --rule: rgba(255, 255, 255, 0.09);
+    --ink: #f8fafc;
+    --ink2: #cbd5e1;
+    --muted: #94a3b8;
+    --accent: #7c3aed;
+    --accent2: #a78bfa;
+    --accent3: #8b5cf6;
+    --accent4: #6d28d9;
+    --glow: rgba(124, 58, 237, 0.28);
+    --danger: #fb7185;
+    --danger-soft: rgba(244, 63, 94, 0.15);
+    --warn: #fbbf24;
+    --warn-soft: rgba(251, 191, 36, 0.15);
+    --success: #34d399;
+    --success-soft: rgba(52, 211, 153, 0.15);
+    --info: #60a5fa;
+    --info-soft: rgba(59, 130, 246, 0.15);
+
+    --rs-level-critical: #fb7185;
+    --rs-level-critical-bg: rgba(244, 63, 94, 0.16);
+    --rs-level-high: #fb923c;
+    --rs-level-high-bg: rgba(249, 115, 22, 0.16);
+    --rs-level-medium: #60a5fa;
+    --rs-level-medium-bg: rgba(59, 130, 246, 0.16);
+    --rs-level-low: #94a3b8;
+    --rs-level-low-bg: rgba(148, 163, 184, 0.16);
+
+    --rs-status-fixed: #34d399;
+    --rs-status-fixed-bg: rgba(16, 185, 129, 0.16);
+    --rs-status-pending: #a78bfa;
+    --rs-status-pending-bg: rgba(139, 92, 246, 0.16);
+    --rs-status-unfixed: #fb7185;
+    --rs-status-unfixed-bg: rgba(244, 63, 94, 0.16);
+    --rs-status-contained: #22d3ee;
+    --rs-status-contained-bg: rgba(6, 182, 212, 0.16);
+    --rs-status-ignored: #94a3b8;
+    --rs-status-ignored-bg: rgba(148, 163, 184, 0.16);
+
+    --rs-score-critical: #fb7185;
+    --rs-score-high: #fb923c;
+    --rs-score-medium: #60a5fa;
+    --rs-score-low: #94a3b8;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.18);
+    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.24);
+    --shadow-lg: 0 12px 36px rgba(0, 0, 0, 0.35);
+    --shadow-xl: 0 20px 56px rgba(0, 0, 0, 0.48);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: var(--font-sans);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Crisp thin scrollbars for data-dense workspace areas */
+.workspace-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.workspace-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.workspace-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+
+.workspace-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.55);
+}
+
+.underlay-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.underlay-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.underlay-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.2);
+  border-radius: 9999px;
+}
+
+@keyframes neon-spin {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes aurora-drift {
+  0%,
+  100% {
+    transform: translateX(-22%) scale(1);
+  }
+  50% {
+    transform: translateX(22%) scale(1.08);
+  }
+}
+
+@keyframes glass-sheen {
+  0% {
+    transform: translateX(-140%) skewX(-20deg);
+  }
+  55%,
+  100% {
+    transform: translateX(240%) skewX(-20deg);
+  }
+}
+
+.neon-glass-ring {
+  padding: 1.5px;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+.animate-neon-spin {
+  animation: neon-spin 4.2s linear infinite;
+}
+
+.animate-aurora-drift {
+  animation: aurora-drift 5.5s ease-in-out infinite;
+}
+
+.animate-glass-sheen {
+  animation: glass-sheen 4s ease-in-out infinite;
+}
+
+@keyframes attack-beam-flow {
+  0% {
+    stroke-dashoffset: 48;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes shield-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes iso-radar-ripple {
+  0% {
+    transform: scale(0.88);
+    opacity: 0.72;
+  }
+  100% {
+    transform: scale(1.26);
+    opacity: 0;
+  }
+}
+
+@keyframes iso-float-subtle {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+.animate-attack-beam {
+  animation: attack-beam-flow 1.15s linear infinite;
+}
+
+.animate-attack-beam-slow {
+  animation: attack-beam-flow 2.1s linear infinite;
+}
+
+.animate-shield-glow {
+  animation: shield-pulse 2.6s ease-in-out infinite;
+}
+
+.animate-iso-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: iso-radar-ripple 2.1s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-iso-float {
+  animation: iso-float-subtle 3.4s ease-in-out infinite;
+}
+
+.aegis-dot-grid {
+  background-image: radial-gradient(circle, rgba(148, 163, 184, 0.24) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.dark .aegis-dot-grid {
+  background-image: radial-gradient(circle, rgba(148, 163, 184, 0.16) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-board-transition {
+    transition-duration: 0.01ms !important;
+  }
+  .animate-neon-spin,
+  .animate-aurora-drift,
+  .animate-glass-sheen,
+  .animate-attack-beam,
+  .animate-attack-beam-slow,
+  .animate-shield-glow,
+  .animate-iso-ripple,
+  .animate-iso-float {
+    animation: none !important;
+  }
+}

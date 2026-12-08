@@ -1,0 +1,168 @@
+export type SeverityLevel = 'critical' | 'high' | 'medium' | 'low';
+
+export type RiskStatus = 'fixed' | 'pending' | 'unfixed' | 'contained' | 'ignored';
+
+export type PriorityLevel = 'urgent' | 'high' | 'track';
+
+export type ScanTabType = 'asset' | 'vuln' | 'critical_vuln' | 'weakpass';
+
+export type ScanScheduleMode = 'manual' | 'scheduled';
+
+export type ScanTaskStatus = 'completed' | 'running' | 'failed' | 'idle';
+
+export type TableDensity = 'compact' | 'default' | 'relaxed';
+
+export type TableViewState = 'populated' | 'loading' | 'empty' | 'error';
+
+export type NavSection = 'components' | 'foundations' | 'workbench' | 'prompts';
+
+export type ComponentDocId =
+  | 'button'
+  | 'badge'
+  | 'select'
+  | 'input'
+  | 'upload'
+  | 'table'
+  | 'pagination'
+  | 'tabs'
+  | 'dialog'
+  | 'drawer'
+  | 'toast'
+  | 'timeline'
+  | 'empty'
+  | 'navigation';
+
+export interface TimelineEvent {
+  id: string;
+  timestamp: string;
+  actor: string;
+  role: string;
+  action: string;
+  detail: string;
+  tone: 'neutral' | 'warning' | 'success' | 'danger';
+}
+
+export interface VulnerabilityRecord {
+  id: string;
+  cveId: string;
+  title: string;
+  severity: SeverityLevel;
+  cvss: number;
+  cvssVector: string;
+  status: RiskStatus;
+  priority: PriorityLevel;
+  assetName: string;
+  assetIp: string;
+  os: string;
+  ports: string[];
+  managed: boolean;
+  businessUnit: string;
+  exposure: '公网暴露' | '内网核心' | '边界网关';
+  owner: string;
+  slaRemainingHours: number;
+  discoveredAt: string;
+  cwe: string;
+  affectedPackage: string;
+  fixedVersion: string;
+  remediationCmd: string;
+  summary: string;
+  timeline: TimelineEvent[];
+  sourceType?: 'scan' | 'intel-triage';
+  sourceLabel?: string;
+  verificationHint?: string;
+  sourceIntelId?: string;
+  sourceTaskId?: string;
+}
+
+export interface PortDiffRow {
+  port: string;
+  service: string;
+  taskA: '开放' | '关闭';
+  taskB: '开放' | '关闭';
+  isNew: boolean;
+}
+
+export interface ScanVulnBreakdown {
+  critical: number;
+  high: number;
+  medium: number;
+  low: number;
+  info: number;
+}
+
+export interface ScanSubTaskRecord {
+  id: string;
+  name: string;
+  progress: number;
+  status: Exclude<ScanTaskStatus, 'idle'>;
+  createdAt: string;
+  /** 资产扫描子任务字段：存活主机数 */
+  aliveHosts?: number;
+  /** 资产扫描子任务字段：最近执行时间 */
+  lastExecutedAt?: string;
+  /** 漏洞扫描子任务字段：漏洞总数 */
+  vulnCount?: number;
+  /** 漏洞扫描子任务字段：5 级漏洞分布（严重/高危/中危/低危/信息） */
+  vulnBreakdown?: ScanVulnBreakdown;
+}
+
+export interface ScanTaskRecord {
+  id: string;
+  tab: ScanTabType;
+  name: string;
+  target: string;
+  targetAssets: string[];
+  portCount: number;
+  targetPorts: number[];
+  scheduleMode: ScanScheduleMode;
+  status: ScanTaskStatus;
+  createdAt: string;
+  subTasks: ScanSubTaskRecord[];
+  /** 兼容保留可选字段 */
+  engine?: string;
+  targetCount?: number;
+  progress?: number;
+  duration?: string;
+  findings?: { critical: number; high: number; total: number };
+  timeline?: TimelineEvent[];
+  portDiffs?: PortDiffRow[];
+}
+
+export interface PropSpec {
+  name: string;
+  type: string;
+  defaultValue: string;
+  description: string;
+}
+
+export interface GuidelineItem {
+  title: string;
+  description: string;
+}
+
+export interface ComponentDocItem {
+  id: ComponentDocId;
+  category: '基础交互' | '表单与导航' | '数据展示' | '反馈浮层';
+  name: string;
+  chineseName: string;
+  uniClass: string;
+  summary: string;
+  usageScenario: string;
+  vue2Code: string;
+  elementUiCode: string;
+  aiPrompt: string;
+  props: PropSpec[];
+  dos: GuidelineItem[];
+  donts: GuidelineItem[];
+}
+
+export interface PromptTemplate {
+  id: string;
+  category: '全局系统' | '数据表格' | '浮层处置' | '语义徽章' | 'Design Tokens';
+  title: string;
+  subtitle: string;
+  targetStack: string;
+  promptVue2: string;
+  promptElement: string;
+  keyConstraints: string[];
+}

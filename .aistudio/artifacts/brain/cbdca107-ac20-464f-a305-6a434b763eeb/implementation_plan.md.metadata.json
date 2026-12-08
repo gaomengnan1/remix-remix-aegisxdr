@@ -1,0 +1,6 @@
+{
+  "summary": "Design and implementation plan for the IP-centric Two-High-One-Weak (高危端口、高危漏洞、弱口令) risk governance workbench, featuring a top risk posture banner, three-category breakdown with priority guidance, a dual-pane IP aggregation and direct remediation workspace, differentiated category-specific controls, and whole-host containment.",
+  "updatedAt": "2026-12-02T09:04:39.751862133Z",
+  "requestFeedback": true,
+  "userFacing": true
+}

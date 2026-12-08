@@ -1,0 +1,349 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import { SettingsModal } from './components/common/SettingsModal';
+import { SecondaryUnderlay } from './components/layout/SecondaryUnderlay';
+import { TopCapsuleNav } from './components/layout/TopCapsuleNav';
+import { AssetsView } from './components/views/AssetsView';
+import { ConfigView } from './components/views/ConfigView';
+import { IncidentView } from './components/views/IncidentView';
+import { ObjectsView } from './components/views/ObjectsView';
+import { RiskDiscoveryView } from './components/views/RiskDiscoveryView';
+import { RiskGovernanceView } from './components/views/RiskGovernanceView';
+import { ThreatView } from './components/views/ThreatView';
+import { WorkbenchView } from './components/views/WorkbenchView';
+import { AegisToastProvider } from './components/aegis/AegisToast';
+import { RiskDiscoveryProvider, useRiskDiscovery } from './context/RiskDiscoveryContext';
+import { ThreatEngineProvider } from './context/ThreatEngineContext';
+import { MENU_STRUCTURE, PrimaryMenuId, SecondaryMenuId } from './types/navigation';
+
+const DRAWER_EXPANDED_WIDTH = 212;
+const DRAWER_COLLAPSED_WIDTH = 72;
+
+export default function App() {
+  return (
+    <RiskDiscoveryProvider>
+      <AegisToastProvider>
+        <ThreatEngineProvider>
+          <AppShell />
+        </ThreatEngineProvider>
+      </AegisToastProvider>
+    </RiskDiscoveryProvider>
+  );
+}
+
+function AppShell() {
+  const { vulnIntelLayoutMode } = useRiskDiscovery();
+  const prefersReducedMotion = useReducedMotion();
+  const [activePrimaryId, setActivePrimaryId] = useState<PrimaryMenuId>('assets');
+  const [lastDrawerPrimaryId, setLastDrawerPrimaryId] = useState<PrimaryMenuId>('assets');
+  const [secondarySelectionByPrimary, setSecondarySelectionByPrimary] = useState<
+    Partial<Record<PrimaryMenuId, SecondaryMenuId>>
+  >({
+    'risk-governance': 'two-high-one-weak',
+    risk: 'vuln-intel',
+    assets: 'asset-list',
+    objects: 'obj-asset-subnet',
+    threat: 'alert-logs',
+    config: 'system-status',
+  });
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [isLoggedOut, setIsLoggedOut] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+  }, [theme]);
+
+  const activePrimary = useMemo(
+    () => MENU_STRUCTURE.find((m) => m.id === activePrimaryId) || MENU_STRUCTURE[0],
+    [activePrimaryId]
+  );
+
+  // Keep showing the last opened drawer's items underneath while the glass board slides closed
+  const underlayPrimary = useMemo(() => {
+    if (activePrimary.hasSubmenu) return activePrimary;
+    return MENU_STRUCTURE.find((m) => m.id === lastDrawerPrimaryId) || MENU_STRUCTURE[1];
+  }, [activePrimary, lastDrawerPrimaryId]);
+
+  const activeSecondaryId: SecondaryMenuId =
+    secondarySelectionByPrimary[underlayPrimary.id] ||
+    underlayPrimary.secondaryItems[0]?.id ||
+    'vuln-intel';
+
+  const isDrawerRevealed = activePrimary.hasSubmenu;
+  const drawerWidth = isSidebarCollapsed ? DRAWER_COLLAPSED_WIDTH : DRAWER_EXPANDED_WIDTH;
+
+  const handleSelectPrimary = (id: PrimaryMenuId) => {
+    const target = MENU_STRUCTURE.find((m) => m.id === id);
+    if (!target) return;
+    setActivePrimaryId(id);
+    if (target.hasSubmenu) {
+      setLastDrawerPrimaryId(id);
+      if (!secondarySelectionByPrimary[id] && target.secondaryItems[0]) {
+        setSecondarySelectionByPrimary((prev) => ({
+          ...prev,
+          [id]: target.secondaryItems[0].id,
+        }));
+      }
+    }
+  };
+
+  const handleSelectSecondary = (subId: SecondaryMenuId) => {
+    setSecondarySelectionByPrimary((prev) => ({
+      ...prev,
+      [activePrimaryId]: subId,
+    }));
+  };
+
+  const handleNavigate = (primary: PrimaryMenuId, secondary?: SecondaryMenuId) => {
+    handleSelectPrimary(primary);
+    if (secondary) {
+      setSecondarySelectionByPrimary((prev) => ({
+        ...prev,
+        [primary]: secondary,
+      }));
+    }
+  };
+
+  const renderPageContent = () => {
+    switch (activePrimaryId) {
+      case 'workbench':
+        return <WorkbenchView onNavigate={handleNavigate} />;
+      case 'risk-governance':
+        return (
+          <RiskGovernanceView
+            activeSubId={secondarySelectionByPrimary['risk-governance'] || 'two-high-one-weak'}
+          />
+        );
+      case 'risk':
+        return (
+          <RiskDiscoveryView
+            activeSubId={secondarySelectionByPrimary.risk || 'vuln-intel'}
+            onNavigate={handleNavigate}
+          />
+        );
+      case 'assets':
+        return (
+          <AssetsView
+            activeSubId={secondarySelectionByPrimary.assets || 'asset-list'}
+          />
+        );
+      case 'objects':
+        return (
+          <ObjectsView
+            activeSubId={secondarySelectionByPrimary.objects || 'obj-asset-subnet'}
+          />
+        );
+      case 'threat':
+        return (
+          <ThreatView
+            activeSubId={secondarySelectionByPrimary.threat || 'alert-logs'}
+            onNavigate={handleNavigate}
+          />
+        );
+      case 'incident':
+        return <IncidentView />;
+      case 'config':
+        return (
+          <ConfigView
+            activeSubId={secondarySelectionByPrimary.config || 'system-status'}
+            onNavigate={handleNavigate}
+          />
+        );
+      default:
+        return null;
+    }
+  };
+
+  if (isLoggedOut) {
+    return (
+      <div className="w-screen h-screen flex items-center justify-center bg-[#F4F7FB] dark:bg-[#0B111D] px-6">
+        <div className="w-full max-w-sm rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800 shadow-2xl p-6 text-center space-y-5">
+          <div className="mx-auto w-11 h-11 rounded-xl bg-gradient-to-br from-violet-600 to-purple-900 shadow-md" />
+          <div>
+            <h1 className="text-lg font-semibold text-slate-900 dark:text-white font-display">
+              已退出 AegisXDR 控制台
+            </h1>
+            <p className="mt-1.5 text-[13px] text-slate-500 dark:text-slate-400">
+              当前账号会话已安全注销，点击下方按钮可重新登录。
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsLoggedOut(false)}
+            className="w-full px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium transition-colors"
+          >
+            重新登录（林致远）
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="relative w-screen h-screen overflow-hidden"
+      style={{
+        background:
+          theme === 'dark'
+            ? 'linear-gradient(180deg, #262936 0%, #20232E 100%)'
+            : 'linear-gradient(180deg, #1E2434 0%, #151A27 100%)',
+      }}
+    >
+      {/* Underlying Left Layer: Secondary Navigation Panel (covered in full-screen mode) */}
+      <SecondaryUnderlay
+        activePrimary={underlayPrimary}
+        activeSecondaryId={activeSecondaryId}
+        onSelectSecondary={handleSelectSecondary}
+        isRevealed={isDrawerRevealed}
+        isCollapsed={isSidebarCollapsed}
+        onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
+        theme={theme}
+      />
+
+      {/* Unified Foreground Glass Board ("大玻璃板"): Top Capsule Nav + Main Body slide together */}
+      <motion.div
+        initial={false}
+        animate={{
+          left: isDrawerRevealed ? drawerWidth : 0,
+          borderTopLeftRadius: isDrawerRevealed ? 22 : 0,
+          borderBottomLeftRadius: isDrawerRevealed ? 22 : 0,
+        }}
+        transition={
+          prefersReducedMotion
+            ? { duration: 0 }
+            : {
+                type: 'spring',
+                stiffness: 220,
+                damping: 28,
+                mass: 0.9,
+              }
+        }
+        style={{ willChange: 'left, border-radius' }}
+        className="absolute inset-y-0 right-0 z-10 flex flex-col bg-[#F4F7FB] dark:bg-[#111827]"
+      >
+        {/* Curved left elevated cast shadow following the 22px corner radius */}
+        <motion.div
+          aria-hidden="true"
+          initial={false}
+          animate={{ opacity: isDrawerRevealed ? 1 : 0 }}
+          transition={
+            prefersReducedMotion
+              ? { duration: 0 }
+              : { duration: 0.35, ease: [0.32, 0.72, 0, 1] }
+          }
+          className="pointer-events-none absolute inset-0 z-0 rounded-l-[22px]"
+          style={{
+            boxShadow:
+              theme === 'dark'
+                ? '-16px 0 36px -4px rgba(0, 0, 0, 0.65), -4px 0 12px -2px rgba(0, 0, 0, 0.45)'
+                : '-16px 0 36px -6px rgba(2, 6, 23, 0.65), -4px 0 12px -2px rgba(2, 6, 23, 0.42)',
+          }}
+        />
+
+        {/* Curved corner inset rim highlight that follows the 22px corners and feathers out cleanly */}
+        <motion.div
+          aria-hidden="true"
+          initial={false}
+          animate={{ opacity: isDrawerRevealed ? 1 : 0 }}
+          transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.28 }}
+          className="pointer-events-none absolute inset-0 z-30 rounded-l-[22px]"
+          style={{
+            borderLeft:
+              theme === 'dark'
+                ? '1px solid rgba(255, 255, 255, 0.16)'
+                : '1px solid rgba(255, 255, 255, 0.85)',
+            borderTop:
+              theme === 'dark'
+                ? '1px solid rgba(255, 255, 255, 0.12)'
+                : '1px solid rgba(255, 255, 255, 0.72)',
+            borderBottom:
+              theme === 'dark'
+                ? '1px solid rgba(255, 255, 255, 0.08)'
+                : '1px solid rgba(255, 255, 255, 0.42)',
+            WebkitMaskImage:
+              'linear-gradient(90deg, #000 0px, #000 32px, transparent 110px)',
+            maskImage:
+              'linear-gradient(90deg, #000 0px, #000 32px, transparent 110px)',
+          }}
+        />
+
+        {/* Inner clipped glass board content */}
+        <div
+          className={`relative z-10 flex-1 min-h-0 flex flex-col overflow-hidden transition-[border-radius] duration-300 ${
+            isDrawerRevealed ? 'rounded-l-[22px]' : 'rounded-none'
+          }`}
+          style={{
+            background:
+              theme === 'dark'
+                ? 'radial-gradient(ellipse 65% 28% at 32% 0%, rgba(124, 58, 237, 0.08) 0%, rgba(17, 24, 39, 0) 72%), #111827'
+                : 'radial-gradient(ellipse 65% 28% at 32% 0%, rgba(221, 214, 254, 0.36) 0%, rgba(244, 247, 251, 0) 72%), #F4F7FB',
+          }}
+        >
+
+          {/* Top Floating Frosted Capsule Navigation Bar */}
+          <TopCapsuleNav
+            activePrimaryId={activePrimaryId}
+            onSelectPrimary={handleSelectPrimary}
+            onNavigate={handleNavigate}
+            theme={theme}
+            onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onLogout={() => setIsLoggedOut(true)}
+            userName="林致远"
+          />
+
+          {/* Core Content Viewport scrolling smoothly underneath the frosted capsule */}
+          {(() => {
+            const isViewportLockedPage =
+              activePrimaryId === 'risk' &&
+              (secondarySelectionByPrimary.risk || 'vuln-intel') === 'vuln-intel' &&
+              vulnIntelLayoutMode === 'legacy';
+            return (
+              <main
+                className={
+                  isViewportLockedPage
+                    ? 'flex-1 min-h-0 overflow-hidden px-10 pb-5 pt-[86px] flex flex-col'
+                    : 'flex-1 overflow-y-auto workspace-scroll px-10 pb-10 pt-[90px]'
+                }
+              >
+                <motion.div
+                  key={`${activePrimaryId}-${activeSecondaryId}`}
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={
+                    prefersReducedMotion
+                      ? { duration: 0 }
+                      : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
+                  }
+                  className={
+                    isViewportLockedPage
+                      ? 'w-full flex-1 min-h-0 flex flex-col overflow-hidden'
+                      : 'w-full'
+                  }
+                >
+                  {renderPageContent()}
+                </motion.div>
+              </main>
+            );
+          })()}
+        </div>
+      </motion.div>
+
+      {/* System Settings Modal */}
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        theme={theme}
+        onChangeTheme={setTheme}
+        onNavigateConfig={handleNavigate}
+      />
+    </div>
+  );
+}
