@@ -34,6 +34,7 @@ import {
   WhitelistEntry,
 } from '../data/threatModuleData';
 import { SecondaryMenuId } from '../types/navigation';
+import { useOptionalAuditLog } from './AuditLogContext';
 
 export interface LiveRiskNotification extends LiveRiskEvent {
   read: boolean;
@@ -62,10 +63,21 @@ export interface DuplicateResponseCheck {
   existing?: ResponseExecutionRecord;
 }
 
+export interface HawkSystemStatus {
+  serviceOnline: boolean;
+  licenseValid: boolean;
+  licenseId: string;
+  licenseExpire: string;
+}
+
 interface ThreatEngineContextValue {
   // Navigation return hint when jumping to NDR config from Threat views
   returnToThreatSub: SecondaryMenuId | null;
   setReturnToThreatSub: (sub: SecondaryMenuId | null) => void;
+  pendingGeneralTab: string | null;
+  setPendingGeneralTab: (tab: string | null) => void;
+  hawkStatus: HawkSystemStatus;
+  updateHawkStatus: (patch: Partial<HawkSystemStatus>) => void;
 
   // WS real-time risk notifications & cross-page jump drilldown
   liveNotifications: LiveRiskNotification[];
@@ -163,7 +175,18 @@ interface ThreatEngineContextValue {
 const ThreatEngineContext = createContext<ThreatEngineContextValue | null>(null);
 
 export function ThreatEngineProvider({ children }: { children: React.ReactNode }) {
+  const auditLog = useOptionalAuditLog();
   const [returnToThreatSub, setReturnToThreatSub] = useState<SecondaryMenuId | null>(null);
+  const [pendingGeneralTab, setPendingGeneralTab] = useState<string | null>(null);
+  const [hawkStatus, setHawkStatus] = useState<HawkSystemStatus>({
+    serviceOnline: true,
+    licenseValid: true,
+    licenseId: 'cf9181f2-5fe6-43e1-a490-939288ba4bbb',
+    licenseExpire: '2026-12-22 02:11:19',
+  });
+  const updateHawkStatus = useCallback((patch: Partial<HawkSystemStatus>) => {
+    setHawkStatus((prev) => ({ ...prev, ...patch }));
+  }, []);
   const [liveNotifications, setLiveNotifications] = useState<LiveRiskNotification[]>(() =>
     INITIAL_LIVE_RISK_EVENTS.map((evt, idx) => ({ ...evt, read: idx >= 4 }))
   );
@@ -235,6 +258,15 @@ export function ThreatEngineProvider({ children }: { children: React.ReactNode }
     (next: NdrEngineConfig) => {
       const stamped = { ...next, updatedAt: formatNowTimestamp() };
       setEngineConfig(stamped);
+      auditLog?.addLog({
+        module: 'NDR 配置',
+        action: '更新旁路采集与阻断配置',
+        target: `${stamped.captureInterface} / ${stamped.blockInterface}`,
+        detail: `扫描检测${stamped.scanDetectionEnabled ? '开启' : '关闭'}，全局阻断${
+          stamped.globalBlockEnabled ? '开启' : '关闭'
+        }，历史保留 ${stamped.historyRetentionDays} 天`,
+        highSensitivity: true,
+      });
       pushToast(
         'success',
         '引擎配置已保存并同步生效',
@@ -243,7 +275,7 @@ export function ThreatEngineProvider({ children }: { children: React.ReactNode }
         }`
       );
     },
-    [pushToast]
+    [auditLog, pushToast]
   );
 
   const setHistoryRetentionDays = useCallback(
@@ -325,9 +357,15 @@ export function ThreatEngineProvider({ children }: { children: React.ReactNode }
         `已将 ${trimmed} 加入全局白名单`,
         '引擎已停止对该 IP 的扫描标记与 RST 伪造'
       );
+      auditLog?.addLog({
+        module: '阻断日志',
+        action: '新增全局白名单',
+        target: trimmed,
+        detail: `${source}：${entry.note}`,
+      });
       return true;
     },
-    [whitelistSet, pushToast]
+    [auditLog, whitelistSet, pushToast]
   );
 
   const removeWhitelistIp = useCallback(
@@ -423,8 +461,15 @@ export function ThreatEngineProvider({ children }: { children: React.ReactNode }
         `已下发 Drop 规则封禁源 IP ${ip}`,
         '已自动写入「检测规则库 → 自定义规则」，可随时编辑或删除解除'
       );
+      auditLog?.addLog({
+        module: '阻断日志',
+        action: '旁路封禁源 IP',
+        target: ip,
+        detail: `手动下发 Drop 封禁规则并写入自定义阻断策略`,
+        highSensitivity: true,
+      });
     },
-    [engineConfig.globalBlockEnabled, whitelistSet, bannedIpSet, customRules, pushToast]
+    [auditLog, engineConfig.globalBlockEnabled, whitelistSet, bannedIpSet, customRules, pushToast]
   );
 
   const banSubnet = useCallback(
@@ -655,9 +700,16 @@ export function ThreatEngineProvider({ children }: { children: React.ReactNode }
           ? `已收敛源主机 ${alert.srcIp}:${alert.srcPort}（${srcMeta.host}）出向通信`
           : `处置对象：${targetIp} · 已同步写入「检测规则库 → 自定义规则」`
       );
+      auditLog?.addLog({
+        module: '威胁告警',
+        action: actionLabel,
+        target: `${targetIp} (${alert.vulnName})`,
+        detail: `联动告警 ${alert.id} 执行${actionLabel}`,
+        highSensitivity: true,
+      });
       return newRecord;
     },
-    [customRules, pushToast]
+    [auditLog, customRules, pushToast]
   );
 
   const convergeAgentPorts = useCallback(
@@ -1104,6 +1156,13 @@ export function ThreatEngineProvider({ children }: { children: React.ReactNode }
       };
       setRuleAudits((prev) => [audit, ...prev]);
 
+      auditLog?.addLog({
+        module: '检测规则库',
+        action: nextStatus === 'disabled' ? '停用检测规则' : '启用检测规则',
+        target: `${target.id} · ${target.name}`,
+        detail: `关联漏洞 ${target.cve || target.vulnName}`,
+        highSensitivity: true,
+      });
       if (nextStatus === 'disabled') {
         pushToast(
           'warning',
@@ -1114,7 +1173,7 @@ export function ThreatEngineProvider({ children }: { children: React.ReactNode }
         pushToast('success', `已重新启用规则「${target.name}」`);
       }
     },
-    [rules, pushToast]
+    [auditLog, rules, pushToast]
   );
 
   const submitVendorFeedback = useCallback(
@@ -1215,6 +1274,10 @@ export function ThreatEngineProvider({ children }: { children: React.ReactNode }
     () => ({
       returnToThreatSub,
       setReturnToThreatSub,
+      pendingGeneralTab,
+      setPendingGeneralTab,
+      hawkStatus,
+      updateHawkStatus,
       liveNotifications,
       unreadLiveCount,
       markLiveNotificationRead,
@@ -1267,6 +1330,9 @@ export function ThreatEngineProvider({ children }: { children: React.ReactNode }
     }),
     [
       returnToThreatSub,
+      pendingGeneralTab,
+      hawkStatus,
+      updateHawkStatus,
       liveNotifications,
       unreadLiveCount,
       markLiveNotificationRead,

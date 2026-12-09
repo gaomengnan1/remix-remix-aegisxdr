@@ -30,8 +30,13 @@ export type SecondaryMenuId =
   | 'scan-defense'
   | 'threat-detection'
   | 'system-status'
+  | 'component-monitor'
   | 'ndr-config'
   | 'agent-management'
+  | 'general-config'
+  | 'model-management'
+  | 'user-management'
+  | 'operation-logs'
   | 'ui-kit';
 
 /** 顶栏一级导航不展示的模块（通过右侧设置进入） */
@@ -151,6 +156,7 @@ export const MENU_STRUCTURE: PrimaryMenuItem[] = [
   {
     id: 'config',
     label: '设置',
+    englishLabel: 'System Settings',
     hasSubmenu: true,
     subtitle: '系统状态、引擎与 Agent 生命周期配置',
     secondaryItems: [
@@ -159,8 +165,33 @@ export const MENU_STRUCTURE: PrimaryMenuItem[] = [
         label: '系统状态',
         description: '服务健康、系统信息与授权状态',
       },
+      {
+        id: 'component-monitor',
+        label: '组件监控',
+        description: '绿盟漏扫与内置漏洞扫描器联动监控',
+      },
       { id: 'ndr-config', label: 'NDR 配置', description: '旁路镜像网卡、协议解析与保留策略' },
       { id: 'agent-management', label: 'Agent 管理', description: '版本更新推送与多平台安装卸载' },
+      {
+        id: 'general-config',
+        label: '通用配置',
+        description: '定时任务、时间、登录、密码策略与 OEM 定制',
+      },
+      {
+        id: 'model-management',
+        label: '模型管理',
+        description: '流量检测基线、语义识别与研判模型配置',
+      },
+      {
+        id: 'user-management',
+        label: '用户管理',
+        description: '系统账号与四权分立角色权限体系',
+      },
+      {
+        id: 'operation-logs',
+        label: '操作日志',
+        description: '全平台跨模块安全操作与变更审计日志',
+      },
       { id: 'ui-kit', label: '组件规范', description: '14 类交互组件多变体样式规范库' },
     ],
   },

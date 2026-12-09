@@ -4,6 +4,7 @@ import {
   Activity,
   BookOpenCheck,
   Boxes,
+  Cpu,
   FileWarning,
   Gauge,
   Globe,
@@ -14,6 +15,7 @@ import {
   PanelLeftOpen,
   Radar,
   ScanSearch,
+  ScrollText,
   Server,
   Settings2,
   ShieldAlert,
@@ -21,6 +23,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   UserRound,
+  Users,
 } from 'lucide-react';
 import { PrimaryMenuItem, SecondaryMenuId } from '../../types/navigation';
 
@@ -47,8 +50,13 @@ const SECONDARY_ICONS: Record<SecondaryMenuId, React.ComponentType<{ className?:
   'scan-defense': ShieldBan,
   'threat-detection': ShieldAlert,
   'system-status': Gauge,
+  'component-monitor': Activity,
   'ndr-config': Radar,
   'agent-management': HardDrive,
+  'general-config': SlidersHorizontal,
+  'model-management': Cpu,
+  'user-management': Users,
+  'operation-logs': ScrollText,
   'ui-kit': LayoutGrid,
 };
 

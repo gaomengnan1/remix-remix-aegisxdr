@@ -2,14 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   ChevronDown,
-  Gauge,
-  HardDrive,
-  LayoutGrid,
   LogOut,
   Moon,
-  Radar,
   Settings,
-  Settings2,
   Sun,
 } from 'lucide-react';
 import {
@@ -25,42 +20,10 @@ interface TopCapsuleNavProps {
   onNavigate: (primary: PrimaryMenuId, secondary?: SecondaryMenuId) => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
-  onOpenSettings: () => void;
+  onOpenSettings?: () => void;
   onLogout: () => void;
   userName: string;
 }
-
-const SETTINGS_MENU_ITEMS: {
-  id: SecondaryMenuId;
-  label: string;
-  description: string;
-  icon: React.ComponentType<{ className?: string }>;
-}[] = [
-  {
-    id: 'system-status',
-    label: '系统状态',
-    description: '服务健康 · 系统信息 · 授权',
-    icon: Gauge,
-  },
-  {
-    id: 'ndr-config',
-    label: 'NDR 配置',
-    description: '旁路镜像与协议解析',
-    icon: Radar,
-  },
-  {
-    id: 'agent-management',
-    label: 'Agent 管理',
-    description: '版本推送与安装卸载',
-    icon: HardDrive,
-  },
-  {
-    id: 'ui-kit',
-    label: '组件规范',
-    description: '交互组件样式规范库',
-    icon: LayoutGrid,
-  },
-];
 
 export function TopCapsuleNav({
   activePrimaryId,
@@ -68,52 +31,22 @@ export function TopCapsuleNav({
   onNavigate,
   theme,
   onToggleTheme,
-  onOpenSettings,
   onLogout,
   userName,
 }: TopCapsuleNavProps) {
   const prefersReducedMotion = useReducedMotion();
 
   const [userMenuOpen, setUserMenuOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
-  const settingsRef = useRef<HTMLDivElement>(null);
-  const settingsCloseTimerRef = useRef<number | null>(null);
 
   const primaryNavItems = MENU_STRUCTURE.filter(
     (item) => !PRIMARY_NAV_HIDDEN_IDS.includes(item.id)
   );
 
-  const openSettingsMenu = () => {
-    if (settingsCloseTimerRef.current) {
-      window.clearTimeout(settingsCloseTimerRef.current);
-      settingsCloseTimerRef.current = null;
-    }
-    setSettingsOpen(true);
-  };
-
-  const scheduleCloseSettingsMenu = () => {
-    if (settingsCloseTimerRef.current) {
-      window.clearTimeout(settingsCloseTimerRef.current);
-    }
-    settingsCloseTimerRef.current = window.setTimeout(() => {
-      setSettingsOpen(false);
-    }, 160);
-  };
-
-  useEffect(() => {
-    return () => {
-      if (settingsCloseTimerRef.current) window.clearTimeout(settingsCloseTimerRef.current);
-    };
-  }, []);
-
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
         setUserMenuOpen(false);
-      }
-      if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
-        setSettingsOpen(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -219,82 +152,20 @@ export function TopCapsuleNav({
 
         {/* Right: Settings, Theme Toggle, Current User Capsule */}
         <div className={`${capsuleBaseClass} gap-1 p-1.5 shrink-0`}>
-          {/* Settings: 配置入口移入右侧设置菜单 */}
-          <div
-            ref={settingsRef}
-            className="relative"
-            onMouseEnter={openSettingsMenu}
-            onMouseLeave={scheduleCloseSettingsMenu}
+          {/* Settings: 点击直接跳转到设置首个二级菜单（系统状态） */}
+          <button
+            type="button"
+            onClick={() => onNavigate('config', 'system-status')}
+            aria-label="设置"
+            title="进入系统设置"
+            className={`p-2 rounded-full transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
+              activePrimaryId === 'config'
+                ? 'text-violet-700 dark:text-violet-300 bg-violet-500/[0.12] dark:bg-white/10'
+                : 'text-slate-600 dark:text-slate-300 hover:text-violet-800 dark:hover:text-white hover:bg-violet-500/[0.08] dark:hover:bg-white/10'
+            }`}
           >
-            <button
-              type="button"
-              onClick={() => setSettingsOpen((v) => !v)}
-              aria-label="设置"
-              aria-expanded={settingsOpen}
-              title="设置"
-              className={`p-2 rounded-full transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-                activePrimaryId === 'config' || settingsOpen
-                  ? 'text-violet-700 dark:text-violet-300 bg-violet-500/[0.12] dark:bg-white/10'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-violet-800 dark:hover:text-white hover:bg-violet-500/[0.08] dark:hover:bg-white/10'
-              }`}
-            >
-              <Settings className="w-4 h-4" />
-            </button>
-
-            {settingsOpen ? (
-              <div
-                className="absolute right-0 mt-2.5 w-[280px] rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200 dark:border-slate-800 shadow-xl p-1.5 text-left z-50"
-                onMouseEnter={openSettingsMenu}
-                onMouseLeave={scheduleCloseSettingsMenu}
-              >
-                <p className="px-2.5 pt-1.5 pb-2 text-[10px] uppercase tracking-wide text-slate-400">
-                  设置
-                </p>
-                {SETTINGS_MENU_ITEMS.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setSettingsOpen(false);
-                        onNavigate('config', item.id);
-                      }}
-                      className="w-full flex items-start gap-2.5 px-2.5 py-2 rounded-xl hover:bg-violet-50 dark:hover:bg-violet-500/10 transition-colors"
-                    >
-                      <span className="mt-0.5 inline-flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300 shrink-0">
-                        <Icon className="w-3.5 h-3.5" />
-                      </span>
-                      <span className="min-w-0 text-left">
-                        <span className="block text-[12.5px] font-medium text-slate-800 dark:text-slate-100">
-                          {item.label}
-                        </span>
-                        <span className="block text-[11px] text-slate-500 dark:text-slate-400">
-                          {item.description}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
-                <div className="my-1.5 h-px bg-slate-200/80 dark:bg-white/[0.08]" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSettingsOpen(false);
-                    onOpenSettings();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-slate-50 dark:hover:bg-white/[0.05] transition-colors"
-                >
-                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300 shrink-0">
-                    <Settings2 className="w-3.5 h-3.5" />
-                  </span>
-                  <span className="text-[12.5px] font-medium text-slate-800 dark:text-slate-100">
-                    偏好设置
-                  </span>
-                </button>
-              </div>
-            ) : null}
-          </div>
+            <Settings className="w-4 h-4" />
+          </button>
 
           {/* Light / Dark Theme Toggle */}
           <button

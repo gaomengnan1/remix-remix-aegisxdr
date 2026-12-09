@@ -17,8 +17,13 @@ import {
   AegisTextarea,
 } from '../ui';
 import { AgentManagementView } from './AgentManagementView';
+import { ComponentMonitorView } from './ComponentMonitorView';
 import { ComponentShowcaseView } from './ComponentShowcaseView';
+import { GeneralConfigView } from './GeneralConfigView';
+import { ModelManagementView } from './ModelManagementView';
+import { OperationLogsView } from './OperationLogsView';
 import { SystemStatusView } from './SystemStatusView';
+import { UserManagementView } from './UserManagementView';
 
 interface ConfigViewProps {
   activeSubId: SecondaryMenuId;
@@ -42,7 +47,27 @@ export function ConfigView({ activeSubId, onNavigate }: ConfigViewProps) {
   }, [engineConfig]);
 
   if (activeSubId === 'system-status') {
-    return <SystemStatusView />;
+    return <SystemStatusView onNavigate={onNavigate} />;
+  }
+
+  if (activeSubId === 'component-monitor') {
+    return <ComponentMonitorView />;
+  }
+
+  if (activeSubId === 'general-config') {
+    return <GeneralConfigView />;
+  }
+
+  if (activeSubId === 'model-management') {
+    return <ModelManagementView />;
+  }
+
+  if (activeSubId === 'user-management') {
+    return <UserManagementView />;
+  }
+
+  if (activeSubId === 'operation-logs') {
+    return <OperationLogsView />;
   }
 
   if (activeSubId === 'ui-kit') {
@@ -121,10 +146,17 @@ export function ConfigView({ activeSubId, onNavigate }: ConfigViewProps) {
 
       {/* 基础配置面板 */}
       <div className="rounded-2xl bg-white/85 dark:bg-[#172136]/75 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] p-6 space-y-5">
-        <div className="flex items-center justify-between border-b border-slate-200/75 dark:border-white/[0.08] pb-3">
-          <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white font-display">
-            基础配置
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/75 dark:border-white/[0.08] pb-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white font-display">
+              基础配置
+            </h2>
+            <span className="text-slate-300 dark:text-slate-600">·</span>
+            <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-emerald-600 dark:text-emerald-400">
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              <span>NDR 流量服务：在线</span>
+            </span>
+          </div>
           <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
             上次同步：{engineConfig.updatedAt}
           </span>

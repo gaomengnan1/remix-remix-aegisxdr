@@ -16,6 +16,7 @@ import { RiskDiscoveryView } from './components/views/RiskDiscoveryView';
 import { RiskGovernanceView } from './components/views/RiskGovernanceView';
 import { WorkbenchView } from './components/views/WorkbenchView';
 import { AegisToastProvider } from './components/aegis/AegisToast';
+import { AuditLogProvider } from './context/AuditLogContext';
 import { IncidentProvider } from './context/IncidentContext';
 import { RiskDiscoveryProvider, useRiskDiscovery } from './context/RiskDiscoveryContext';
 import { ThreatEngineProvider } from './context/ThreatEngineContext';
@@ -26,15 +27,17 @@ const DRAWER_COLLAPSED_WIDTH = 72;
 
 export default function App() {
   return (
-    <RiskDiscoveryProvider>
-      <AegisToastProvider>
-        <ThreatEngineProvider>
-          <IncidentProvider>
-            <AppShell />
-          </IncidentProvider>
-        </ThreatEngineProvider>
-      </AegisToastProvider>
-    </RiskDiscoveryProvider>
+    <AuditLogProvider>
+      <RiskDiscoveryProvider>
+        <AegisToastProvider>
+          <ThreatEngineProvider>
+            <IncidentProvider>
+              <AppShell />
+            </IncidentProvider>
+          </ThreatEngineProvider>
+        </AegisToastProvider>
+      </RiskDiscoveryProvider>
+    </AuditLogProvider>
   );
 }
 
