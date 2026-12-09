@@ -6,11 +6,13 @@ import {
   Globe,
   Hash,
   Network,
+  Plus,
   RefreshCw,
   RotateCcw,
   Search,
   Server,
   ShieldCheck,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { PageHeader } from '../common/SecurityPrimitives';
 import {
@@ -18,6 +20,7 @@ import {
   AegisDrawer,
   AegisEmptyState,
   AegisInput,
+  AegisModal,
   AegisPagination,
   AegisSelect,
   AegisTable,
@@ -27,20 +30,21 @@ import {
   AegisToastViewport,
 } from '../ui';
 import {
-  ASSET_LIST_RECORDS,
   ASSET_OS_FAMILIES,
-  ASSET_SUBNETS,
+  AssetCategory,
   AssetCriticality,
   AssetListRecord,
   AssetSource,
   SOURCE_LABEL,
   SOURCE_META,
 } from '../../data/assetListData';
+import { inferSubnet24FromIp, isRfc1918Ip } from '../../data/baselineLearning';
 import { useRiskDiscovery } from '../../context/RiskDiscoveryContext';
 import { ScanScheduleMode, ScanTabType, ScanTaskRecord } from '../../types/aegis';
 import { DeployAgentModal } from './DeployAgentModal';
 import { ScanTaskModals } from './scan-task/ScanTaskModals';
 import { DEFAULT_PORT_LIST, formatDateTime, SCAN_CATEGORIES } from './scan-task/scanTaskMeta';
+import { LearningScopeModal } from './workbench/LearningScopeModal';
 
 type SourceFilter = 'all' | AssetSource;
 type CriticalityFilter = 'all' | AssetCriticality;
@@ -119,7 +123,15 @@ function sortValue(row: AssetListRecord, key: SortKey): string | number {
 }
 
 export function AssetListView() {
-  const { setScanTasks } = useRiskDiscovery();
+  const {
+    setScanTasks,
+    assetList,
+    assetSubnets,
+    learningPhase,
+    publicAccessSources,
+    maxPublicAccessSources,
+    addAssetRecord,
+  } = useRiskDiscovery();
   const [searchQuery, setSearchQuery] = useState('');
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
   const [criticalityFilter, setCriticalityFilter] = useState<CriticalityFilter>('all');
@@ -140,6 +152,18 @@ export function AssetListView() {
   const [newTaskTarget, setNewTaskTarget] = useState('10.60.66.0/24');
   const [newTaskPorts, setNewTaskPorts] = useState('1010');
   const [newTaskMode, setNewTaskMode] = useState<ScanScheduleMode>('manual');
+
+  const [scopeModalOpen, setScopeModalOpen] = useState(false);
+  const [addAssetOpen, setAddAssetOpen] = useState(false);
+  const [newAssetIp, setNewAssetIp] = useState('');
+  const [newAssetName, setNewAssetName] = useState('');
+  const [newAssetSubnet, setNewAssetSubnet] = useState('');
+  const [newAssetSubnetEdited, setNewAssetSubnetEdited] = useState(false);
+  const [newAssetOs, setNewAssetOs] = useState('Linux 5.15 LTS');
+  const [newAssetCategory, setNewAssetCategory] = useState<AssetCategory>('主机');
+  const [newAssetCriticality, setNewAssetCriticality] = useState<AssetCriticality>('重要');
+  const [newAssetOwner, setNewAssetOwner] = useState('安全运营部');
+  const [addAssetError, setAddAssetError] = useState<string | null>(null);
 
   const createCategory =
     SCAN_CATEGORIES.find((c) => c.id === createTaskType) ?? SCAN_CATEGORIES[0];
@@ -165,9 +189,70 @@ export function AssetListView() {
   const openAssetDiscovery = () => {
     setCreateTaskType('asset');
     applyCreateTypeDefaults('asset');
-    setNewTaskTarget(ASSET_SUBNETS[0] ?? '10.60.66.0/24');
+    setNewTaskTarget(assetSubnets[0] ?? '10.60.66.0/24');
     setNewTaskMode('manual');
     setScanCreateOpen(true);
+  };
+
+  const openAddAssetModal = () => {
+    setNewAssetIp('');
+    setNewAssetName('');
+    setNewAssetSubnet('');
+    setNewAssetSubnetEdited(false);
+    setNewAssetOs('Linux 5.15 LTS');
+    setNewAssetCategory('主机');
+    setNewAssetCriticality('重要');
+    setNewAssetOwner('安全运营部');
+    setAddAssetError(null);
+    setAddAssetOpen(true);
+  };
+
+  const handleNewIpChange = (val: string) => {
+    setNewAssetIp(val);
+    setAddAssetError(null);
+    if (!newAssetSubnetEdited) {
+      const inferred = inferSubnet24FromIp(val);
+      setNewAssetSubnet(inferred);
+    }
+  };
+
+  const handleAddAssetSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = addAssetRecord({
+      ip: newAssetIp,
+      name: newAssetName,
+      subnet: newAssetSubnet,
+      os: newAssetOs,
+      category: newAssetCategory,
+      criticality: newAssetCriticality,
+      owner: newAssetOwner,
+    });
+    if (!res.ok) {
+      setAddAssetError(res.error ?? '新增资产失败');
+      return;
+    }
+    setAddAssetOpen(false);
+    setPage(1);
+    const asset = res.asset!;
+    if (res.inRfc1918) {
+      pushToast(
+        'success',
+        `已新增资产 ${asset.ip}`,
+        '已写入资产台账，不自动产生访问关系；该 IP 属 RFC1918 私网，原本已在学习范围内。'
+      );
+    } else if (res.subnetAdded) {
+      pushToast(
+        'success',
+        `已新增资产 ${asset.ip} · 子网已并入学习范围`,
+        `子网 ${asset.subnet} 自保存起自动并入范围（不回溯历史流量），有实际流量且两端都在范围内才写入访问关系。`
+      );
+    } else {
+      pushToast(
+        'success',
+        `已新增资产 ${asset.ip}`,
+        `已写入资产台账（子网 ${asset.subnet} 已在范围内），不自动产生访问关系。`
+      );
+    }
   };
 
   const handleCreateScanTask = () => {
@@ -215,7 +300,7 @@ export function AssetListView() {
     const q = searchQuery.trim().toLowerCase();
     const maxHours = TIME_FILTER_HOURS[timeFilter];
 
-    const list = ASSET_LIST_RECORDS.filter((row) => {
+    const list = assetList.filter((row) => {
       if (sourceFilter !== 'all' && row.source !== sourceFilter) return false;
       if (criticalityFilter !== 'all' && row.criticality !== criticalityFilter) return false;
       if (subnetFilter !== 'all' && row.subnet !== subnetFilter) return false;
@@ -248,6 +333,7 @@ export function AssetListView() {
 
     return sorted;
   }, [
+    assetList,
     searchQuery,
     sourceFilter,
     criticalityFilter,
@@ -472,7 +558,14 @@ export function AssetListView() {
         title="资产列表"
         subtitle="主机、容器与云工作负载统一台账 · 资产 IP / 端口 / 来源 / 安全域全景核对"
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <AegisButton
+              variant="default"
+              leftIcon={<SlidersHorizontal className="w-3.5 h-3.5 text-violet-600 dark:text-violet-300" />}
+              onClick={() => setScopeModalOpen(true)}
+            >
+              学习范围 ({publicAccessSources.length}/{maxPublicAccessSources})
+            </AegisButton>
             <AegisButton
               variant="default"
               leftIcon={<RefreshCw className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />}
@@ -490,6 +583,13 @@ export function AssetListView() {
               AGENT 安装
             </AegisButton>
             <AegisButton
+              variant="default"
+              leftIcon={<Plus className="w-3.5 h-3.5" />}
+              onClick={openAddAssetModal}
+            >
+              新增资产
+            </AegisButton>
+            <AegisButton
               variant="primary"
               leftIcon={<Network className="w-3.5 h-3.5" />}
               onClick={openAssetDiscovery}
@@ -500,13 +600,34 @@ export function AssetListView() {
         }
       />
 
+      {learningPhase === 'learning' && (
+        <div className="rounded-2xl border border-violet-300/80 dark:border-violet-400/30 bg-violet-50/75 dark:bg-violet-500/10 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 text-[12px] text-slate-700 dark:text-slate-200">
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-violet-600 text-white">
+              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+              学习中，新的访问会记为正常基线
+            </span>
+            <span>
+              新增 IP 资产仅写入台账并将子网自动并入学习范围（不自动生成访问关系、不回溯历史流量，且不发新资产通知）。
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setScopeModalOpen(true)}
+            className="text-[12px] font-medium text-violet-700 dark:text-violet-300 hover:underline whitespace-nowrap cursor-pointer"
+          >
+            查看学习范围
+          </button>
+        </div>
+      )}
+
       {/* 顶部一体化四联 KPI 概览带（细条式，避免厚重卡片堆叠） */}
       <div
         className="rounded-2xl px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-2 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] bg-white/72 dark:bg-[#161F33]/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
       >
         {[
           { icon: <Server className="w-3.5 h-3.5" />, label: '资产总数', value: filteredAssets.length, unit: '项' },
-          { icon: <Globe className="w-3.5 h-3.5" />, label: '安全域', value: ASSET_SUBNETS.length, unit: '个' },
+          { icon: <Globe className="w-3.5 h-3.5" />, label: '安全域', value: assetSubnets.length, unit: '个' },
           { icon: <Hash className="w-3.5 h-3.5" />, label: '开放端口', value: facetCounts.totalPorts, unit: '个' },
           { icon: <ShieldCheck className="w-3.5 h-3.5" />, label: 'Agent 在线', value: filteredAssets.filter((r) => r.agentStatus === '在线').length, unit: '台' },
         ].map((stat) => (
@@ -632,7 +753,7 @@ export function AssetListView() {
               }}
               options={[
                 { value: 'all', label: '全部安全域' },
-                ...ASSET_SUBNETS.map((s) => ({ value: s, label: s })),
+                ...assetSubnets.map((s) => ({ value: s, label: s })),
               ]}
             />
           </div>
@@ -916,6 +1037,162 @@ export function AssetListView() {
         deleteTarget={null}
         onCloseDelete={() => {}}
         onConfirmDelete={() => {}}
+      />
+
+      <AegisModal
+        open={addAssetOpen}
+        onClose={() => setAddAssetOpen(false)}
+        size="standard"
+        title="新增 IP 资产"
+        subtitle="写入资产台账并自动将该资产子网并入学习范围（不可手改范围外流量的回溯）"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <AegisButton variant="default" onClick={() => setAddAssetOpen(false)}>
+              取消
+            </AegisButton>
+            <AegisButton
+              variant="primary"
+              type="submit"
+              form="add-asset-form"
+              disabled={!newAssetIp.trim()}
+            >
+              保存资产
+            </AegisButton>
+          </div>
+        }
+      >
+        <form id="add-asset-form" onSubmit={handleAddAssetSubmit} className="space-y-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
+                资产 IP <span className="text-rose-500">*</span>
+              </span>
+              <input
+                type="text"
+                value={newAssetIp}
+                onChange={(e) => handleNewIpChange(e.target.value)}
+                placeholder="例如 198.51.100.88 或 10.24.99.10"
+                className="h-9 px-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-[12.5px] text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
+                所属子网（保存后自动并入学习范围）
+              </span>
+              <input
+                type="text"
+                value={newAssetSubnet}
+                onChange={(e) => {
+                  setNewAssetSubnet(e.target.value);
+                  setNewAssetSubnetEdited(true);
+                  setAddAssetError(null);
+                }}
+                placeholder="自动推导 /24（如 198.51.100.0/24）"
+                className="h-9 px-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-[12.5px] text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
+                资产名称
+              </span>
+              <input
+                type="text"
+                value={newAssetName}
+                onChange={(e) => setNewAssetName(e.target.value)}
+                placeholder="可选，如 partner-edge-node"
+                className="h-9 px-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
+                操作系统
+              </span>
+              <input
+                type="text"
+                value={newAssetOs}
+                onChange={(e) => setNewAssetOs(e.target.value)}
+                className="h-9 px-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
+                资产类型
+              </span>
+              <AegisSelect
+                variant="standard"
+                value={newAssetCategory}
+                onChange={(v) => setNewAssetCategory(v as AssetCategory)}
+                options={[
+                  { value: '主机', label: '主机' },
+                  { value: '容器', label: '容器' },
+                  { value: '数据库', label: '数据库' },
+                  { value: '网关', label: '网关' },
+                  { value: '中间件', label: '中间件' },
+                ]}
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
+                重要等级
+              </span>
+              <AegisSelect
+                variant="standard"
+                value={newAssetCriticality}
+                onChange={(v) => setNewAssetCriticality(v as AssetCriticality)}
+                options={[
+                  { value: '核心', label: '核心' },
+                  { value: '重要', label: '重要' },
+                  { value: '一般', label: '一般' },
+                ]}
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
+                责任人
+              </span>
+              <input
+                type="text"
+                value={newAssetOwner}
+                onChange={(e) => setNewAssetOwner(e.target.value)}
+                className="h-9 px-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
+              />
+            </label>
+          </div>
+
+          {newAssetIp.trim() && (
+            <div className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/80 dark:bg-slate-900/50 px-3.5 py-2.5 text-[11.5px] text-slate-600 dark:text-slate-300 space-y-1">
+              {isRfc1918Ip(newAssetIp.trim()) ? (
+                <p>
+                  该 IP 属于 <span className="font-semibold text-slate-900 dark:text-white">RFC1918 私网</span>，原本已在学习范围内；保存仅写入资产台账，不自动生成访问关系。
+                </p>
+              ) : (
+                <p>
+                  该 IP 在 RFC1918 之外：保存成功起，子网{' '}
+                  <span className="font-mono font-semibold text-violet-700 dark:text-violet-300">
+                    {newAssetSubnet || inferSubnet24FromIp(newAssetIp.trim())}
+                  </span>{' '}
+                  将自动并入学习范围，之后产生且两端都在范围内的真实流量才入库（不回溯历史流量）。
+                </p>
+              )}
+            </div>
+          )}
+
+          {addAssetError && (
+            <p className="text-[12px] text-rose-600 dark:text-rose-400">{addAssetError}</p>
+          )}
+        </form>
+      </AegisModal>
+
+      <LearningScopeModal
+        open={scopeModalOpen}
+        onClose={() => setScopeModalOpen(false)}
+        onPhaseChanged={(msg) => pushToast('success', '学习期状态已更新', msg)}
       />
 
       <AegisToastViewport

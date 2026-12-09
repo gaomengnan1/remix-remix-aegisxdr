@@ -16,6 +16,7 @@ import { RiskDiscoveryView } from './components/views/RiskDiscoveryView';
 import { RiskGovernanceView } from './components/views/RiskGovernanceView';
 import { WorkbenchView } from './components/views/WorkbenchView';
 import { AegisToastProvider } from './components/aegis/AegisToast';
+import { IncidentProvider } from './context/IncidentContext';
 import { RiskDiscoveryProvider, useRiskDiscovery } from './context/RiskDiscoveryContext';
 import { ThreatEngineProvider } from './context/ThreatEngineContext';
 import { MENU_STRUCTURE, PrimaryMenuId, SecondaryMenuId } from './types/navigation';
@@ -28,7 +29,9 @@ export default function App() {
     <RiskDiscoveryProvider>
       <AegisToastProvider>
         <ThreatEngineProvider>
-          <AppShell />
+          <IncidentProvider>
+            <AppShell />
+          </IncidentProvider>
         </ThreatEngineProvider>
       </AegisToastProvider>
     </RiskDiscoveryProvider>
@@ -298,14 +301,21 @@ function AppShell() {
               (secondarySelectionByPrimary.risk || 'vuln-intel') === 'vuln-intel' &&
               vulnIntelLayoutMode === 'legacy';
             const isWorkbenchPage = activePrimaryId === 'workbench';
+            const isIncidentPage = activePrimaryId === 'incident';
+            const isFillHeightPage =
+              isViewportLockedPage || isWorkbenchPage || isIncidentPage;
             return (
               <main
                 className={
-                  isViewportLockedPage
-                    ? 'flex-1 min-h-0 overflow-y-auto lg:overflow-hidden workspace-scroll px-6 lg:px-10 pb-5 pt-[86px] flex flex-col'
-                    : isWorkbenchPage
-                      ? 'flex-1 min-h-0 overflow-y-auto lg:overflow-hidden workspace-scroll px-6 lg:px-10 pb-4 pt-[86px] flex flex-col'
-                      : 'flex-1 min-h-0 overflow-y-auto workspace-scroll px-10 pb-10 pt-[90px]'
+                  isFillHeightPage
+                    ? `flex-1 min-h-0 overflow-y-auto lg:overflow-hidden workspace-scroll flex flex-col ${
+                        isIncidentPage
+                          ? 'px-6 lg:px-10 pb-4 pt-[86px]'
+                          : isWorkbenchPage
+                            ? 'px-6 lg:px-10 pb-4 pt-[86px]'
+                            : 'px-6 lg:px-10 pb-5 pt-[86px]'
+                      }`
+                    : 'flex-1 min-h-0 overflow-y-auto workspace-scroll px-10 pb-10 pt-[90px]'
                 }
               >
                 <motion.div
@@ -318,11 +328,9 @@ function AppShell() {
                       : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
                   }
                   className={
-                    isViewportLockedPage
+                    isFillHeightPage
                       ? 'w-full flex-1 min-h-0 flex flex-col lg:overflow-hidden'
-                      : isWorkbenchPage
-                        ? 'w-full flex-1 lg:min-h-0 flex flex-col lg:overflow-hidden'
-                        : 'w-full'
+                      : 'w-full'
                   }
                 >
                   {renderPageContent()}

@@ -341,8 +341,16 @@ export function ExposureBoundaryCell({
   );
 }
 
-/** 新发现类型标签（主机 vs 服务） */
-export function DiscoveryKindCell({ kind }: { kind: 'asset' | 'service' }) {
+/** 新发现类型标签（主机 / 服务 / 未确认访问） */
+export function DiscoveryKindCell({ kind }: { kind: 'asset' | 'service' | 'relation' }) {
+  if (kind === 'relation') {
+    return (
+      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/12 text-[11px] font-semibold text-amber-700 dark:text-amber-300 whitespace-nowrap leading-4">
+        <Globe className="w-3 h-3 shrink-0" />
+        <span>基线异常</span>
+      </span>
+    );
+  }
   if (kind === 'asset') {
     return (
       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-violet-500/10 text-[11px] font-semibold text-violet-700 dark:text-violet-300 whitespace-nowrap leading-4">

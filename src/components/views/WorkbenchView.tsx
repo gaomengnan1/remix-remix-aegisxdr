@@ -17,6 +17,7 @@ import {
   Layers,
   Link2,
   Monitor,
+  Play,
   Radar,
   ScanSearch,
   Search,
@@ -24,9 +25,12 @@ import {
   ShieldAlert,
   ShieldBan,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
+  Square,
   UserCheck,
 } from 'lucide-react';
+import type { BaselineAccessRelation } from '../../data/baselineLearning';
 import {
   getAccessGraph,
   getPortConvergeTarget,
@@ -79,6 +83,7 @@ import {
 import type { IngestTarget } from '../../data/assetIngestData';
 import { AccessAnalyzeModal } from './workbench/AccessAnalyzeModal';
 import { AssetIngestModal } from './workbench/AssetIngestModal';
+import { LearningScopeModal } from './workbench/LearningScopeModal';
 import { PortConvergeModal } from './workbench/PortConvergeModal';
 import { SourceEgressAnalyzeModal } from './workbench/SourceEgressAnalyzeModal';
 import { VulnRuleDeployModal } from './workbench/VulnRuleDeployModal';
@@ -126,7 +131,8 @@ type QueueId =
 
 type DiscoveryEntry =
   | { kind: 'asset'; id: string; raw: NewAssetItem; searchText: string }
-  | { kind: 'service'; id: string; raw: NewServiceItem; searchText: string };
+  | { kind: 'service'; id: string; raw: NewServiceItem; searchText: string }
+  | { kind: 'relation'; id: string; raw: BaselineAccessRelation; searchText: string };
 
 type RiskTierFilter = 'all' | 'high-tier' | 'mid-tier' | 'low-tier';
 
@@ -199,7 +205,19 @@ const RISK_FILTER_OPTIONS = [
 ];
 
 export function WorkbenchView() {
-  const { pendingVerifyVulns, setPendingVerifyVulns, intelList, setScanTasks } = useRiskDiscovery();
+  const {
+    pendingVerifyVulns,
+    setPendingVerifyVulns,
+    intelList,
+    setScanTasks,
+    learningPhase,
+    assetSubnets,
+    publicAccessSources,
+    maxPublicAccessSources,
+    baselineRelations,
+    startLearning,
+    confirmBaselineRelation,
+  } = useRiskDiscovery();
   const { addWhitelistIp, whitelist } = useThreatEngine();
   const whitelistSet = useMemo(() => new Set(whitelist.map((w) => w.ip)), [whitelist]);
 
@@ -265,6 +283,21 @@ export function WorkbenchView() {
   const [ingestOpen, setIngestOpen] = useState(false);
   const [ruleDeployVuln, setRuleDeployVuln] = useState<HighRiskVulnRow | null>(null);
   const [ruleDeployOpen, setRuleDeployOpen] = useState(false);
+  const [learningModalOpen, setLearningModalOpen] = useState(false);
+  const [learningConfirmEnd, setLearningConfirmEnd] = useState(false);
+
+  const openLearningModal = (confirmEnd = false) => {
+    setLearningConfirmEnd(confirmEnd);
+    setLearningModalOpen(true);
+  };
+
+  useEffect(() => {
+    if (learningPhase !== 'ended' && activeQueue === 'new-discovery') {
+      setActiveQueue('pending-verify');
+      setFocusId(null);
+      setCurrentPage(1);
+    }
+  }, [learningPhase, activeQueue]);
 
   const [scanCreateOpen, setScanCreateOpen] = useState(false);
   const [createTaskType, setCreateTaskType] = useState<ScanTabType>('vuln');
@@ -411,7 +444,23 @@ export function WorkbenchView() {
     [],
   );
 
+  const confirmedBaselineCount = useMemo(
+    () => baselineRelations.filter((r) => r.confirmStatus === 'confirmed').length,
+    [baselineRelations],
+  );
+  const unconfirmedRelations = useMemo(
+    () => baselineRelations.filter((r) => r.confirmStatus === 'unconfirmed'),
+    [baselineRelations],
+  );
+
   const discoveryItems: DiscoveryEntry[] = useMemo(() => {
+    if (learningPhase !== 'ended') return [];
+    const relations: DiscoveryEntry[] = unconfirmedRelations.map((r) => ({
+      kind: 'relation',
+      id: r.id,
+      raw: r,
+      searchText: `${r.srcIp} ${r.dstIp} ${r.dstPort} ${r.protocol} ${r.scopeHint} 基线异常 未确认`.toLowerCase(),
+    }));
     const assets: DiscoveryEntry[] = NEW_ASSETS.map((a) => ({
       kind: 'asset',
       id: a.id,
@@ -426,8 +475,8 @@ export function WorkbenchView() {
       raw: s,
       searchText: `${s.ip} ${s.port} ${s.service} ${s.hostname} ${s.exposure} ${s.subnet} ${s.agentStatus}`.toLowerCase(),
     }));
-    return [...assets, ...services];
-  }, []);
+    return [...relations, ...assets, ...services];
+  }, [learningPhase, unconfirmedRelations]);
 
   const verifyPending = (id: string) => {
     const row = activePendingPool.find((item) => item.id === id);
@@ -499,8 +548,16 @@ export function WorkbenchView() {
     count: number;
     icon: React.ComponentType<{ className?: string }>;
     quickFilterLabel: string;
-  }[] = useMemo(
-    () => [
+  }[] = useMemo(() => {
+    const tiles: {
+      id: QueueId;
+      label: string;
+      hint: string;
+      searchPlaceholder: string;
+      count: number;
+      icon: React.ComponentType<{ className?: string }>;
+      quickFilterLabel: string;
+    }[] = [
       {
         id: 'pending-verify',
         label: '待验证漏洞',
@@ -528,15 +585,19 @@ export function WorkbenchView() {
         icon: BellRing,
         quickFilterLabel: '仅看未加白',
       },
-      {
-        id: 'new-discovery',
-        label: '新资产 / 新服务',
-        hint: '同步资产列表台账字段，核对安全域、os_host 与 Agent 纳管状态',
-        searchPlaceholder: '搜索名称 / IP / 安全域 / 系统...',
-        count: discoveryItems.length,
-        icon: Server,
-        quickFilterLabel: '仅看公网/核心',
-      },
+      ...(learningPhase === 'ended'
+        ? [
+            {
+              id: 'new-discovery' as const,
+              label: '新资产 / 新服务',
+              hint: '学习期已结束：核对新发现主机/服务与未确认基线访问关系并确认入库',
+              searchPlaceholder: '搜索名称 / IP / 安全域 / 源目的...',
+              count: discoveryItems.length,
+              icon: Server,
+              quickFilterLabel: '仅看公网/核心',
+            },
+          ]
+        : []),
       {
         id: 'high-risk-vulns',
         label: '关键漏洞',
@@ -573,17 +634,18 @@ export function WorkbenchView() {
         icon: Globe,
         quickFilterLabel: '仅看公网暴露',
       },
-    ],
-    [
-      pendingActive.length,
-      intelList,
-      discoveryItems.length,
-      openVulnAll.length,
-      openPortAll.length,
-      weakAll.length,
-      surfaceAll.length,
-    ],
-  );
+    ];
+    return tiles;
+  }, [
+    learningPhase,
+    pendingActive.length,
+    intelList,
+    discoveryItems.length,
+    openVulnAll.length,
+    openPortAll.length,
+    weakAll.length,
+    surfaceAll.length,
+  ]);
 
   const activeMeta = useMemo(
     () => moduleTiles.find((m) => m.id === activeQueue) ?? moduleTiles[0],
@@ -677,15 +739,17 @@ export function WorkbenchView() {
             return false;
         }
         const tier: 'high-tier' | 'mid-tier' | 'low-tier' =
-          item.kind === 'service'
-            ? item.raw.exposure === '公网暴露' || item.raw.highRiskPort
-              ? 'high-tier'
-              : 'mid-tier'
-            : item.raw.criticality === '核心'
-              ? 'high-tier'
-              : item.raw.criticality === '重要'
-                ? 'mid-tier'
-                : 'low-tier';
+          item.kind === 'relation'
+            ? 'high-tier'
+            : item.kind === 'service'
+              ? item.raw.exposure === '公网暴露' || item.raw.highRiskPort
+                ? 'high-tier'
+                : 'mid-tier'
+              : item.raw.criticality === '核心'
+                ? 'high-tier'
+                : item.raw.criticality === '重要'
+                  ? 'mid-tier'
+                  : 'low-tier';
         if (!matchesRiskTier(tier)) return false;
         if (!searchLower) return true;
         return item.searchText.includes(searchLower);
@@ -1010,6 +1074,65 @@ export function WorkbenchView() {
       case 'new-discovery': {
         const entry = filteredDiscovery[focusedIndex];
         if (!entry) return null;
+        if (entry.kind === 'relation') {
+          const rel = entry.raw;
+          return {
+            id: entry.id,
+            kicker: `基线异常 · ${rel.scopeHint}`,
+            title: `${rel.srcIp} → ${rel.dstIp}:${rel.dstPort}`,
+            summary: '学习期结束后在学习范围内新出现的访问关系，当前标为未确认，需人工确认是否纳入正常基线。',
+            severityNode: (
+              <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                未确认访问
+              </span>
+            ),
+            specs: [
+              {
+                label: '源 IP',
+                value: rel.srcIp,
+                mono: true,
+                icon: <Monitor className="w-3.5 h-3.5 text-slate-400" />,
+              },
+              {
+                label: '目的地址',
+                value: `${rel.dstIp}:${rel.dstPort}`,
+                subValue: `${rel.protocol}${rel.appProtocol ? ` · ${rel.appProtocol}` : ''}`,
+                mono: true,
+                icon: <Globe className="w-3.5 h-3.5 text-slate-400" />,
+              },
+              {
+                label: '范围命中',
+                value: rel.scopeHint,
+                icon: <Layers className="w-3.5 h-3.5 text-slate-400" />,
+              },
+              {
+                label: '首次发现',
+                value: rel.firstSeenAt.slice(5),
+                subValue: `累计 ${rel.hitCount} 次`,
+                mono: true,
+                icon: <Clock className="w-3.5 h-3.5 text-slate-400" />,
+              },
+            ],
+            adviceSteps: [
+              '核对源 IP 与目的端口业务合理性',
+              '确认正常则点「确认基线」不再告警',
+              '若属异常外联请前往策略或流量页阻断',
+            ],
+            primaryAction: {
+              label: '确认基线',
+              icon: <CheckCircle2 className="w-3.5 h-3.5" />,
+              onClick: () => {
+                confirmBaselineRelation(rel.id);
+                pushToast('success', '已确认为正常基线', `${rel.srcIp} → ${rel.dstIp}:${rel.dstPort}`);
+              },
+            },
+            secondaryAction: {
+              label: '管理学习范围',
+              icon: <SlidersHorizontal className="w-3.5 h-3.5" />,
+              onClick: () => openLearningModal(false),
+            },
+          };
+        }
         if (entry.kind === 'asset') {
           const row = entry.raw;
           return {
@@ -1696,13 +1819,17 @@ export function WorkbenchView() {
 
       case 'new-discovery': {
         const assetCnt = discoveryItems.filter((d) => d.kind === 'asset').length;
-        const svcCnt = discoveryItems.length - assetCnt;
+        const svcCnt = discoveryItems.filter((d) => d.kind === 'service').length;
+        const relCnt = discoveryItems.filter((d) => d.kind === 'relation').length;
         const pubSvc = discoveryItems.filter(
           (d) => d.kind === 'service' && d.raw.exposure === '公网暴露',
         ).length;
-        const onlineAgent = discoveryItems.filter((d) => d.raw.agentStatus === '在线').length;
+        const onlineAgent = discoveryItems.filter(
+          (d) => d.kind !== 'relation' && d.raw.agentStatus === '在线',
+        ).length;
+        const hostSvcTotal = Math.max(1, assetCnt + svcCnt);
 
-        donutPct = Math.round((onlineAgent / Math.max(1, discoveryItems.length)) * 100);
+        donutPct = Math.round((onlineAgent / hostSvcTotal) * 100);
         donutLabel = 'Agent 在线';
         gaugeTone = 'emerald';
         overviewTitle = '新增资产与服务概览';
@@ -1718,15 +1845,16 @@ export function WorkbenchView() {
             barClass: 'bg-sky-500 dark:bg-sky-400',
           },
           {
+            label: '未确认访问',
+            count: relCnt,
+            barClass: 'bg-amber-500 dark:bg-amber-400',
+            accentTextClass: relCnt > 0 ? 'text-amber-600 dark:text-amber-400' : undefined,
+          },
+          {
             label: '公网暴露',
             count: pubSvc,
             barClass: 'bg-rose-500 dark:bg-rose-400',
             accentTextClass: 'text-rose-600 dark:text-rose-400',
-          },
-          {
-            label: '在线纳管',
-            count: onlineAgent,
-            barClass: 'bg-emerald-500 dark:bg-emerald-400',
           },
         ];
         throughputLabel = '待纳管条目';
@@ -1749,7 +1877,7 @@ export function WorkbenchView() {
         const coreAsset = discoveryItems.filter(
           (d) => d.kind === 'asset' && d.raw.criticality === '核心',
         ).length;
-        const pubOrCore = pubSvc + coreAsset;
+        const pubOrCore = pubSvc + coreAsset + relCnt;
         const internalHigh = discoveryItems.filter(
           (d) =>
             (d.kind === 'service' && d.raw.highRiskPort && d.raw.exposure !== '公网暴露') ||
@@ -1760,7 +1888,7 @@ export function WorkbenchView() {
           title: '新增发现分布（按安全边界）',
           total: discoveryItems.length,
           unit: '项',
-          segments: makeDist('公网/核心', pubOrCore, '重要/高危口', internalHigh, '常规新增', rest),
+          segments: makeDist('公网/异常', pubOrCore, '重要/高危口', internalHigh, '常规新增', rest),
         };
         break;
       }
@@ -2469,15 +2597,19 @@ export function WorkbenchView() {
             header: '资产名称 / 服务',
             render: (item) => {
               const titleText =
-                item.kind === 'asset'
-                  ? item.raw.name
-                  : `${item.raw.service} :${item.raw.port}`;
+                item.kind === 'relation'
+                  ? `${item.raw.srcIp} → ${item.raw.dstIp}:${item.raw.dstPort}`
+                  : item.kind === 'asset'
+                    ? item.raw.name
+                    : `${item.raw.service} :${item.raw.port}`;
               return (
                 <span
                   title={titleText}
                   className="text-[13px] font-medium text-slate-900 dark:text-slate-100 truncate block max-w-[180px] xl:max-w-[220px]"
                 >
-                  {item.kind === 'asset' ? (
+                  {item.kind === 'relation' ? (
+                    <span className="font-mono text-[12px]">{titleText}</span>
+                  ) : item.kind === 'asset' ? (
                     item.raw.name
                   ) : (
                     <>
@@ -2494,13 +2626,22 @@ export function WorkbenchView() {
           {
             key: 'ip',
             header: '资产 IP',
-            render: (item) => <AssetEndpointCell ip={item.raw.ip} />,
+            render: (item) => (
+              <AssetEndpointCell
+                ip={item.kind === 'relation' ? item.raw.dstIp : item.raw.ip}
+                port={item.kind === 'relation' ? item.raw.dstPort : undefined}
+              />
+            ),
           },
           {
             key: 'subnet',
             header: '安全域 / 暴露',
             render: (item) =>
-              item.kind === 'asset' ? (
+              item.kind === 'relation' ? (
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500/12 font-medium text-[11px] text-amber-700 dark:text-amber-300 whitespace-nowrap leading-4">
+                  {item.raw.scopeHint}
+                </span>
+              ) : item.kind === 'asset' ? (
                 <span
                   title={item.raw.subnet}
                   className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100/85 dark:bg-white/[0.06] font-mono tabular-nums text-[11.5px] text-slate-600 dark:text-slate-300 whitespace-nowrap leading-4"
@@ -2518,7 +2659,12 @@ export function WorkbenchView() {
             key: 'os',
             header: '系统 / 版本',
             render: (item) => {
-              const info = item.kind === 'asset' ? item.raw.os : item.raw.version;
+              const info =
+                item.kind === 'relation'
+                  ? `${item.raw.protocol} · 命中 ${item.raw.hitCount} 次`
+                  : item.kind === 'asset'
+                    ? item.raw.os
+                    : item.raw.version;
               return (
                 <span
                   title={info}
@@ -2532,24 +2678,29 @@ export function WorkbenchView() {
           {
             key: 'agentStatus',
             header: 'Agent',
-            render: (item) => (
-              <AgentStatusCell
-                state={
-                  item.raw.agentStatus === '在线'
-                    ? 'online'
-                    : item.raw.agentStatus === '离线'
-                      ? 'offline'
-                      : 'none'
-                }
-                text={
-                  item.raw.agentStatus === '在线'
-                    ? '已装 · 在线'
-                    : item.raw.agentStatus === '离线'
-                      ? '已装 · 离线'
-                      : '未安装'
-                }
-              />
-            ),
+            render: (item) =>
+              item.kind === 'relation' ? (
+                <span className="text-[11.5px] font-medium text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                  未确认
+                </span>
+              ) : (
+                <AgentStatusCell
+                  state={
+                    item.raw.agentStatus === '在线'
+                      ? 'online'
+                      : item.raw.agentStatus === '离线'
+                        ? 'offline'
+                        : 'none'
+                  }
+                  text={
+                    item.raw.agentStatus === '在线'
+                      ? '已装 · 在线'
+                      : item.raw.agentStatus === '离线'
+                        ? '已装 · 离线'
+                        : '未安装'
+                  }
+                />
+              ),
           },
           {
             key: 'discoveredAt',
@@ -2557,7 +2708,9 @@ export function WorkbenchView() {
             columnClassName: 'hidden 2xl:table-cell',
             render: (item) => (
               <span className="font-mono tabular-nums text-[12px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                {item.raw.discoveredAt.slice(5)}
+                {item.kind === 'relation'
+                  ? item.raw.firstSeenAt.slice(5, 16)
+                  : item.raw.discoveredAt.slice(5)}
               </span>
             ),
           },
@@ -2578,19 +2731,43 @@ export function WorkbenchView() {
                 id: 'analyze',
                 label: '分析',
                 tone: 'primary',
-                onClick: (item) =>
-                  item.kind === 'asset'
-                    ? openAnalyze('asset', item.raw.id, item.raw.name)
-                    : openAnalyze('service', item.raw.id, `${item.raw.service} :${item.raw.port}`),
+                hidden: (item) => item.kind === 'relation',
+                onClick: (item) => {
+                  if (item.kind === 'asset') {
+                    openAnalyze('asset', item.raw.id, item.raw.name);
+                  } else if (item.kind === 'service') {
+                    openAnalyze('service', item.raw.id, `${item.raw.service} :${item.raw.port}`);
+                  }
+                },
               },
               {
                 id: 'ingest',
                 label: '入库',
                 tone: 'default',
-                onClick: (item) =>
-                  item.kind === 'asset'
-                    ? openIngestAsset(item.raw)
-                    : openIngestService(item.raw),
+                hidden: (item) => item.kind === 'relation',
+                onClick: (item) => {
+                  if (item.kind === 'asset') {
+                    openIngestAsset(item.raw);
+                  } else if (item.kind === 'service') {
+                    openIngestService(item.raw);
+                  }
+                },
+              },
+              {
+                id: 'confirm-rel',
+                label: '确认基线',
+                tone: 'primary',
+                hidden: (item) => item.kind !== 'relation',
+                onClick: (item) => {
+                  if (item.kind === 'relation') {
+                    confirmBaselineRelation(item.raw.id);
+                    pushToast(
+                      'success',
+                      '已确认为正常基线',
+                      `${item.raw.srcIp} → ${item.raw.dstIp}:${item.raw.dstPort}`,
+                    );
+                  }
+                },
               },
             ]}
             emptyText={emptyText}
@@ -3320,8 +3497,89 @@ export function WorkbenchView() {
                 },
               ]}
             />
+
+            {learningPhase === 'ended' && (
+              <button
+                type="button"
+                onClick={() => openLearningModal(false)}
+                className="h-8 flex items-center gap-1.5 px-2.5 rounded-xl bg-white/85 hover:bg-white dark:bg-slate-800/72 dark:hover:bg-slate-800/92 backdrop-blur-xl border border-white/95 dark:border-white/[0.12] ring-1 ring-slate-900/[0.04] dark:ring-white/[0.05] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.98),0_6px_16px_-6px_rgba(15,23,42,0.10)] text-xs font-medium text-slate-700 dark:text-slate-200 transition-all cursor-pointer"
+                title="管理基线学习范围与公网访问源列表"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 text-violet-600 dark:text-violet-300" />
+                <span>学习范围</span>
+                <span className="font-mono text-[11px] text-slate-400">
+                  {publicAccessSources.length}/{maxPublicAccessSources}
+                </span>
+              </button>
+            )}
           </div>
         </div>
+
+        {/* 学习期状态提示条（仅在未开始或学习中显示；结束后不再显示「学习中」） */}
+        {learningPhase !== 'ended' && (
+          <div
+            className={`relative z-10 mt-2 rounded-2xl border px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5 ${
+              learningPhase === 'learning'
+                ? 'border-violet-300/80 bg-violet-50/85 dark:border-violet-400/30 dark:bg-violet-500/12'
+                : 'border-slate-200/90 bg-white/80 dark:border-white/[0.1] dark:bg-slate-900/65'
+            }`}
+          >
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              {learningPhase === 'learning' ? (
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-violet-600 text-white shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                  学习中
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-600 text-white shrink-0">
+                  <Clock className="w-3 h-3" />
+                  未开始学习
+                </span>
+              )}
+              <span className="text-[12px] font-medium text-slate-900 dark:text-white">
+                {learningPhase === 'learning'
+                  ? '学习中，新的访问会记为正常基线（不设到期日，手动结束前不产生新资产 / 新端口 / 新源通知与基线异常）'
+                  : '尚未开启基线学习期，点击开始后将自动收敛范围内正常基线'}
+              </span>
+              <span className="hidden xl:inline-block text-[11.5px] text-slate-500 dark:text-slate-300 font-mono tabular-nums">
+                默认私网 + {assetSubnets.length} 个资产子网 + {publicAccessSources.length}/{maxPublicAccessSources} 个公网源 · 已确认基线 {confirmedBaselineCount} 条
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <AegisButton
+                variant="default"
+                size="table"
+                leftIcon={<SlidersHorizontal className="w-3 h-3" />}
+                onClick={() => openLearningModal(false)}
+              >
+                学习范围与公网源
+              </AegisButton>
+              {learningPhase === 'learning' ? (
+                <AegisButton
+                  variant="primary"
+                  size="table"
+                  leftIcon={<Square className="w-3 h-3" />}
+                  onClick={() => openLearningModal(true)}
+                >
+                  结束学习
+                </AegisButton>
+              ) : (
+                <AegisButton
+                  variant="primary"
+                  size="table"
+                  leftIcon={<Play className="w-3 h-3" />}
+                  onClick={() => {
+                    startLearning();
+                    pushToast('info', '已开启学习期', '新的访问会记为正常基线，需手动结束。');
+                  }}
+                >
+                  开始学习
+                </AegisButton>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* 下层：4 张悬浮磨砂玻璃指标卡（含进度条语义 Tooltip 说明） */}
         <div className="relative z-10 mt-2 xl:mt-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 xl:gap-2.5">
@@ -4003,6 +4261,13 @@ export function WorkbenchView() {
             ruleName,
           );
         }}
+      />
+
+      <LearningScopeModal
+        open={learningModalOpen}
+        onClose={() => setLearningModalOpen(false)}
+        initialConfirmEnd={learningConfirmEnd}
+        onPhaseChanged={(msg) => pushToast('success', '学习期状态已更新', msg)}
       />
 
       <AegisToastViewport

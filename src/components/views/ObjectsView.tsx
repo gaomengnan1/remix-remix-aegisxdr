@@ -1,7 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Link2, Pencil, Search, Trash2, X } from 'lucide-react';
+import { Link2, Lock, Pencil, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { PageHeader } from '../common/SecurityPrimitives';
 import { AegisEmptyState } from '../aegis/AegisEmptyState';
+import { AegisButton } from '../ui';
+import { useRiskDiscovery } from '../../context/RiskDiscoveryContext';
+import { isRfc1918Ip } from '../../data/baselineLearning';
 import {
   OBJECT_CATEGORIES,
   OBJECT_DOMAINS,
@@ -11,6 +14,7 @@ import {
 } from '../../data/objectCatalogData';
 import { SecondaryMenuId } from '../../types/navigation';
 import { DetectionRulesView } from './threat/DetectionRulesView';
+import { LearningScopeModal } from './workbench/LearningScopeModal';
 
 interface ObjectsViewProps {
   activeSubId: SecondaryMenuId;
@@ -106,21 +110,57 @@ function TableShell({
 }
 
 function AssetSubnetPage() {
+  const { assetSubnets, publicAccessSources, maxPublicAccessSources } = useRiskDiscovery();
   const [nameQ, setNameQ] = useState('');
   const [zoneQ, setZoneQ] = useState('');
+  const [scopeOpen, setScopeOpen] = useState(false);
+
+  const mergedRows = useMemo(() => {
+    const existingCidrs = new Set(OBJECT_SUBNETS.map((r) => r.cidr));
+    const syncedRows = assetSubnets
+      .filter((cidr) => !existingCidrs.has(cidr))
+      .map((cidr) => {
+        const isExt = !isRfc1918Ip(cidr.split('/')[0]);
+        return {
+          id: `auto-${cidr}`,
+          name: `资产台账自动同步 (${cidr})`,
+          cidr,
+          zone: isExt ? '公网资产扩展段' : '内网资产安全域',
+          networkType: isExt ? ('公网段' as const) : ('私网段' as const),
+          autoSynced: true,
+        };
+      });
+    return [
+      ...syncedRows,
+      ...OBJECT_SUBNETS.map((r) => ({ ...r, autoSynced: true })),
+    ];
+  }, [assetSubnets]);
+
   const rows = useMemo(() => {
     const n = nameQ.trim().toLowerCase();
     const z = zoneQ.trim().toLowerCase();
-    return OBJECT_SUBNETS.filter((r) => {
+    return mergedRows.filter((r) => {
       if (n && !`${r.name} ${r.cidr}`.toLowerCase().includes(n)) return false;
       if (z && !r.zone.toLowerCase().includes(z)) return false;
       return true;
     });
-  }, [nameQ, zoneQ]);
+  }, [mergedRows, nameQ, zoneQ]);
 
   return (
     <div className="space-y-4">
-      <PageHeader title="资产网段" subtitle="子网名称、地址与安全域（VLAN）对照管理" />
+      <PageHeader
+        title="资产网段"
+        subtitle="资产子网随资产台账自动同步并并入学习范围（私网与资产子网不可手改，公网访问源可编辑）"
+        actions={
+          <AegisButton
+            variant="primary"
+            leftIcon={<SlidersHorizontal className="w-3.5 h-3.5" />}
+            onClick={() => setScopeOpen(true)}
+          >
+            学习范围与公网访问源 ({publicAccessSources.length}/{maxPublicAccessSources})
+          </AegisButton>
+        }
+      />
       <div className="flex flex-wrap items-center gap-2.5">
         <SearchInput value={nameQ} onChange={setNameQ} placeholder="搜索子网名称..." />
         <SearchInput value={zoneQ} onChange={setZoneQ} placeholder="搜索安全域..." />
@@ -134,7 +174,7 @@ function AssetSubnetPage() {
             <th className="px-4 py-3 min-w-[180px]">子网名称</th>
             <th className="px-3 py-3 min-w-[160px]">子网地址</th>
             <th className="px-3 py-3 min-w-[140px]">网络区域（安全域 / VLAN）</th>
-            <th className="px-4 py-3 w-[120px] text-right">操作</th>
+            <th className="px-4 py-3 w-[160px] text-right">学习范围同步</th>
           </tr>
         </thead>
         {rows.length > 0 ? (
@@ -163,13 +203,18 @@ function AssetSubnetPage() {
                   </span>
                 </td>
                 <td className="px-4 py-3.5 align-middle text-right">
-                  <ActionCell />
+                  <span className="inline-flex items-center gap-1 text-[11.5px] text-slate-500 dark:text-slate-400">
+                    <Lock className="w-3 h-3" />
+                    自动同步 · 不可手改
+                  </span>
                 </td>
               </tr>
             ))}
           </tbody>
         ) : null}
       </TableShell>
+
+      <LearningScopeModal open={scopeOpen} onClose={() => setScopeOpen(false)} />
     </div>
   );
 }
