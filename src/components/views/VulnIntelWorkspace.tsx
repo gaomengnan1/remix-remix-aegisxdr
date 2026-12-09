@@ -2221,7 +2221,7 @@ export function VulnIntelWorkspace({
               },
               {
                 id: 'triage-queue',
-                label: '待验证漏洞',
+                label: '待验证列表',
                 count: pendingVerifyVulns.filter(
                   (v) => v.status === '待验证' || v.status === '验证中'
                 ).length,
@@ -2283,7 +2283,7 @@ export function VulnIntelWorkspace({
             },
             {
               id: 'triage-queue',
-              label: '待验证漏洞',
+              label: '待验证列表',
               count: pendingVerifyVulns.filter(
                 (v) => v.status === '待验证' || v.status === '验证中'
               ).length,

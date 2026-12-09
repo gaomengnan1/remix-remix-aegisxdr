@@ -7,45 +7,13 @@ import {
   Sparkles,
 } from 'lucide-react';
 
-export interface DispositionAdviceContext {
-  scenario: 'exploit' | 'scan' | 'block_log';
-  srcIp: string;
-  srcPort?: number;
-  srcHost?: string;
-  srcHasAgent?: boolean;
-  dstIp?: string;
-  dstPort?: number;
-  dstHost?: string;
-  vulnName?: string;
-  cve?: string;
-  severity?: string;
-  ruleId?: string;
-  ruleName?: string;
-  ruleAction?: string;
-  blockResult?: string;
-  hitCount?: number;
-  payloadSnippet?: string;
-  targetSummary?: string;
-  scanMode?: string;
-  policyName?: string;
-  blockAction?: string;
-  blockReason?: string;
-  sensor?: string;
-  destinationsCount?: number;
-  destinationsPreview?: string[];
-  whitelisted?: boolean;
-}
+import {
+  evaluateBackendDispositionRule,
+  type BackendRuleAdvice,
+  type DispositionAdviceContext,
+} from '../../../utils/dispositionRules';
 
-export interface BackendRuleAdvice {
-  ruleId: string;
-  ruleName: string;
-  priority: 'P0 紧急' | 'P1 高优' | 'P2 常规';
-  recommendedActionId: string;
-  recommendedActionLabel: string;
-  matchedConditions: string[];
-  steps: string[];
-  autoPolicyPreview: string;
-}
+export type { BackendRuleAdvice, DispositionAdviceContext };
 
 export interface AiDispositionAdvice {
   riskJudgment: string;
@@ -66,8 +34,136 @@ interface DispositionAdvicePanelProps {
   onAdoptAction?: (actionId: string) => void;
   /** 哪些动作 ID 在当前弹窗中支持一键采纳 */
   adoptableActionIds?: string[];
+  /** 回传后端预置规则与 AI 分别推荐的动作 ID，便于右侧动作列表直接对应标出 */
+  onRecommendationsChange?: (recs: {
+    ruleActionId?: string;
+    aiActionId?: string;
+  }) => void;
   /** 布局方式：side-by-side（左右双栏）或 stacked（上下堆叠） */
   layout?: 'side-by-side' | 'stacked';
+}
+
+interface JsonPostResult<T> {
+  ok: boolean;
+  data?: T;
+  error?: string;
+  isNonJsonResponse?: boolean;
+}
+
+function sleepWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+async function postJsonWithRetry<T>(
+  url: string,
+  body: string,
+  signal?: AbortSignal,
+  maxRetries = 2
+): Promise<JsonPostResult<T>> {
+  let attempt = 0;
+
+  while (attempt <= maxRetries) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body,
+        signal,
+      });
+
+      const contentType = res.headers.get('content-type') || '';
+      const rawText = await res.text();
+      const trimmed = rawText.trimStart();
+      const looksLikeHtml =
+        trimmed.startsWith('<!doctype') ||
+        trimmed.startsWith('<!DOCTYPE') ||
+        trimmed.startsWith('<html') ||
+        trimmed.startsWith('<');
+
+      if (!contentType.includes('application/json') || looksLikeHtml) {
+        if (attempt < maxRetries) {
+          await sleepWithSignal(700 * Math.pow(2, attempt), signal);
+          attempt += 1;
+          continue;
+        }
+        return {
+          ok: false,
+          isNonJsonResponse: true,
+          error:
+            '当前预览环境未连接到后端接口（服务唤醒中或运行在纯静态模式），请稍后刷新页面或点击「重算」重试。',
+        };
+      }
+
+      let parsed: Record<string, unknown> | null = null;
+      try {
+        parsed = rawText ? (JSON.parse(rawText) as Record<string, unknown>) : null;
+      } catch {
+        return {
+          ok: false,
+          isNonJsonResponse: true,
+          error: '后端返回数据格式异常，请稍后重试。',
+        };
+      }
+
+      if (!res.ok) {
+        if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < maxRetries) {
+          await sleepWithSignal(700 * Math.pow(2, attempt), signal);
+          attempt += 1;
+          continue;
+        }
+        const serverMsg =
+          typeof parsed?.error === 'string' && parsed.error.trim()
+            ? parsed.error
+            : `服务请求失败（HTTP ${res.status}）`;
+        return {
+          ok: false,
+          error: serverMsg,
+        };
+      }
+
+      return {
+        ok: true,
+        data: parsed as T,
+      };
+    } catch (err: unknown) {
+      if ((err as { name?: string })?.name === 'AbortError') {
+        throw err;
+      }
+      if (attempt < maxRetries) {
+        await sleepWithSignal(700 * Math.pow(2, attempt), signal);
+        attempt += 1;
+        continue;
+      }
+      return {
+        ok: false,
+        isNonJsonResponse: true,
+        error: '无法连接后端服务，请检查网络或确认后端接口已启动后重试。',
+      };
+    }
+  }
+
+  return {
+    ok: false,
+    isNonJsonResponse: true,
+    error: '后端服务暂未响应，请稍后重试。',
+  };
 }
 
 function getPriorityTextClass(priority: BackendRuleAdvice['priority']) {
@@ -87,6 +183,7 @@ export function DispositionAdvicePanel({
   activeActionId,
   onAdoptAction,
   adoptableActionIds,
+  onRecommendationsChange,
   layout = 'side-by-side',
 }: DispositionAdvicePanelProps) {
   const [ruleAdvice, setRuleAdvice] = useState<BackendRuleAdvice | null>(null);
@@ -105,20 +202,28 @@ export function DispositionAdvicePanel({
       setRuleLoading(true);
       setRuleError(null);
       try {
-        const res = await fetch('/api/disposition/rule-advice', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: contextKey,
+        const result = await postJsonWithRetry<{ advice?: BackendRuleAdvice }>(
+          '/api/disposition/rule-advice',
+          contextKey,
           signal,
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data?.error || '后端处置规则获取失败');
+          1
+        );
+        if (result.ok && result.data?.advice) {
+          setRuleAdvice(result.data.advice);
+          return;
         }
-        setRuleAdvice(data.advice as BackendRuleAdvice);
+        // Preset disposition rules are deterministic: if preview/static mode returns HTML
+        // instead of JSON, evaluate the identical shared rule set locally so the card stays usable.
+        if (result.isNonJsonResponse) {
+          const parsedCtx = JSON.parse(contextKey) as DispositionAdviceContext;
+          setRuleAdvice(evaluateBackendDispositionRule(parsedCtx));
+          return;
+        }
+        setRuleError(result.error || '后端处置规则获取失败');
       } catch (err: unknown) {
         if ((err as { name?: string })?.name === 'AbortError') return;
-        setRuleError(err instanceof Error ? err.message : '后端规则服务暂不可用');
+        const parsedCtx = JSON.parse(contextKey) as DispositionAdviceContext;
+        setRuleAdvice(evaluateBackendDispositionRule(parsedCtx));
       } finally {
         if (!signal?.aborted) setRuleLoading(false);
       }
@@ -131,19 +236,21 @@ export function DispositionAdvicePanel({
       setAiLoading(true);
       setAiError(null);
       try {
-        const res = await fetch('/api/disposition/ai-advice', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: contextKey,
+        const result = await postJsonWithRetry<{ advice?: AiDispositionAdvice }>(
+          '/api/disposition/ai-advice',
+          contextKey,
           signal,
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data?.error || 'AI 处置建议生成失败');
+          2
+        );
+        if (result.ok && result.data?.advice) {
+          setAiAdvice(result.data.advice);
+          return;
         }
-        setAiAdvice(data.advice as AiDispositionAdvice);
+        setAiAdvice(null);
+        setAiError(result.error || 'AI 处置建议生成失败');
       } catch (err: unknown) {
         if ((err as { name?: string })?.name === 'AbortError') return;
+        setAiAdvice(null);
         setAiError(err instanceof Error ? err.message : 'AI 研判服务请求异常');
       } finally {
         if (!signal?.aborted) setAiLoading(false);
@@ -164,6 +271,13 @@ export function DispositionAdvicePanel({
       controller.abort();
     };
   }, [fetchRuleAdvice, fetchAiAdvice]);
+
+  useEffect(() => {
+    onRecommendationsChange?.({
+      ruleActionId: ruleAdvice?.recommendedActionId,
+      aiActionId: aiAdvice?.recommendedActionId,
+    });
+  }, [ruleAdvice?.recommendedActionId, aiAdvice?.recommendedActionId, onRecommendationsChange]);
 
   const canAdopt = (actionId?: string) => {
     if (!actionId || !onAdoptAction) return false;
@@ -324,13 +438,13 @@ export function DispositionAdvicePanel({
             <div className="h-3 w-2/3 rounded bg-slate-200/60 dark:bg-slate-800/60" />
           </div>
         ) : aiError ? (
-          <div className="space-y-2 py-1">
-            <div className="flex items-start gap-2 text-xs text-rose-600 dark:text-rose-400 leading-relaxed">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <div className="space-y-1.5 py-0.5">
+            <div className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-500" />
               <span>{aiError}</span>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              可先参考左侧「后端预置处置规则」完成响应，或点击右上角「重算」重试 AI 研判。
+            <p className="text-[11px] text-slate-400 dark:text-slate-500 pl-6">
+              当前可先依据「后端预置处置规则」完成响应，配置后点击右上角「重算」即可生成 AI 研判。
             </p>
           </div>
         ) : aiAdvice ? (

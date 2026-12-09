@@ -12,7 +12,6 @@ import {
   Server,
   ShieldAlert,
   ShieldCheck,
-  ShieldOff,
   Zap,
 } from 'lucide-react';
 import {
@@ -147,17 +146,12 @@ function deriveExploitStatus(
   return { label: '已忽略', tone: 'ignored' };
 }
 
-function deriveScanStatus(
-  status: ScanDispositionStatus,
-  hasConvergedPort: boolean
-): {
+function deriveScanStatus(status: ScanDispositionStatus): {
   label: string;
   tone: StatusTone;
 } {
-  if (status === 'banned' && hasConvergedPort) return { label: '已封禁 / 已收敛', tone: 'done' };
   if (status === 'banned') return { label: '已封禁', tone: 'done' };
   if (status === 'whitelisted') return { label: '已加白', tone: 'done' };
-  if (hasConvergedPort) return { label: '已收敛', tone: 'done' };
   if (status === 'pending') return { label: '未处理', tone: 'pending' };
   return { label: '已忽略', tone: 'ignored' };
 }
@@ -169,8 +163,6 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
     whitelist,
     convergedPorts,
     getIpScanStatus,
-    ignoreExploitAlerts,
-    ignoreScanBySrcIp,
   } = useThreatEngine();
 
   // 默认收起顶部 4 指标概览，保持首屏列表主次清晰（对齐攻击面与两高一弱）
@@ -181,6 +173,7 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
   const [typeFilter, setTypeFilter] = useState<'all' | AlertKind>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | StatusTone>('all');
   const [agentFilter, setAgentFilter] = useState<AgentFilterKey>('all');
+  const [onlyConvergeable, setOnlyConvergeable] = useState(false);
   const [actionFilter, setActionFilter] = useState<ActionFilterKey>('all');
   const [sortKey, setSortKey] = useState<string>('');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
@@ -191,7 +184,10 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
   // Detail drawers & disposition modals state
   const [inspectExploitGroupKey, setInspectExploitGroupKey] = useState<string | null>(null);
   const [inspectScanSrcIp, setInspectScanSrcIp] = useState<string | null>(null);
-  const [linkageAlertId, setLinkageAlertId] = useState<string | null>(null);
+  const [linkageTarget, setLinkageTarget] = useState<{
+    alertId: string;
+    alertIds: string[];
+  } | null>(null);
   const [scanDispositionSrcIp, setScanDispositionSrcIp] = useState<string | null>(null);
   const [whitelistDrawerOpen, setWhitelistDrawerOpen] = useState(false);
 
@@ -304,9 +300,7 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
     scanMap.forEach((logs, srcIp) => {
       const sorted = [...logs].sort((a, b) => (b.timestamp > a.timestamp ? 1 : -1));
       const latest = sorted[0];
-      // Agent 端口收敛作用于源主机 IP:端口
-      const hasConverged = sorted.some((l) => convergedKeySet.has(`${l.srcIp}:${l.srcPort}`));
-      const status = deriveScanStatus(getIpScanStatus(srcIp), hasConverged);
+      const status = deriveScanStatus(getIpScanStatus(srcIp));
       const srcMeta = getSourceHostAgentMeta(srcIp);
       const dstIps = Array.from(new Set(sorted.map((l) => l.dstIp)));
       const dstPorts = Array.from(new Set(sorted.map((l) => l.dstPort)));
@@ -353,7 +347,9 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
     const pendingRows = unifiedRows.filter((r) => r.statusTone === 'pending');
     const doneRows = unifiedRows.filter((r) => r.statusTone === 'done');
     const ignoredRows = unifiedRows.filter((r) => r.statusTone === 'ignored');
-    const agentCapable = unifiedRows.filter((r) => r.srcMeta.hasAgent);
+    const agentCapable = unifiedRows.filter(
+      (r) => r.kind === 'exploit' && r.srcMeta.hasAgent
+    );
     const totalHits = unifiedRows.reduce((sum, r) => sum + r.hitCount, 0);
 
     return {
@@ -378,6 +374,7 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
       if (actionFilter !== 'all' && row.ruleAction !== actionFilter) return false;
       if (agentFilter === 'installed' && !row.srcMeta.hasAgent) return false;
       if (agentFilter === 'uninstalled' && row.srcMeta.hasAgent) return false;
+      if (onlyConvergeable && !(row.kind === 'exploit' && row.srcMeta.hasAgent)) return false;
       if (
         q &&
         !`${row.name} ${row.subMeta} ${row.srcIp}:${row.srcPort} ${row.srcMeta.host} ${row.dstSearchText} ${KIND_META[row.kind].label} ${row.statusLabel}`
@@ -400,13 +397,24 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
       }
       return sortOrder === 'asc' ? cmp : -cmp;
     });
-  }, [unifiedRows, keyword, typeFilter, statusFilter, actionFilter, agentFilter, sortKey, sortOrder]);
+  }, [
+    unifiedRows,
+    keyword,
+    typeFilter,
+    statusFilter,
+    actionFilter,
+    agentFilter,
+    onlyConvergeable,
+    sortKey,
+    sortOrder,
+  ]);
 
   const hasActiveFilter =
     keyword.trim().length > 0 ||
     typeFilter !== 'all' ||
     statusFilter !== 'all' ||
     agentFilter !== 'all' ||
+    onlyConvergeable ||
     actionFilter !== 'all';
 
   const resetFilters = () => {
@@ -414,6 +422,7 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
     setTypeFilter('all');
     setStatusFilter('all');
     setAgentFilter('all');
+    setOnlyConvergeable(false);
     setActionFilter('all');
     setSortKey('');
     setPage(1);
@@ -449,7 +458,7 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
 
   useEffect(() => {
     setPage(1);
-  }, [timeRange, keyword, typeFilter, statusFilter, agentFilter, actionFilter, pageSize]);
+  }, [timeRange, keyword, typeFilter, statusFilter, agentFilter, onlyConvergeable, actionFilter, pageSize]);
 
   const pagedRows = useMemo(() => {
     const start = (safePage - 1) * pageSize;
@@ -462,9 +471,9 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
   }, [inspectExploitGroupKey, exploitGroupMap]);
 
   const liveLinkageAlert = useMemo(() => {
-    if (!linkageAlertId) return null;
-    return exploitAlerts.find((a) => a.id === linkageAlertId) || null;
-  }, [linkageAlertId, exploitAlerts]);
+    if (!linkageTarget) return null;
+    return exploitAlerts.find((a) => a.id === linkageTarget.alertId) || null;
+  }, [linkageTarget, exploitAlerts]);
 
   const handleOpenDetail = (row: UnifiedAlertRow) => {
     if (row.kind === 'exploit' && row.exploitGroupKey) {
@@ -475,16 +484,6 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
     if (row.kind === 'scan' && row.scanSrcIp) {
       setInspectExploitGroupKey(null);
       setInspectScanSrcIp(row.scanSrcIp);
-    }
-  };
-
-  const handleIgnore = (row: UnifiedAlertRow) => {
-    if (row.kind === 'exploit' && row.exploitAlertIds?.length) {
-      ignoreExploitAlerts(row.exploitAlertIds);
-      return;
-    }
-    if (row.kind === 'scan' && row.scanSrcIp) {
-      ignoreScanBySrcIp(row.scanSrcIp, row.name);
     }
   };
 
@@ -679,7 +678,13 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
         label: row.statusTone === 'done' ? '补充处置' : '联动处置',
         tone: row.statusTone === 'pending' ? 'primary' : 'default',
         icon: <ShieldAlert className="w-3 h-3" />,
-        onClick: () => setLinkageAlertId(row.latestExploitAlert!.id),
+        onClick: () =>
+          setLinkageTarget({
+            alertId: row.latestExploitAlert!.id,
+            alertIds: row.exploitAlertIds?.length
+              ? row.exploitAlertIds
+              : [row.latestExploitAlert!.id],
+          }),
       });
     } else if (row.scanSrcIp) {
       actions.push({
@@ -690,15 +695,6 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
         onClick: () => setScanDispositionSrcIp(row.scanSrcIp!),
       });
     }
-
-    actions.push({
-      id: 'ignore',
-      label: '忽略',
-      tone: 'default',
-      icon: <ShieldOff className="w-3 h-3" />,
-      disabled: row.statusTone !== 'pending',
-      onClick: (r) => handleIgnore(r),
-    });
 
     actions.push({
       id: 'detail',
@@ -720,7 +716,7 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
             威胁告警
           </h1>
           <span className="text-xs text-slate-500 dark:text-slate-400">
-            漏洞利用与扫描探测统一聚合监测 · 支持源侧 Agent 端口收敛、封禁源 IP 与隔离受害主机联动处置
+            漏洞利用与水平/垂直扫描统一聚合监测 · 所有告警均在「联动处置」内先看研判建议再选动作闭环
           </span>
         </div>
 
@@ -827,11 +823,9 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
 
             <button
               type="button"
-              onClick={() =>
-                setAgentFilter((prev) => (prev === 'installed' ? 'all' : 'installed'))
-              }
+              onClick={() => setOnlyConvergeable((prev) => !prev)}
               className={`inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                agentFilter === 'installed'
+                onlyConvergeable
                   ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
                   : 'text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400'
               }`}
@@ -997,7 +991,7 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
                 防扫描白名单 {whitelist.length}
               </span>
               <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <span>源装 Agent {kpiStats.agentCapableTotal}</span>
+              <span>支持封禁源 IP / 加白</span>
             </div>
           </div>
 
@@ -1167,29 +1161,27 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
               <button
                 type="button"
                 role="checkbox"
-                aria-checked={agentFilter === 'installed'}
-                onClick={() =>
-                  setAgentFilter((prev) => (prev === 'installed' ? 'all' : 'installed'))
-                }
+                aria-checked={onlyConvergeable}
+                onClick={() => setOnlyConvergeable((prev) => !prev)}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  agentFilter === 'installed'
+                  onlyConvergeable
                     ? 'bg-violet-50/90 dark:bg-violet-500/15 border-violet-300 dark:border-violet-500/40 text-violet-800 dark:text-violet-200 font-medium'
                     : 'bg-slate-50/70 dark:bg-white/[0.03] border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/[0.16]'
                 }`}
               >
                 <span
                   className={`w-3.5 h-3.5 rounded-[4px] border flex items-center justify-center shrink-0 transition-colors ${
-                    agentFilter === 'installed'
+                    onlyConvergeable
                       ? 'bg-violet-600 border-violet-600 text-white'
                       : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800'
                   }`}
                 >
-                  {agentFilter === 'installed' && <Check className="w-2.5 h-2.5 stroke-[2.5]" />}
+                  {onlyConvergeable && <Check className="w-2.5 h-2.5 stroke-[2.5]" />}
                 </span>
                 <span>可 Agent 收敛</span>
                 <span
                   className={`font-mono text-[11px] tabular-nums ${
-                    agentFilter === 'installed'
+                    onlyConvergeable
                       ? 'text-violet-600 dark:text-violet-300'
                       : 'text-slate-400 dark:text-slate-500'
                   }`}
@@ -1299,18 +1291,24 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
       <ExploitAlertDetailDrawer
         group={inspectedExploitGroup}
         onClose={() => setInspectExploitGroupKey(null)}
-        onOpenLinkage={(alert) => setLinkageAlertId(alert.id)}
+        onOpenLinkage={(alert, ids) =>
+          setLinkageTarget({
+            alertId: alert.id,
+            alertIds: ids && ids.length > 0 ? ids : [alert.id],
+          })
+        }
         onNavigate={onNavigate}
       />
 
-      {/* 漏洞利用联动处置弹窗（源主机 Agent 端口收敛 / 封禁源 IP / 隔离受害主机） */}
+      {/* 漏洞利用联动处置弹窗（源主机 Agent 端口收敛 / 封禁源 IP / 隔离受害主机 / 忽略告警） */}
       <ExploitLinkageModal
         alert={liveLinkageAlert}
-        onClose={() => setLinkageAlertId(null)}
+        alertIds={linkageTarget?.alertIds}
+        onClose={() => setLinkageTarget(null)}
         onNavigate={onNavigate}
       />
 
-      {/* 扫描探测详情抽屉（封禁自定义规则、源主机 Agent 端口收敛、加白回显、目的汇总与原始日志） */}
+      {/* 扫描探测详情抽屉（封禁自定义规则、加白回显、目的汇总与原始日志） */}
       <ScanAlertDetailDrawer
         srcIp={inspectScanSrcIp}
         logs={timeFilteredScanLogs}
@@ -1320,7 +1318,7 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
         onNavigate={onNavigate}
       />
 
-      {/* 扫描探测联动处置弹窗（源主机 Agent 端口收敛 / 封禁源 IP / 加入白名单） */}
+      {/* 扫描探测联动处置弹窗（按源 IP 聚合：封禁源 IP / 加入白名单） */}
       <ScanDispositionModal
         srcIp={scanDispositionSrcIp}
         logs={timeFilteredScanLogs}
