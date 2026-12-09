@@ -1,7 +1,20 @@
-import React, { createContext, useCallback, useContext, useState } from 'react';
-import { VulnLevel } from '../components/common/SecurityPrimitives';
+import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
+import type { VulnLevel } from '../components/common/SecurityPrimitives';
+import { getIncidentPortTransport, resolveIncidentAsset } from '../data/incidentAssets';
 
-export type IncidentScope = 'ip-comprehensive' | 'single-vuln' | 'exposure-risk';
+export type IncidentScope =
+  | 'ip-comprehensive'
+  | 'single-vuln'
+  | 'single-port'
+  | 'single-weak-password';
+
+export const INCIDENT_SCOPE_LABELS: Record<IncidentScope, string> = {
+  'ip-comprehensive': '整机综合',
+  'single-vuln': '关键漏洞',
+  'single-port': '高危端口',
+  'single-weak-password': '弱口令',
+};
+
 export type IncidentSourceModule = '两高一弱' | '暴露面' | '主动协同';
 export type IncidentStatus = 'pending' | 'in-progress' | 'notified' | 'completed';
 export type IncidentPriority = 'critical' | 'high' | 'medium';
@@ -32,6 +45,8 @@ export interface IncidentPortRisk {
   port: number;
   protocol: string;
   service: string;
+  version?: string;
+  fingerprint?: string;
   portType: '高危端口' | '常规端口';
   exposureLabel: string;
   liveness: 'alive' | 'dead' | 'unknown';
@@ -47,10 +62,13 @@ export interface IncidentWeakPwdRisk {
   id: string;
   dimension: 'weak-password';
   title: string;
+  cve?: string;
   account: string;
   protocol: string;
+  port?: number;
+  service?: string;
+  description?: string;
   maskedSecret: string;
-  rawSecret?: string;
   remediation: string;
   notified: boolean;
   status: 'open' | 'resolved';
@@ -141,18 +159,64 @@ export interface CreateSingleRiskPayload {
   businessUnit: string;
   owner: string;
   sourceModule: IncidentSourceModule;
-  scope?: Exclude<IncidentScope, 'ip-comprehensive'>;
   priority?: IncidentPriority;
   riskItem: IncidentRiskItem;
   extraNote?: string;
 }
 
-export function formatNowTimestamp(): string {
-  const now = new Date();
+export function formatNowTimestamp(now = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(
     now.getHours()
   )}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+}
+
+export function getSingleIncidentScope(
+  item: IncidentRiskItem
+): Exclude<IncidentScope, 'ip-comprehensive'> | null {
+  switch (item.dimension) {
+    case 'vuln':
+      return item.severity === 'key-vuln' ? 'single-vuln' : null;
+    case 'port':
+      return item.portType === '高危端口' ? 'single-port' : null;
+    case 'weak-password':
+      return 'single-weak-password';
+  }
+}
+
+function normalizeRiskText(value: string) {
+  return value.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+export function incidentRiskKey(item: IncidentRiskItem): string {
+  switch (item.dimension) {
+    case 'vuln': {
+      const identifier = item.cve.match(/CVE-\d{4}-\d+/i)?.[0] || item.cve || item.title;
+      return JSON.stringify([
+        item.dimension,
+        normalizeRiskText(identifier),
+        normalizeRiskText(item.component),
+        item.linkedPort ?? null,
+      ]);
+    }
+    case 'port':
+      return JSON.stringify([item.dimension, item.port, getIncidentPortTransport(item.protocol)]);
+    case 'weak-password': {
+      const protocol = normalizeRiskText(item.protocol).replace(/\s*\/\s*/g, '/');
+      const portSuffix = protocol.match(/\/(\d+)$/);
+      const port = item.port ?? (portSuffix ? Number(portSuffix[1]) : null);
+      return JSON.stringify([
+        item.dimension,
+        item.account.trim(),
+        protocol.replace(/\/\d+$/, ''),
+        port,
+      ]);
+    }
+  }
+}
+
+function riskIdentityKeys(item: IncidentRiskItem) {
+  return [`${item.dimension}:${item.id}`, incidentRiskKey(item)];
 }
 
 export function computeTicketProgress(ticket: IncidentTicket) {
@@ -270,6 +334,8 @@ const SEED_TICKETS: IncidentTicket[] = [
         port: 445,
         protocol: 'TCP / SMB',
         service: 'Microsoft-DS',
+        version: '10.0.17763',
+        fingerprint: 'smb / microsoft-ds',
         portType: '高危端口',
         exposureLabel: '公网映射',
         liveness: 'dead',
@@ -284,6 +350,8 @@ const SEED_TICKETS: IncidentTicket[] = [
         port: 3389,
         protocol: 'TCP / RDP',
         service: 'ms-wbt-server',
+        version: '10.0.17763',
+        fingerprint: 'rdp / ms-wbt-server',
         portType: '高危端口',
         exposureLabel: '公网映射',
         liveness: 'alive',
@@ -298,6 +366,8 @@ const SEED_TICKETS: IncidentTicket[] = [
         port: 135,
         protocol: 'TCP / DCERPC',
         service: 'epmap',
+        version: '10.0.17763',
+        fingerprint: 'dcerpc / epmap',
         portType: '常规端口',
         exposureLabel: '边缘暴露',
         liveness: 'dead',
@@ -310,10 +380,12 @@ const SEED_TICKETS: IncidentTicket[] = [
         id: 'r-6631-w1',
         dimension: 'weak-password',
         title: 'SMB 默认凭据 / 弱口令登录风险',
+        cve: 'WEAK-SMB-445',
         account: 'administrator',
         protocol: 'SMB / 445',
+        port: 445,
+        description: '主机本地管理员账号仍使用弱口令或默认凭据特征，攻击者可通过 SMB 445 端口进行字典爆破或直接登录，进而横向扩散。',
         maskedSecret: 'Ad•••••23',
-        rawSecret: 'Admin@123',
         remediation: '立即修改本地管理员复杂口令并启用多因素认证（MFA）。',
         notified: false,
         status: 'open',
@@ -411,6 +483,8 @@ const SEED_TICKETS: IncidentTicket[] = [
         port: 6379,
         protocol: 'TCP / RESP',
         service: 'Redis Server',
+        version: '6.2.6',
+        fingerprint: 'redis',
         portType: '高危端口',
         exposureLabel: '公网直连',
         liveness: 'alive',
@@ -425,6 +499,8 @@ const SEED_TICKETS: IncidentTicket[] = [
         port: 26379,
         protocol: 'TCP / Sentinel',
         service: 'Redis Sentinel',
+        version: '6.2.6',
+        fingerprint: 'redis-sentinel',
         portType: '高危端口',
         exposureLabel: '公网映射',
         liveness: 'dead',
@@ -439,10 +515,12 @@ const SEED_TICKETS: IncidentTicket[] = [
         id: 'r-9211-w1',
         dimension: 'weak-password',
         title: 'Redis requirepass 使用常见字典弱口令',
+        cve: 'WEAK-REDIS-6379',
         account: 'default (requirepass)',
         protocol: 'RESP / 6379',
+        port: 6379,
+        description: 'Redis requirepass 命中常见字典口令，公网或横向可达场景下可被快速爆破并读写缓存数据、写入定时任务。',
         maskedSecret: 're•••••23',
-        rawSecret: 'redis123',
         remediation: '启用 Redis ACL 并配置 24 位以上随机强口令。',
         notified: true,
         status: 'open',
@@ -481,7 +559,7 @@ const SEED_TICKETS: IncidentTicket[] = [
     hostname: 'edge-nat-redis-gw',
     businessUnit: '公网边界网关 / NAT 映射入口',
     owner: '王磊',
-    ticketScope: 'exposure-risk',
+    ticketScope: 'ip-comprehensive',
     sourceModule: '暴露面',
     status: 'notified',
     priority: 'high',
@@ -491,7 +569,7 @@ const SEED_TICKETS: IncidentTicket[] = [
     lastNotifiedAt: '2026-12-03 10:05:12',
     notifiedChannel: '企业微信 + 邮件',
     notifiedTo: '王磊',
-    summaryNote: '暴露面 EASM 扫描检出公网 47.108.19.84:6379 映射穿透内网缓存实例。',
+    summaryNote: '暴露面 EASM 扫描检出公网 SSH 端口、OpenSSH 漏洞及运维账号弱口令。',
     riskItems: [
       {
         id: 'r-84-v1',
@@ -514,6 +592,8 @@ const SEED_TICKETS: IncidentTicket[] = [
         port: 22,
         protocol: 'TCP / SSH',
         service: 'OpenSSH',
+        version: '8.9p1',
+        fingerprint: 'openssh',
         portType: '高危端口',
         exposureLabel: '公网直连',
         liveness: 'alive',
@@ -526,10 +606,12 @@ const SEED_TICKETS: IncidentTicket[] = [
         id: 'r-84-w1',
         dimension: 'weak-password',
         title: 'SSH ops 运维账号口令复杂度不足',
+        cve: 'WEAK-SSH-22',
         account: 'ops-deploy',
         protocol: 'SSH / 22',
+        port: 22,
+        description: '公网 SSH 运维账号口令长度与复杂度不足，存在被远程暴力破解后接管主机的风险。',
         maskedSecret: 'op•••••88',
-        rawSecret: 'ops202488',
         remediation: '禁用密码登录，强制改用 ED25519 密钥认证。',
         notified: true,
         status: 'open',
@@ -758,19 +840,74 @@ interface IncidentContextValue {
 
 const IncidentContext = createContext<IncidentContextValue | null>(null);
 
-function makeTicketId(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const datePart = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
-  const rand = Math.floor(100 + Math.random() * 900);
-  return `INC-${datePart}-${rand}`;
+export function getIncidentAssetRisks(asset: Pick<CreateIpIncidentPayload, 'vulns' | 'ports' | 'weakPasswords'>): IncidentRiskItem[] {
+  return [
+    ...asset.vulns.map((item) => ({ ...item, dimension: 'vuln' as const })),
+    ...asset.ports.map((item) => ({ ...item, dimension: 'port' as const })),
+    ...asset.weakPasswords.map((item) => ({ ...item, dimension: 'weak-password' as const })),
+  ];
+}
+
+function listNewRisks(existing: IncidentRiskItem[], incoming: IncidentRiskItem[]) {
+  const knownKeys = new Set(existing.flatMap(riskIdentityKeys));
+  return incoming.filter((item) => {
+    const keys = riskIdentityKeys(item);
+    if (keys.some((key) => knownKeys.has(key))) return false;
+    keys.forEach((key) => knownKeys.add(key));
+    return true;
+  });
+}
+
+function initializeTickets() {
+  return SEED_TICKETS.map((ticket) => {
+    if (ticket.ticketScope !== 'ip-comprehensive' || ticket.status === 'completed') return ticket;
+    const asset = resolveIncidentAsset(ticket.assetIp);
+    if (!asset) return ticket;
+
+    return {
+      ...ticket,
+      riskItems: [...ticket.riskItems, ...listNewRisks(ticket.riskItems, getIncidentAssetRisks(asset))],
+    };
+  });
+}
+
+function makeTicketId(now: string, tickets: IncidentTicket[]): string {
+  const prefix = `INC-${now.slice(0, 10).replaceAll('-', '')}-`;
+  const lastNumber = tickets.reduce((highest, ticket) => {
+    if (!ticket.id.startsWith(prefix)) return highest;
+    return Math.max(highest, Number(ticket.id.slice(prefix.length)) || 0);
+  }, 0);
+  return `${prefix}${String(lastNumber + 1).padStart(3, '0')}`;
+}
+
+let nextActivityNumber = 0;
+
+function makeActivityId() {
+  return `act-${Date.now()}-${nextActivityNumber++}`;
+}
+
+function defaultSlaDeadline(now: Date) {
+  const deadline = new Date(now);
+  deadline.setDate(deadline.getDate() + 3);
+  return formatNowTimestamp(deadline);
 }
 
 export function IncidentProvider({ children }: { children: React.ReactNode }) {
-  const [tickets, setTickets] = useState<IncidentTicket[]>(SEED_TICKETS);
+  const [tickets, setTickets] = useState<IncidentTicket[]>(initializeTickets);
+  const currentTickets = useRef(tickets);
   const [operationLogs, setOperationLogs] =
     useState<OperationRecordLog[]>(SEED_OPERATION_LOGS);
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
+
+  // Creation and batch actions return results immediately, including when React batches renders.
+  const updateTickets = useCallback(
+    (update: (previous: IncidentTicket[]) => IncidentTicket[]) => {
+      const updated = update(currentTickets.current);
+      currentTickets.current = updated;
+      setTickets(updated);
+    },
+    []
+  );
 
   const pushOpLog = useCallback(
     (entry: Omit<OperationRecordLog, 'id' | 'time' | 'read'>) => {
@@ -790,40 +927,22 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
 
   const createOrUpdateIpIncident = useCallback(
     (payload: CreateIpIncidentPayload) => {
-      const nowStr = formatNowTimestamp();
-      const incomingItems: IncidentRiskItem[] = [
-        ...payload.vulns.map((v) => ({ ...v, dimension: 'vuln' as const })),
-        ...payload.ports.map((p) => ({ ...p, dimension: 'port' as const })),
-        ...payload.weakPasswords.map((w) => ({
-          ...w,
-          dimension: 'weak-password' as const,
-        })),
-      ];
+      const now = new Date();
+      const nowStr = formatNowTimestamp(now);
 
-      const existing = tickets.find(
+      const existing = currentTickets.current.find(
         (t) =>
           t.assetIp === payload.assetIp &&
           t.ticketScope === 'ip-comprehensive' &&
           t.status !== 'completed'
       );
 
+      const added = listNewRisks(existing?.riskItems ?? [], getIncidentAssetRisks(payload));
+
       if (existing) {
-        const existingKeys = new Set(
-          existing.riskItems.map((item) => {
-            if (item.dimension === 'vuln') return `v:${item.cve}`;
-            if (item.dimension === 'port') return `p:${item.port}`;
-            return `w:${item.account}:${item.protocol}`;
-          })
-        );
-        const added = incomingItems.filter((item) => {
-          const k =
-            item.dimension === 'vuln'
-              ? `v:${item.cve}`
-              : item.dimension === 'port'
-              ? `p:${item.port}`
-              : `w:${item.account}:${item.protocol}`;
-          return !existingKeys.has(k);
-        });
+        if (added.length === 0) {
+          return { ticket: existing, isNew: false, addedItems: 0 };
+        }
 
         const updatedTicket: IncidentTicket = {
           ...existing,
@@ -831,34 +950,25 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
           riskItems: [...existing.riskItems, ...added],
           activities: [
             {
-              id: `act-${Date.now()}`,
+              id: makeActivityId(),
               time: nowStr,
               actor: '林致远',
               category: 'created',
-              summary:
-                added.length > 0
-                  ? `同步并补录 ${added.length} 项两高一弱风险`
-                  : `从「${payload.sourceModule}」再次同步整机风险台账`,
-              detail:
-                added.length > 0
-                  ? `已将 ${payload.assetIp} 最新检出项并入当前综合工单。`
-                  : `工单已覆盖当前最新两高一弱清单，无需重复派单。`,
+              summary: `补录 ${added.length} 项整机风险`,
+              detail: `已将「${payload.sourceModule}」检出的风险并入综合工单。`,
             },
             ...existing.activities,
           ],
         };
 
-        setTickets((prev) =>
+        updateTickets((prev) =>
           prev.map((t) => (t.id === existing.id ? updatedTicket : t))
         );
         pushOpLog({
           category: '工单流转',
           title: `同步整机工单 ${existing.id}`,
           targetIp: payload.assetIp,
-          summary:
-            added.length > 0
-              ? `已向 ${existing.id} 补录 ${added.length} 项新风险。`
-              : `定位到已存在的整机工单 ${existing.id}。`,
+          summary: `已向 ${existing.id} 补录 ${added.length} 项新风险。`,
           ticketId: existing.id,
           status: 'info',
         });
@@ -866,7 +976,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         return { ticket: updatedTicket, isNew: false, addedItems: added.length };
       }
 
-      const ticketId = makeTicketId();
+      const ticketId = makeTicketId(nowStr, currentTickets.current);
       const hasKeyOrCritical =
         payload.vulns.some(
           (v) => v.severity === 'key-vuln' || v.severity === 'urgent'
@@ -884,69 +994,72 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         priority: payload.priority ?? (hasKeyOrCritical ? 'critical' : 'high'),
         createdAt: nowStr,
         updatedAt: nowStr,
-        slaDeadline: '2026-12-06 18:00:00',
-        summaryNote:
-          payload.summaryNote ||
-          `聚合 ${payload.assetIp} 全部两高一弱风险（漏洞 ${payload.vulns.length}、端口 ${payload.ports.length}、弱口令 ${payload.weakPasswords.length}）。`,
-        riskItems: incomingItems,
+        slaDeadline: defaultSlaDeadline(now),
+        summaryNote: payload.summaryNote,
+        riskItems: added,
         activities: [
           {
-            id: `act-${Date.now()}`,
+            id: makeActivityId(),
             time: nowStr,
             actor: '林致远',
             category: 'created',
-            summary: `创建整机两高一弱综合工单（来源：${payload.sourceModule}）`,
-            detail: `共纳入 ${payload.vulns.length} 项漏洞、${payload.ports.length} 个暴露端口与 ${payload.weakPasswords.length} 项弱口令，指派责任人 ${payload.owner}。`,
+            summary: `创建整机综合工单（来源：${payload.sourceModule}）`,
+            detail: `共纳入 ${added.length} 项已发现风险，指派责任人 ${payload.owner}。`,
           },
         ],
       };
 
-      setTickets((prev) => [newTicket, ...prev]);
+      updateTickets((prev) => [newTicket, ...prev]);
       pushOpLog({
         category: '工单流转',
         title: `新建整机工单 ${ticketId}`,
         targetIp: payload.assetIp,
-        summary: `已由「${payload.sourceModule}」汇总 ${incomingItems.length} 项风险建单并指派 ${payload.owner}。`,
+        summary: `已由「${payload.sourceModule}」汇总 ${added.length} 项风险建单并指派 ${payload.owner}。`,
         ticketId,
         status: 'success',
       });
 
-      return { ticket: newTicket, isNew: true, addedItems: incomingItems.length };
+      return { ticket: newTicket, isNew: true, addedItems: added.length };
     },
-    [tickets, pushOpLog]
+    [pushOpLog, updateTickets]
   );
 
   const createSingleRiskIncident = useCallback(
     (payload: CreateSingleRiskPayload) => {
-      const nowStr = formatNowTimestamp();
-      const scope = payload.scope ?? 'single-vuln';
-      const itemKey =
-        payload.riskItem.dimension === 'vuln'
-          ? payload.riskItem.cve
-          : payload.riskItem.dimension === 'port'
-          ? `:${payload.riskItem.port}`
-          : payload.riskItem.account;
+      const { riskItem } = payload;
+      const scope = getSingleIncidentScope(riskItem);
+      if (!scope) throw new RangeError('该风险类型只可纳入整机综合工单。');
 
-      const existing = tickets.find(
-        (t) =>
-          t.assetIp === payload.assetIp &&
-          t.status !== 'completed' &&
-          t.riskItems.some((r) => {
-            if (r.dimension === 'vuln' && payload.riskItem.dimension === 'vuln') {
-              return r.cve === payload.riskItem.cve;
-            }
-            if (r.dimension === 'port' && payload.riskItem.dimension === 'port') {
-              return r.port === payload.riskItem.port;
-            }
-            return false;
-          })
+      const now = new Date();
+      const nowStr = formatNowTimestamp(now);
+      const scopeLabel = INCIDENT_SCOPE_LABELS[scope];
+      let itemLabel: string;
+      switch (riskItem.dimension) {
+        case 'vuln':
+          itemLabel = riskItem.cve || riskItem.title;
+          break;
+        case 'port':
+          itemLabel = `${riskItem.port} / ${riskItem.protocol}`;
+          break;
+        case 'weak-password':
+          itemLabel = `${riskItem.account} · ${riskItem.protocol}`;
+          break;
+      }
+
+      const keys = riskIdentityKeys(riskItem);
+      const existing = currentTickets.current.find(
+        (ticket) =>
+          ticket.assetIp === payload.assetIp &&
+          ticket.ticketScope === scope &&
+          ticket.status !== 'completed' &&
+          ticket.riskItems.some((item) => riskIdentityKeys(item).some((key) => keys.includes(key)))
       );
 
       if (existing) {
         return { ticket: existing, isNew: false };
       }
 
-      const ticketId = makeTicketId();
+      const ticketId = makeTicketId(nowStr, currentTickets.current);
       const newTicket: IncidentTicket = {
         id: ticketId,
         assetIp: payload.assetIp,
@@ -956,38 +1069,37 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         ticketScope: scope,
         sourceModule: payload.sourceModule,
         status: 'pending',
-        priority: payload.priority ?? 'high',
+        priority: payload.priority ?? (scope === 'single-vuln' ? 'critical' : 'high'),
         createdAt: nowStr,
         updatedAt: nowStr,
-        slaDeadline: '2026-12-06 18:00:00',
-        summaryNote:
-          payload.extraNote || `针对 ${payload.assetIp} · ${itemKey} 发起专项闭环整改。`,
-        riskItems: [payload.riskItem],
+        slaDeadline: defaultSlaDeadline(now),
+        summaryNote: payload.extraNote,
+        riskItems: [riskItem],
         activities: [
           {
-            id: `act-${Date.now()}`,
+            id: makeActivityId(),
             time: nowStr,
             actor: '林致远',
             category: 'created',
-            summary: `生成单风险专项工单（${itemKey}）`,
+            summary: `创建${scopeLabel}工单（${itemLabel}）`,
             detail: `来源「${payload.sourceModule}」，已同步派发至责任人 ${payload.owner}。`,
           },
         ],
       };
 
-      setTickets((prev) => [newTicket, ...prev]);
+      updateTickets((prev) => [newTicket, ...prev]);
       pushOpLog({
         category: '工单流转',
-        title: `生成漏洞事件工单 ${ticketId}`,
+        title: `创建${scopeLabel}工单 ${ticketId}`,
         targetIp: payload.assetIp,
-        summary: `已为 ${payload.assetIp} 的 ${itemKey} 创建修复工单并派发至 ${payload.owner}。`,
+        summary: `已为 ${payload.assetIp} 的 ${itemLabel} 创建修复工单并派发至 ${payload.owner}。`,
         ticketId,
         status: 'success',
       });
 
       return { ticket: newTicket, isNew: true };
     },
-    [tickets, pushOpLog]
+    [pushOpLog, updateTickets]
   );
 
   const deployVulnRule = useCallback(
@@ -1002,9 +1114,10 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
       let targetIp = '';
       let cveLabel = '';
 
-      setTickets((prev) =>
+      updateTickets((prev) =>
         prev.map((t) => {
-          if (t.id !== ticketId) return t;
+          if (t.id !== ticketId || t.status === 'completed') return t;
+          if (!t.riskItems.some((item) => item.id === riskId && item.dimension === 'vuln')) return t;
           targetIp = t.assetIp;
           const nextItems = t.riskItems.map((item) => {
             if (item.id !== riskId || item.dimension !== 'vuln') return item;
@@ -1022,7 +1135,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
             riskItems: nextItems,
             activities: [
               {
-                id: `act-${Date.now()}`,
+                id: makeActivityId(),
                 time: nowStr,
                 actor,
                 category: 'rule',
@@ -1046,7 +1159,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         });
       }
     },
-    [pushOpLog]
+    [pushOpLog, updateTickets]
   );
 
   const verifyRiskItem = useCallback(
@@ -1061,9 +1174,10 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
       let targetIp = '';
       let itemLabel = '';
 
-      setTickets((prev) =>
+      updateTickets((prev) =>
         prev.map((t) => {
-          if (t.id !== ticketId) return t;
+          if (t.id !== ticketId || t.status === 'completed') return t;
+          if (!t.riskItems.some((item) => item.id === riskId)) return t;
           targetIp = t.assetIp;
           const nextItems = t.riskItems.map((item) => {
             if (item.id !== riskId) return item;
@@ -1085,7 +1199,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
               return {
                 ...item,
                 liveness: fixed ? ('dead' as const) : ('alive' as const),
-                status: fixed ? ('resolved' as const) : item.status,
+                status: fixed ? ('resolved' as const) : ('open' as const),
                 verifiedAt: nowStr,
               };
             }
@@ -1104,7 +1218,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
             riskItems: nextItems,
             activities: [
               {
-                id: `act-${Date.now()}`,
+                id: makeActivityId(),
                 time: nowStr,
                 actor,
                 category: 'verify',
@@ -1132,7 +1246,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         });
       }
     },
-    [pushOpLog]
+    [pushOpLog, updateTickets]
   );
 
   const convergePortItem = useCallback(
@@ -1147,9 +1261,10 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
       let portNum = 0;
       let cascadedVulns = 0;
 
-      setTickets((prev) =>
+      updateTickets((prev) =>
         prev.map((t) => {
-          if (t.id !== ticketId) return t;
+          if (t.id !== ticketId || t.status === 'completed') return t;
+          if (!t.riskItems.some((item) => item.id === portRiskId && item.dimension === 'port')) return t;
           targetIp = t.assetIp;
           const portItem = t.riskItems.find(
             (i): i is IncidentPortRisk => i.id === portRiskId && i.dimension === 'port'
@@ -1189,7 +1304,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
             riskItems: nextItems,
             activities: [
               {
-                id: `act-${Date.now()}`,
+                id: makeActivityId(),
                 time: nowStr,
                 actor,
                 category: 'converge',
@@ -1219,7 +1334,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         });
       }
     },
-    [pushOpLog]
+    [pushOpLog, updateTickets]
   );
 
   const probePortLiveness = useCallback(
@@ -1233,9 +1348,10 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
       let portNum = 0;
       let targetIp = '';
 
-      setTickets((prev) =>
+      updateTickets((prev) =>
         prev.map((t) => {
-          if (t.id !== ticketId) return t;
+          if (t.id !== ticketId || t.status === 'completed') return t;
+          if (!t.riskItems.some((item) => item.id === portRiskId && item.dimension === 'port')) return t;
           targetIp = t.assetIp;
           const nextItems = t.riskItems.map((item) => {
             if (item.id !== portRiskId || item.dimension !== 'port') return item;
@@ -1252,7 +1368,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
             riskItems: nextItems,
             activities: [
               {
-                id: `act-${Date.now()}`,
+                id: makeActivityId(),
                 time: nowStr,
                 actor,
                 category: 'verify',
@@ -1281,7 +1397,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         });
       }
     },
-    [pushOpLog]
+    [pushOpLog, updateTickets]
   );
 
   const notifyWeakPwdItem = useCallback(
@@ -1290,9 +1406,10 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
       let targetIp = '';
       let account = '';
 
-      setTickets((prev) =>
+      updateTickets((prev) =>
         prev.map((t) => {
-          if (t.id !== ticketId) return t;
+          if (t.id !== ticketId || t.status === 'completed') return t;
+          if (!t.riskItems.some((item) => item.id === weakId && item.dimension === 'weak-password')) return t;
           targetIp = t.assetIp;
           const nextItems = t.riskItems.map((item) => {
             if (item.id !== weakId || item.dimension !== 'weak-password') return item;
@@ -1306,7 +1423,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
             riskItems: nextItems,
             activities: [
               {
-                id: `act-${Date.now()}`,
+                id: makeActivityId(),
                 time: nowStr,
                 actor,
                 category: 'notify',
@@ -1330,7 +1447,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         });
       }
     },
-    [pushOpLog]
+    [pushOpLog, updateTickets]
   );
 
   const batchUpdateRisks = useCallback(
@@ -1346,9 +1463,9 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
       let affectedCount = 0;
       let targetIp = '';
 
-      setTickets((prev) =>
+      updateTickets((prev) =>
         prev.map((t) => {
-          if (t.id !== ticketId) return t;
+          if (t.id !== ticketId || t.status === 'completed' || t.ticketScope !== 'ip-comprehensive') return t;
           targetIp = t.assetIp;
           const convergedPorts = new Set<number>();
 
@@ -1431,7 +1548,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
             riskItems: nextItems,
             activities: [
               {
-                id: `act-${Date.now()}`,
+                id: makeActivityId(),
                 time: nowStr,
                 actor,
                 category:
@@ -1466,7 +1583,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
 
       return affectedCount;
     },
-    [pushOpLog]
+    [pushOpLog, updateTickets]
   );
 
   const sendTicketNotification = useCallback(
@@ -1481,21 +1598,24 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
       const nowStr = formatNowTimestamp();
       let targetIp = '';
 
-      setTickets((prev) =>
+      updateTickets((prev) =>
         prev.map((t) => {
-          if (t.id !== ticketId) return t;
+          if (t.id !== ticketId || t.status === 'completed') return t;
           targetIp = t.assetIp;
           return {
             ...t,
-            status: t.status === 'completed' ? 'completed' : 'notified',
+            status: 'notified',
             updatedAt: nowStr,
             lastNotifiedAt: nowStr,
             notifiedChannel: channel,
             notifiedTo: recipient,
             slaDeadline,
+            riskItems: t.ticketScope === 'single-weak-password'
+              ? t.riskItems.map((item) => item.dimension === 'weak-password' ? { ...item, notified: true } : item)
+              : t.riskItems,
             activities: [
               {
-                id: `act-${Date.now()}`,
+                id: makeActivityId(),
                 time: nowStr,
                 actor,
                 category: 'notify',
@@ -1519,7 +1639,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         });
       }
     },
-    [pushOpLog]
+    [pushOpLog, updateTickets]
   );
 
   const addTicketActivityNote = useCallback(
@@ -1529,7 +1649,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
       const nowStr = formatNowTimestamp();
       let targetIp = '';
 
-      setTickets((prev) =>
+      updateTickets((prev) =>
         prev.map((t) => {
           if (t.id !== ticketId) return t;
           targetIp = t.assetIp;
@@ -1538,7 +1658,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
             updatedAt: nowStr,
             activities: [
               {
-                id: `act-${Date.now()}`,
+                id: makeActivityId(),
                 time: nowStr,
                 actor,
                 category: 'note',
@@ -1562,7 +1682,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         });
       }
     },
-    [pushOpLog]
+    [pushOpLog, updateTickets]
   );
 
   const completeTicket = useCallback(
@@ -1575,31 +1695,22 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
       const nowStr = formatNowTimestamp();
       let targetIp = '';
 
-      setTickets((prev) =>
+      updateTickets((prev) =>
         prev.map((t) => {
-          if (t.id !== ticketId) return t;
+          if (
+            t.id !== ticketId ||
+            t.status === 'completed' ||
+            (!autoCloseRemaining && computeTicketProgress(t).openCount > 0)
+          ) {
+            return t;
+          }
           targetIp = t.assetIp;
           const nextItems = autoCloseRemaining
-            ? t.riskItems.map((item) => {
-                if (item.status === 'resolved' || item.status === 'converged') return item;
-                if (item.dimension === 'vuln') {
-                  return {
-                    ...item,
-                    status: 'resolved' as const,
-                    verifyResult: 'not-exists' as const,
-                    verifiedAt: nowStr,
-                  };
-                }
-                if (item.dimension === 'port') {
-                  return {
-                    ...item,
-                    status: 'converged' as const,
-                    liveness: 'dead' as const,
-                    verifiedAt: nowStr,
-                  };
-                }
-                return { ...item, status: 'resolved' as const, verifiedAt: nowStr };
-              })
+            ? t.riskItems.map((item) =>
+                item.status === 'resolved' || item.status === 'converged'
+                  ? item
+                  : { ...item, status: 'resolved' as const }
+              )
             : t.riskItems;
 
           return {
@@ -1610,7 +1721,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
             riskItems: nextItems,
             activities: [
               {
-                id: `act-${Date.now()}`,
+                id: makeActivityId(),
                 time: nowStr,
                 actor,
                 category: 'complete',
@@ -1618,8 +1729,8 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
                 detail:
                   closingSummary?.trim() ||
                   (autoCloseRemaining
-                    ? '已核验剩余待治项并统一归档闭环。'
-                    : '工单内全部两高一弱风险已处置闭环。'),
+                    ? '已人工确认剩余风险并完成归档。'
+                    : '工单内全部风险已处置闭环。'),
               },
               ...t.activities,
             ],
@@ -1638,7 +1749,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         });
       }
     },
-    [pushOpLog]
+    [pushOpLog, updateTickets]
   );
 
   const reopenTicket = useCallback(
@@ -1646,9 +1757,9 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
       const nowStr = formatNowTimestamp();
       let targetIp = '';
 
-      setTickets((prev) =>
+      updateTickets((prev) =>
         prev.map((t) => {
-          if (t.id !== ticketId) return t;
+          if (t.id !== ticketId || t.status !== 'completed') return t;
           targetIp = t.assetIp;
           return {
             ...t,
@@ -1657,7 +1768,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
             updatedAt: nowStr,
             activities: [
               {
-                id: `act-${Date.now()}`,
+                id: makeActivityId(),
                 time: nowStr,
                 actor,
                 category: 'created',
@@ -1680,7 +1791,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         });
       }
     },
-    [pushOpLog]
+    [pushOpLog, updateTickets]
   );
 
   const markOperationRead = useCallback((opId: string) => {

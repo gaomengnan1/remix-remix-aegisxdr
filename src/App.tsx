@@ -143,7 +143,7 @@ function AppShell() {
           />
         );
       case 'incident':
-        return <IncidentView onNavigate={handleNavigate} />;
+        return <IncidentView />;
       case 'config':
         return (
           <ConfigView

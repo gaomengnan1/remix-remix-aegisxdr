@@ -21,7 +21,7 @@ function isBlockLogs(subId: SecondaryMenuId) {
 
 export function RiskGovernanceView({ activeSubId, onNavigate }: RiskGovernanceViewProps) {
   if (activeSubId === 'exposure') {
-    return <ExposureSurfaceView />;
+    return <ExposureSurfaceView onOpenIncident={() => onNavigate('incident')} />;
   }
 
   if (activeSubId === 'attack-surface') {
@@ -43,5 +43,5 @@ export function RiskGovernanceView({ activeSubId, onNavigate }: RiskGovernanceVi
     );
   }
 
-  return <TwoHighOneWeakView />;
+  return <TwoHighOneWeakView onOpenIncident={() => onNavigate('incident')} />;
 }

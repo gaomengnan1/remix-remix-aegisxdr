@@ -116,6 +116,8 @@ interface TwoHighOneWeakDetailDrawerProps {
   onOpenMicroSegForSinglePort: (assetId: string, portId: string) => void;
   onOpenMicroSegPolicies: (assetId: string) => void;
   onReopenPort: (assetId: string, portId: string) => void;
+  onCreateRiskTicket: (target: TwoHighOneWeakDetailTarget) => void;
+  onCreateAssetTicket: (assetId: string) => void;
   onNotifyWeakPwd: (assetId: string, weakId: string) => void;
   onUndoWeakPwd: (assetId: string, weakId: string) => void;
 }
@@ -205,6 +207,8 @@ export function TwoHighOneWeakDetailDrawer({
   onOpenMicroSegForSinglePort,
   onOpenMicroSegPolicies,
   onReopenPort,
+  onCreateRiskTicket,
+  onCreateAssetTicket,
   onNotifyWeakPwd,
   onUndoWeakPwd,
 }: TwoHighOneWeakDetailDrawerProps) {
@@ -959,7 +963,23 @@ export function TwoHighOneWeakDetailDrawer({
       size="lg"
       title={drawerTitle}
       subtitle={drawerSubtitle}
-      footer={drawerFooter}
+      footer={
+        target && asset && isOpen ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-2">
+              <AegisButton variant="outline" size="table" onClick={() => onCreateAssetTicket(asset.id)}>
+                生成整机工单
+              </AegisButton>
+              {(!vuln || vuln.severity === 'key-vuln') && (
+                <AegisButton variant="outline" size="table" onClick={() => onCreateRiskTicket(target)}>
+                  生成单项工单
+                </AegisButton>
+              )}
+            </div>
+            {drawerFooter}
+          </div>
+        ) : drawerFooter
+      }
     >
       {drawerBody}
     </AegisDrawer>

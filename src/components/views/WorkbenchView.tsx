@@ -3177,130 +3177,23 @@ export function WorkbenchView() {
           className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent opacity-95 dark:opacity-25"
         />
 
-        {/* 装饰性立体磨砂棱镜盾牌与折射光环（宽屏空闲区视觉锚点，自然融入玻璃背景） */}
+        {/* 装饰性晶体告警插画（宽屏空闲区视觉锚点；screen 混合消去黑底融入玻璃背景） */}
         <div
           aria-hidden="true"
-          className="pointer-events-none hidden xl:flex absolute left-[41%] 2xl:left-[44%] -top-2 items-center justify-center select-none opacity-95 dark:opacity-80"
+          className="pointer-events-none hidden xl:flex absolute left-[38%] 2xl:left-[40%] top-[6%] items-center justify-center select-none"
           style={{
             maskImage:
-              'radial-gradient(ellipse 85% 92% at 50% 44%, rgba(0,0,0,1) 42%, rgba(0,0,0,0.55) 74%, transparent 100%)',
+              'radial-gradient(ellipse 78% 88% at 50% 48%, rgba(0,0,0,1) 38%, rgba(0,0,0,0.72) 68%, transparent 100%)',
             WebkitMaskImage:
-              'radial-gradient(ellipse 85% 92% at 50% 44%, rgba(0,0,0,1) 42%, rgba(0,0,0,0.55) 74%, transparent 100%)',
+              'radial-gradient(ellipse 78% 88% at 50% 48%, rgba(0,0,0,1) 38%, rgba(0,0,0,0.72) 68%, transparent 100%)',
           }}
         >
-          <svg width="240" height="124" viewBox="0 0 240 124" fill="none">
-            <defs>
-              <radialGradient id="wbHeroAmbientGlow" cx="50%" cy="56%" r="50%">
-                <stop offset="0%" stopColor="#8b5cf6" stopOpacity="0.28" />
-                <stop offset="55%" stopColor="#c4b5fd" stopOpacity="0.14" />
-                <stop offset="100%" stopColor="#8b5cf6" stopOpacity="0" />
-              </radialGradient>
-              <linearGradient id="wbCrystalShell" x1="88" y1="14" x2="154" y2="94" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.92" />
-                <stop offset="42%" stopColor="#ddd6fe" stopOpacity="0.62" />
-                <stop offset="100%" stopColor="#7c3aed" stopOpacity="0.34" />
-              </linearGradient>
-              <linearGradient id="wbCrystalLeftFacet" x1="86" y1="18" x2="120" y2="88" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.88" />
-                <stop offset="100%" stopColor="#ede9fe" stopOpacity="0.22" />
-              </linearGradient>
-              <linearGradient id="wbCrystalRightFacet" x1="120" y1="18" x2="154" y2="88" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#c4b5fd" stopOpacity="0.46" />
-                <stop offset="100%" stopColor="#6d28d9" stopOpacity="0.48" />
-              </linearGradient>
-              <linearGradient id="wbCrystalRim" x1="88" y1="12" x2="152" y2="92" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.98" />
-                <stop offset="55%" stopColor="#c4b5fd" stopOpacity="0.65" />
-                <stop offset="100%" stopColor="#7c3aed" stopOpacity="0.28" />
-              </linearGradient>
-              <linearGradient id="wbRingStrokeOuter" x1="28" y1="74" x2="212" y2="94" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.15" />
-                <stop offset="50%" stopColor="#a78bfa" stopOpacity="0.48" />
-                <stop offset="100%" stopColor="#ffffff" stopOpacity="0.15" />
-              </linearGradient>
-              <linearGradient id="wbRingStrokeInner" x1="56" y1="72" x2="184" y2="90" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.85" />
-                <stop offset="50%" stopColor="#c4b5fd" stopOpacity="0.55" />
-                <stop offset="100%" stopColor="#8b5cf6" stopOpacity="0.25" />
-              </linearGradient>
-              <filter id="wbShieldSoftBlur" x="72" y="6" width="96" height="98" filterUnits="userSpaceOnUse">
-                <feDropShadow dx="0" dy="8" stdDeviation="6" floodColor="#6d28d9" floodOpacity="0.18" />
-              </filter>
-            </defs>
-
-            {/* 底层柔光光晕 */}
-            <ellipse cx="120" cy="78" rx="98" ry="34" fill="url(#wbHeroAmbientGlow)" />
-
-            {/* 同心玻璃折射轨道环 */}
-            <ellipse
-              cx="120"
-              cy="82"
-              rx="88"
-              ry="20"
-              stroke="url(#wbRingStrokeOuter)"
-              strokeWidth="1"
-              strokeDasharray="3 3"
-            />
-            <ellipse
-              cx="120"
-              cy="81"
-              rx="64"
-              ry="14.5"
-              fill="#ffffff"
-              fillOpacity="0.24"
-              stroke="url(#wbRingStrokeInner)"
-              strokeWidth="1.1"
-            />
-            <ellipse
-              cx="120"
-              cy="80"
-              rx="42"
-              ry="9.5"
-              fill="#ede9fe"
-              fillOpacity="0.34"
-              stroke="#ffffff"
-              strokeOpacity="0.68"
-              strokeWidth="0.9"
-            />
-
-            {/* 悬浮立体磨砂玻璃盾牌 */}
-            <g filter="url(#wbShieldSoftBlur)">
-              {/* 外层玻璃盾体 */}
-              <path
-                d="M120 14L151 25.5V48.8C151 67.6 137.8 82.6 120 89C102.2 82.6 89 67.6 89 48.8V25.5L120 14Z"
-                fill="url(#wbCrystalShell)"
-                stroke="url(#wbCrystalRim)"
-                strokeWidth="1.2"
-              />
-              {/* 左侧高光折面 */}
-              <path
-                d="M120 16.5L91.5 27.1V48.5C91.5 65.4 103.5 79.1 120 85.4V16.5Z"
-                fill="url(#wbCrystalLeftFacet)"
-              />
-              {/* 右侧景深折面 */}
-              <path
-                d="M120 16.5L148.5 27.1V48.5C148.5 65.4 136.5 79.1 120 85.4V16.5Z"
-                fill="url(#wbCrystalRightFacet)"
-              />
-              {/* 中轴玻璃棱线 */}
-              <line x1="120" y1="16.5" x2="120" y2="85.4" stroke="#ffffff" strokeOpacity="0.58" strokeWidth="0.9" />
-              {/* 内部晶格核心菱形与细微光点 */}
-              <path
-                d="M120 35L131.5 47.5L120 60L108.5 47.5L120 35Z"
-                fill="#ffffff"
-                fillOpacity="0.34"
-                stroke="#ffffff"
-                strokeOpacity="0.82"
-                strokeWidth="1"
-              />
-              <circle cx="120" cy="47.5" r="3" fill="#ffffff" fillOpacity="0.92" />
-            </g>
-
-            {/* 环绕微光星点 */}
-            <circle cx="58" cy="54" r="1.6" fill="#a78bfa" fillOpacity="0.65" />
-            <circle cx="184" cy="46" r="1.8" fill="#8b5cf6" fillOpacity="0.55" />
-            <circle cx="168" cy="68" r="1.2" fill="#ffffff" fillOpacity="0.85" />
-          </svg>
+          <img
+            src="/assets/aistudio/workbench-hero-crystal.png"
+            alt=""
+            className="w-[360px] 2xl:w-[420px] h-auto max-h-[148px] object-contain opacity-95 dark:opacity-90 mix-blend-screen"
+            draggable={false}
+          />
         </div>
 
         {/* 上层：标题 + 实时阻断 + 最近扫描 + 独立主扫描按钮（统一 h-8 基线对齐） */}
