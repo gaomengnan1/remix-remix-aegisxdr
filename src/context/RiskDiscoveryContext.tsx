@@ -76,7 +76,7 @@ function buildDedupKey(cveId: string, ip: string, port: string): string {
 
 export function RiskDiscoveryProvider({ children }: { children: React.ReactNode }) {
   const [riskUiEdition, setRiskUiEdition] = useState<RiskUiEdition>('classic');
-  const [vulnIntelLayoutMode, setVulnIntelLayoutMode] = useState<VulnIntelLayoutMode>('legacy');
+  const [vulnIntelLayoutMode, setVulnIntelLayoutMode] = useState<VulnIntelLayoutMode>('split');
   const [intelList, setIntelList] = useState<VulnIntelRecord[]>(INITIAL_VULN_INTEL);
   const [queueTasks, setQueueTasks] = useState<TriageQueueTask[]>(INITIAL_TRIAGE_QUEUE);
   const [syncLogs, setSyncLogs] = useState<IntelSyncLog[]>(INITIAL_SYNC_LOGS);

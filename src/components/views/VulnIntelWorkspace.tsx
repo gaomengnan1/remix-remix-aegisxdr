@@ -10,6 +10,7 @@ import {
   buildBlindSpotAssets,
   BlindSpotAssetItem,
   CLOUD_INCOMING_POOL,
+  IntelVerificationEntry,
   LinkedBlindSpotScanBatch,
   MatchedAssetItem,
   NextActionItem,
@@ -20,6 +21,7 @@ import {
   TriageQueueTask,
   VulnIntelRecord,
 } from '../../data/vulnIntel';
+import { PendingVerifyVuln, VulnLevel } from '../../data/workbenchData';
 import {
   PriorityLevel,
   ScanTabType,
@@ -103,6 +105,7 @@ export function VulnIntelWorkspace({
     vulnIntelTargetTab,
     setVulnIntelTargetTab,
     pendingVerifyVulns,
+    setPendingVerifyVulns,
   } = useRiskDiscovery();
 
   const resolvedExistingVulns = existingVulns ?? vulnRecords;
@@ -191,6 +194,9 @@ export function VulnIntelWorkspace({
 
   // Manual queue run flag (allows triggering sequential execution even when autoTriageEnabled is false)
   const [manualRunActive, setManualRunActive] = useState(false);
+  const [verifyingIntelIds, setVerifyingIntelIds] = useState<string[]>([]);
+  const pendingVerifyVulnsRef = useRef(pendingVerifyVulns);
+  pendingVerifyVulnsRef.current = pendingVerifyVulns;
   const timersRef = useRef<number[]>([]);
 
   useEffect(() => {
@@ -634,116 +640,290 @@ export function VulnIntelWorkspace({
     executeSingleTask(task);
   };
 
-  // ==================== Enqueue Helpers (Single / Batch / Condition / Auto-Sync) ====================
-  const enqueueIntelRecords = useCallback(
-    (records: VulnIntelRecord[], source: TriageEntrySource, triggerImmediately = false) => {
+  // ==================== 1-Step Fingerprint Match -> 验证记录 + 待处置漏洞 ====================
+  const mapIntelSeverityToLevel = (severity: SeverityLevel): VulnLevel => {
+    if (severity === 'critical') return 'urgent';
+    if (severity === 'high') return 'high';
+    if (severity === 'medium') return 'medium';
+    return 'low';
+  };
+
+  const matchAssetsByFingerprint = useCallback(
+    (
+      record: VulnIntelRecord
+    ): Array<{
+      assetIp: string;
+      assetPort: number;
+      assetName: string;
+      fingerprint: string;
+      version: string;
+      expectedVerifyResult?: 'exists' | 'not_exists';
+    }> => {
+      const fp = record.fingerprint.trim().toLowerCase();
+      const cve = record.cveId.trim().toUpperCase();
+
+      if (cve === 'CVE-2026-2148' || fp === 'openssh') {
+        return [
+          {
+            assetIp: '10.18.4.21',
+            assetPort: 22,
+            assetName: 'ops-bastion-02',
+            fingerprint: 'OpenSSH',
+            version: '8.9p1',
+            expectedVerifyResult: 'exists' as const,
+          },
+          {
+            assetIp: '47.104.88.192',
+            assetPort: 22,
+            assetName: 'jumpbox-bj-01',
+            fingerprint: 'OpenSSH',
+            version: '9.6p1',
+            expectedVerifyResult: 'not_exists' as const,
+          },
+        ];
+      }
+      if (cve === 'CVE-2026-1982' || fp === 'struts2') {
+        return [
+          {
+            assetIp: '10.41.2.15',
+            assetPort: 8443,
+            assetName: 'erp-struts-gw-01',
+            fingerprint: 'Apache Struts2',
+            version: '2.5.30',
+            expectedVerifyResult: 'exists' as const,
+          },
+        ];
+      }
+      if (cve === 'CVE-2026-1635' || fp === 'redis') {
+        return [
+          {
+            assetIp: '10.24.66.21',
+            assetPort: 6379,
+            assetName: 'redis-cache-prod-03',
+            fingerprint: 'Redis',
+            version: '7.2.4',
+            expectedVerifyResult: 'exists' as const,
+          },
+          {
+            assetIp: '10.24.66.22',
+            assetPort: 6379,
+            assetName: 'redis-cache-prod-04',
+            fingerprint: 'Redis',
+            version: '7.2.4',
+            expectedVerifyResult: 'not_exists' as const,
+          },
+        ];
+      }
+      if (cve === 'CVE-2026-1522' || fp === 'ingress-nginx') {
+        return [
+          {
+            assetIp: '10.24.31.109',
+            assetPort: 443,
+            assetName: 'k8s-worker-node-09',
+            fingerprint: 'ingress-nginx',
+            version: '1.10.2',
+          },
+        ];
+      }
+      if (cve === 'CVE-2025-9841' || fp === 'spring') {
+        return [
+          {
+            assetIp: '10.28.11.64',
+            assetPort: 8080,
+            assetName: 'order-spring-api-04',
+            fingerprint: 'Spring Framework',
+            version: '6.1.8',
+            expectedVerifyResult: 'exists' as const,
+          },
+        ];
+      }
+      if (cve === 'CVE-2026-2319' || fp === 'tomcat') {
+        return [
+          {
+            assetIp: '10.16.22.41',
+            assetPort: 8080,
+            assetName: 'web-tomcat-prod-03',
+            fingerprint: 'Apache Tomcat',
+            version: '9.0.92',
+            expectedVerifyResult: 'exists' as const,
+          },
+        ];
+      }
+
+      // Nginx (CVE-2026-1844), PostgreSQL (CVE-2026-1710), Grafana (CVE-2026-1290), Keycloak (CVE-2026-2354) 等未命中任何受影响资产
+      return [];
+    },
+    []
+  );
+
+  const applyFingerprintMatchResult = useCallback(
+    (records: VulnIntelRecord[], triggerSource: IntelVerificationEntry['triggerSource']) => {
       const eligible = records.filter((r) => r.lifecycleStatus === 'active');
       if (eligible.length === 0) {
-        pushToast({ tone: 'warning', title: '所选情报均已下线，无法发起排查' });
-        return 0;
+        return { eligibleCount: 0, matchedTotal: 0, addedCount: 0, alreadyExistsCount: 0 };
       }
 
-      const now = formatNow(true);
-      const newTasks: TriageQueueTask[] = [];
+      const buildPendingKey = (cveOrTitle: string, ip: string, port: number) =>
+        `${cveOrTitle.trim().toUpperCase()}::${ip}::${port}`;
 
-      setQueueTasks((prev) => {
-        const updated = prev.map((t) => {
-          const hit = eligible.find((r) => r.id === t.intelId);
-          if (hit && (t.mainStatus === 'completed' || t.mainStatus === 'error')) {
-            return {
-              ...t,
-              entrySource: source,
-              enqueuedAt: now,
-              mainStatus: 'pending' as const,
-              conclusion: undefined,
-              exceptionSubStatus: undefined,
-              exceptionDetail: undefined,
-              toolRecords: [],
-              matchedAssets: [],
-              unaffectedCount: null,
-              unaffectedRatio: null,
-              unconfirmedCount: null,
-              excludedTotalCount: null,
-              liveNextActions: [],
-              summary:
-                source === 'manual-condition'
-                  ? '已手动重新下发入队，等待按序执行资产影响排查。'
-                  : '云端情报更新，已重新入队等待排查。',
-            };
-          }
-          return t;
+      const existingKeys = new Set(
+        pendingVerifyVulnsRef.current.map((v) =>
+          buildPendingKey(v.cve || v.title, v.assetIp, v.assetPort)
+        )
+      );
+
+      const now = formatNow(false);
+      const nowFull = formatNow(true);
+      const toAdd: PendingVerifyVuln[] = [];
+      const historyByIntelId = new Map<string, IntelVerificationEntry>();
+      let matchedTotal = 0;
+      let alreadyExistsCount = 0;
+
+      eligible.forEach((rec) => {
+        const hits = matchAssetsByFingerprint(rec);
+        matchedTotal += hits.length;
+
+        const targetPreview = hits
+          .slice(0, 3)
+          .map((h) => `${h.assetIp}:${h.assetPort}`)
+          .join('、');
+        historyByIntelId.set(rec.id, {
+          id: `ver-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          verifiedAt: nowFull,
+          triggerSource,
+          matched: hits.length > 0,
+          matchedCount: hits.length,
+          summary:
+            hits.length > 0
+              ? `命中 ${hits.length} 台资产（${targetPreview}${hits.length > 3 ? ' 等' : ''}）`
+              : '未命中受影响资产',
         });
 
-        for (const rec of eligible) {
-          const alreadyExists = updated.some((t) => t.intelId === rec.id);
-          if (alreadyExists) continue;
-          newTasks.push({
-            id: `tq-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            intelId: rec.id,
-            cveId: rec.cveId,
-            vulnTitle: rec.title,
-            severity: rec.severity,
-            component: rec.component,
-            fingerprint: rec.fingerprint,
-            entrySource: source,
-            enqueuedAt: now,
-            sessionId: `sess-${rec.cveId.toLowerCase()}-init`,
-            mainStatus: 'pending',
-            summary:
-              source === 'auto-sync'
-                ? '授权生效后新同步情报，自动入队等待排查。'
-                : '通过「基于条件的排查」手动下发入队，等待排查。',
-            toolRecords: [],
-            matchedAssets: [],
-            unaffectedCount: null,
-            unaffectedRatio: null,
-            unconfirmedCount: null,
-            excludedTotalCount: null,
-            messages: [],
-            liveNextActions: [],
+        hits.forEach((hit, idx) => {
+          const key = buildPendingKey(rec.cveId || rec.title, hit.assetIp, hit.assetPort);
+          if (existingKeys.has(key)) {
+            alreadyExistsCount += 1;
+            return;
+          }
+          existingKeys.add(key);
+          toAdd.push({
+            id: `pv-intel-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+            cve: rec.cveId,
+            title: rec.title,
+            assetIp: hit.assetIp,
+            assetPort: hit.assetPort,
+            assetName: hit.assetName,
+            fingerprint: hit.fingerprint,
+            version: hit.version,
+            hasPoc: rec.hasPoc,
+            level: mapIntelSeverityToLevel(rec.severity),
+            discoveredAt: now,
+            scanner: '一步指纹匹配',
+            status: '待验证',
+            expectedVerifyResult: hit.expectedVerifyResult,
           });
-        }
-
-        return [...newTasks, ...updated];
+        });
       });
 
-      if (triggerImmediately) {
-        setManualRunActive(true);
+      if (toAdd.length > 0) {
+        const nextPending = [...toAdd, ...pendingVerifyVulnsRef.current];
+        pendingVerifyVulnsRef.current = nextPending;
+        setPendingVerifyVulns(nextPending);
       }
 
-      return eligible.length;
+      setIntelList((prev) =>
+        prev.map((item) => {
+          const entry = historyByIntelId.get(item.id);
+          if (!entry) return item;
+          return {
+            ...item,
+            verificationHistory: [entry, ...(item.verificationHistory ?? [])],
+          };
+        })
+      );
+
+      return {
+        eligibleCount: eligible.length,
+        matchedTotal,
+        addedCount: toAdd.length,
+        alreadyExistsCount,
+      };
     },
-    [pushToast, setQueueTasks]
+    [matchAssetsByFingerprint, setIntelList, setPendingVerifyVulns]
+  );
+
+  const executeFingerprintVerification = useCallback(
+    (
+      records: VulnIntelRecord[],
+      triggerSource: IntelVerificationEntry['triggerSource'],
+      switchToTabOnMatch = false
+    ) => {
+      const eligible = records.filter((r) => r.lifecycleStatus === 'active');
+      if (eligible.length === 0) {
+        pushToast({ tone: 'warning', title: '所选情报均已下线，不支持发起验证' });
+        return;
+      }
+
+      const targetRecords = eligible.filter((r) => !verifyingIntelIds.includes(r.id));
+      if (targetRecords.length === 0) {
+        pushToast({ tone: 'info', title: '所选情报正在验证中，请稍候' });
+        return;
+      }
+
+      const targetIds = targetRecords.map((r) => r.id);
+      const targetIdSet = new Set(targetIds);
+      const isSingle = targetRecords.length === 1;
+
+      setVerifyingIntelIds((prev) => Array.from(new Set([...prev, ...targetIds])));
+      pushToast({
+        tone: 'info',
+        title: isSingle
+          ? `正在对 ${targetRecords[0].cveId} 发起指纹匹配验证...`
+          : `正在对 ${targetRecords.length} 条漏洞情报发起指纹匹配验证...`,
+        description: '验证完成后若命中受影响资产，将流转至「待处置漏洞」。',
+      });
+
+      scheduleTimeout(() => {
+        const result = applyFingerprintMatchResult(targetRecords, triggerSource);
+        setVerifyingIntelIds((prev) => prev.filter((id) => !targetIdSet.has(id)));
+
+        const prefix = isSingle ? `${targetRecords[0].cveId} ` : '';
+        if (result.addedCount > 0) {
+          if (switchToTabOnMatch) {
+            setActiveTab('triage-queue');
+          }
+          pushToast({
+            tone: 'success',
+            title: `${prefix}验证完成：指纹命中 ${result.addedCount} 台资产`,
+            description: '已加入「待处置漏洞」（详情中已记录为「有」），可前往执行 POC 核验或直接入库。',
+          });
+        } else if (result.alreadyExistsCount > 0) {
+          if (switchToTabOnMatch) {
+            setActiveTab('triage-queue');
+          }
+          pushToast({
+            tone: 'info',
+            title: `${prefix}验证完成：指纹命中 ${result.alreadyExistsCount} 台资产`,
+            description: '命中资产已在「待处置漏洞」中（详情中已记录为「有」），无需重复加入。',
+          });
+        } else {
+          pushToast({
+            tone: 'info',
+            title: `${prefix}验证完成：未命中受影响资产`,
+            description: '当前资产指纹与版本均未匹配到该漏洞，未加入「待处置漏洞」（详情中已记录为「没有」）。',
+          });
+        }
+      }, 750);
+    },
+    [applyFingerprintMatchResult, pushToast, scheduleTimeout, verifyingIntelIds]
   );
 
   const handleTriggerSingleFromIntel = (record: VulnIntelRecord) => {
     if (record.lifecycleStatus === 'offline') {
-      pushToast({ tone: 'warning', title: `${record.cveId} 已在云端下线，不支持发起排查` });
+      pushToast({ tone: 'warning', title: `${record.cveId} 已在云端下线，不支持发起验证` });
       return;
     }
-    const existingRunning = queueTasks.find(
-      (t) => t.intelId === record.id && t.mainStatus === 'running'
-    );
-    if (existingRunning) {
-      pushToast({ tone: 'info', title: `${record.cveId} 正在排查中，已为您跳转至待排查列表` });
-      setActiveTab('triage-queue');
-      return;
-    }
-
-    enqueueIntelRecords([record], 'manual-condition', autoTriageEnabled);
-    if (autoTriageEnabled) {
-      pushToast({
-        tone: 'success',
-        title: `${record.cveId} 已加入待排查列表`,
-        description: '自动排查已开启，将按进入队列顺序依次执行两步查询。',
-      });
-    } else {
-      pushToast({
-        tone: 'info',
-        title: `${record.cveId} 已加入待排查列表（当前自动排查已关闭）`,
-        description: '可前往「待排查列表」点击「按序触发排查」或开启自动排查开关。',
-      });
-    }
+    executeFingerprintVerification([record], '单条发起', false);
   };
 
   // ==================== Sync Handlers (PRD 1.1.4) ====================
@@ -850,6 +1030,7 @@ export function VulnIntelWorkspace({
       const incomingTemplate = CLOUD_INCOMING_POOL[cloudPoolIndex % CLOUD_INCOMING_POOL.length];
       const alreadyHas = intelList.some((i) => i.cveId === incomingTemplate.cveId);
       let added = 0;
+      let matchedIntoPending = 0;
 
       if (!alreadyHas) {
         const newIntel: VulnIntelRecord = {
@@ -857,9 +1038,10 @@ export function VulnIntelWorkspace({
           id: `intel-sync-${Date.now()}`,
           updatedAt: doneAt.slice(0, 16),
           feedbackHistory: [],
+          verificationHistory: [],
         };
         setIntelList((prev) => [newIntel, ...prev]);
-        enqueueIntelRecords([newIntel], 'auto-sync', false);
+        matchedIntoPending = applyFingerprintMatchResult([newIntel], '同步触发').addedCount;
         added = 1;
         setCloudPoolIndex((i) => i + 1);
       }
@@ -882,9 +1064,11 @@ export function VulnIntelWorkspace({
                 syncedAt: doneAt,
                 message:
                   simulateMode === 'partial'
-                    ? `跳过 ${skippedErr} 条格式缺失记录并记入异常日志，其余增量情报已入库；授权后新情报已自动进入待排查列表。`
+                    ? `跳过 ${skippedErr} 条格式缺失记录并记入异常日志，其余增量情报已写入情报库。`
                     : added > 0
-                      ? `增量同步新增 ${added} 条（${incomingTemplate.cveId}）、更新 3 条；授权后新情报已自动进入待排查列表。`
+                      ? matchedIntoPending > 0
+                        ? `增量同步新增 ${added} 条（${incomingTemplate.cveId}）、更新 3 条；一步指纹匹配命中 ${matchedIntoPending} 台资产并已进入待处置漏洞。`
+                        : `增量同步新增 ${added} 条（${incomingTemplate.cveId}）、更新 3 条；一步指纹匹配未命中受影响资产。`
                       : '增量更新 3 条既有情报的 POC 与检测规则，游标已推进。',
               }
             : l
@@ -897,13 +1081,15 @@ export function VulnIntelWorkspace({
           simulateMode === 'partial'
             ? `同步部分成功（跳过 ${skippedErr} 条格式异常）`
             : added > 0
-              ? `增量同步成功：+${added} 条新情报已进入待排查列表`
+              ? matchedIntoPending > 0
+                ? `增量同步成功：+${added} 条新情报，命中 ${matchedIntoPending} 台资产`
+                : `增量同步成功：+${added} 条新情报（未命中资产）`
               : '云端情报增量同步成功',
         description:
           added > 0
-            ? autoTriageEnabled
-              ? '自动排查已开启，新情报正在待排查列表按序排队执行。'
-              : '自动排查当前已关闭，新情报已在待排查列表等待触发。'
+            ? matchedIntoPending > 0
+              ? `验证完成，已将 ${matchedIntoPending} 条命中记录加入「待处置漏洞」。`
+              : `已写入「漏洞情报库」，指纹匹配未命中受影响资产。`
             : `同步游标已更新至 ${nextCursor}`,
       });
     }, 1100);
@@ -2017,18 +2203,8 @@ export function VulnIntelWorkspace({
 
   const handleSubmitConditionTriage = () => {
     if (condMatchedIntel.length === 0) return;
-    const shouldTrigger = autoTriageEnabled || condTriggerNowIfOff;
-    const count = enqueueIntelRecords(condMatchedIntel, 'manual-condition', shouldTrigger);
     setCondModalOpen(false);
-    setActiveTab('triage-queue');
-
-    pushToast({
-      tone: 'success',
-      title: `已下发 ${count} 条情报进入待排查列表`,
-      description: shouldTrigger
-        ? '系统正在待排查列表按入队时间逐条交由 supervisorAgent 执行两步比对。'
-        : '自动排查已关闭，任务已进入队列等待手动触发。',
-    });
+    executeFingerprintVerification(condMatchedIntel, '条件发起', true);
   };
 
   const handleSubmitFeedback = () => {
@@ -2096,18 +2272,9 @@ export function VulnIntelWorkspace({
 
   const handleBatchEnqueue = () => {
     const picked = intelList.filter((i) => selectedIntelIds.includes(i.id));
-    const count = enqueueIntelRecords(picked, 'manual-condition', autoTriageEnabled);
+    if (picked.length === 0) return;
     setSelectedIntelIds([]);
-    if (count > 0) {
-      setActiveTab('triage-queue');
-      pushToast({
-        tone: 'success',
-        title: `已批量下发 ${count} 条漏洞进入待排查列表`,
-        description: autoTriageEnabled
-          ? '自动排查已开启，将按入队时间依次执行。'
-          : '自动排查已关闭，请在待排查列表中点击「立即触发排查」。',
-      });
-    }
+    executeFingerprintVerification(picked, '批量发起', true);
   };
 
   const layoutModeSwitcher = (
@@ -2221,7 +2388,7 @@ export function VulnIntelWorkspace({
               },
               {
                 id: 'triage-queue',
-                label: '待验证列表',
+                label: '待处置漏洞',
                 count: pendingVerifyVulns.filter(
                   (v) => v.status === '待验证' || v.status === '验证中'
                 ).length,
@@ -2283,7 +2450,7 @@ export function VulnIntelWorkspace({
             },
             {
               id: 'triage-queue',
-              label: '待验证列表',
+              label: '待处置漏洞',
               count: pendingVerifyVulns.filter(
                 (v) => v.status === '待验证' || v.status === '验证中'
               ).length,
@@ -2343,10 +2510,11 @@ export function VulnIntelWorkspace({
           onOpenIntelDetail={openIntelDetail}
           onOpenFeedbackModal={openFeedbackModal}
           onTriggerSingleFromIntel={handleTriggerSingleFromIntel}
+          verifyingIntelIds={verifyingIntelIds}
         />
       )}
 
-      {/* ==================== TAB 2: 待验证漏洞 ==================== */}
+      {/* ==================== TAB 2: 待处置漏洞 ==================== */}
       {activeTab === 'triage-queue' && <PendingVerifyVulnsTab />}
       </div>
     </div>
@@ -2382,6 +2550,7 @@ export function VulnIntelWorkspace({
       <IntelDetailDrawer
         edition={edition}
         intel={activeDetailIntel}
+        isVerifying={activeDetailIntel ? verifyingIntelIds.includes(activeDetailIntel.id) : false}
         onClose={() => setDetailIntelId(null)}
         onOpenFeedbackModal={openFeedbackModal}
         onTriggerSingleFromIntel={handleTriggerSingleFromIntel}
@@ -2553,6 +2722,7 @@ export function VulnIntelWorkspace({
         onOpenIntelDetail={openIntelDetail}
         onOpenFeedbackModal={openFeedbackModal}
         onTriggerSingleFromIntel={handleTriggerSingleFromIntel}
+        verifyingIntelIds={verifyingIntelIds}
         onExecuteSingleTask={executeSingleTask}
         onAbortRunningTask={handleAbortRunningTask}
         onRetryTask={(task) => handleRetryTask(task)}

@@ -38,7 +38,11 @@ import { AegisButton } from '../../aegis/AegisButton';
 import { AegisSeverityBadge } from '../../aegis/AegisBadge';
 import { AegisRowActions, AegisRowActionItem } from '../../aegis/AegisRowActions';
 import { useRiskDiscovery } from '../../../context/RiskDiscoveryContext';
-import { PendingVerifyVulnsTab } from './PendingVerifyVulnsTab';
+import {
+  computePendingFilterCounts,
+  PendingVerifyVulnsTab,
+  VerifyFilterKey,
+} from './PendingVerifyVulnsTab';
 import {
   CellHoverTooltip,
   CONCLUSION_META,
@@ -131,6 +135,7 @@ export interface VulnIntelSplitWorkspaceProps {
   onOpenIntelDetail: (id: string) => void;
   onOpenFeedbackModal: (record: VulnIntelRecord) => void;
   onTriggerSingleFromIntel: (record: VulnIntelRecord) => void;
+  verifyingIntelIds?: string[];
   onExecuteSingleTask: (task: TriageQueueTask) => void;
   onAbortRunningTask: (task: TriageQueueTask) => void;
   onRetryTask: (task: TriageQueueTask) => void;
@@ -197,18 +202,59 @@ export function VulnIntelSplitWorkspace({
   onOpenIntelDetail,
   onOpenFeedbackModal,
   onTriggerSingleFromIntel,
+  verifyingIntelIds = [],
   onExecuteSingleTask,
   onAbortRunningTask,
   onRetryTask,
   onOpenTaskDetail,
 }: VulnIntelSplitWorkspaceProps) {
   const { pendingVerifyVulns } = useRiskDiscovery();
-  const pendingVerifyCount = pendingVerifyVulns.filter(
-    (v) => v.status === '待验证' || v.status === '验证中'
-  ).length;
+  const activePendingRows = useMemo(
+    () =>
+      pendingVerifyVulns.filter(
+        (v) => v.status === '待验证' || v.status === '验证中'
+      ),
+    [pendingVerifyVulns]
+  );
+  const pendingVerifyCount = activePendingRows.length;
   const [onlyHasPoc, setOnlyHasPoc] = useState(false);
+  const [pendingKeyword, setPendingKeyword] = useState('');
+  const [pendingFilterKey, setPendingFilterKey] = useState<VerifyFilterKey>('all');
   const [queuePage, setQueuePage] = useState(1);
   const [queuePageSize, setQueuePageSize] = useState(10);
+
+  const pendingFilterCounts = useMemo(
+    () => computePendingFilterCounts(activePendingRows),
+    [activePendingRows]
+  );
+
+  const pendingFilteredCount = useMemo(() => {
+    const byStatus = activePendingRows.filter((v) => {
+      if (pendingFilterKey === 'all') return true;
+      if (pendingFilterKey === 'no_poc') return !v.hasPoc;
+      if (pendingFilterKey === 'verified') {
+        return v.hasPoc && (v.verifyResult === 'exists' || v.verifyResult === 'not_exists');
+      }
+      if (pendingFilterKey === 'exists') return v.hasPoc && v.verifyResult === 'exists';
+      if (pendingFilterKey === 'not_exists') return v.hasPoc && v.verifyResult === 'not_exists';
+      return v.hasPoc && !v.verifyResult;
+    });
+    const q = pendingKeyword.trim().toLowerCase();
+    if (!q) return byStatus.length;
+    return byStatus.filter((v) =>
+      `${v.title} ${v.cve} ${v.assetName} ${v.assetIp} ${v.assetPort} ${v.fingerprint} ${v.version}`
+        .toLowerCase()
+        .includes(q)
+    ).length;
+  }, [activePendingRows, pendingFilterKey, pendingKeyword]);
+
+  const hasPendingFilters = Boolean(pendingKeyword.trim() || pendingFilterKey !== 'all');
+  const pendingFilterCount =
+    (pendingKeyword.trim() ? 1 : 0) + (pendingFilterKey !== 'all' ? 1 : 0);
+  const resetPendingFilters = () => {
+    setPendingKeyword('');
+    setPendingFilterKey('all');
+  };
 
   // Intel list with optional POC filter
   const displayIntel = useMemo(
@@ -241,18 +287,6 @@ export function VulnIntelSplitWorkspace({
     const start = (safeQueuePage - 1) * queuePageSize;
     return filteredQueue.slice(start, start + queuePageSize);
   }, [filteredQueue, safeQueuePage, queuePageSize]);
-
-  // Latest triage task per intelId for subtle status hint on intel cards
-  const latestTaskByIntelId = useMemo(() => {
-    const map = new Map<string, TriageQueueTask>();
-    queueTasks.forEach((task) => {
-      const prev = map.get(task.intelId);
-      if (!prev || task.enqueuedAt.localeCompare(prev.enqueuedAt) > 0) {
-        map.set(task.intelId, task);
-      }
-    });
-    return map;
-  }, [queueTasks]);
 
   const hasIntelFilters = Boolean(
     intelKeyword.trim() ||
@@ -307,7 +341,6 @@ export function VulnIntelSplitWorkspace({
   const renderIntelCard = (item: VulnIntelRecord) => {
     const isOffline = item.lifecycleStatus === 'offline';
     const isChecked = selectedIntelIds.includes(item.id);
-    const linkedTask = latestTaskByIntelId.get(item.id);
     const accentVar =
       item.severity === 'critical'
         ? 'var(--rs-level-critical)'
@@ -390,47 +423,23 @@ export function VulnIntelSplitWorkspace({
           </div>
         </div>
 
-        {/* Footer: UpdatedAt + Linked Triage Status + Quick Actions */}
+        {/* Footer: UpdatedAt + 发起验证 */}
         <div className="pt-2.5 border-t border-slate-200/70 dark:border-white/[0.07] flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0 text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
             <span className="font-mono truncate">{item.updatedAt.slice(5, 16)}</span>
-            {linkedTask && linkedTask.mainStatus === 'completed' && linkedTask.conclusion && (
-              <>
-                <span aria-hidden="true">·</span>
-                <button
-                  type="button"
-                  onClick={() => onOpenTaskDetail(linkedTask.id)}
-                  style={{ color: CONCLUSION_META[linkedTask.conclusion].colorVar }}
-                  className="font-semibold hover:underline whitespace-nowrap cursor-pointer"
-                >
-                  {CONCLUSION_META[linkedTask.conclusion].shortLabel}
-                </button>
-              </>
-            )}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <AegisButton
-              variant="ghost"
-              size="xs"
-              onClick={() => onOpenIntelDetail(item.id)}
-            >
-              详情
-            </AegisButton>
-            <AegisButton
-              variant="outline"
-              size="xs"
-              onClick={() => onOpenFeedbackModal(item)}
-            >
-              反馈
-            </AegisButton>
             <button
               type="button"
-              disabled={isOffline}
+              disabled={isOffline || verifyingIntelIds.includes(item.id)}
               onClick={() => onTriggerSingleFromIntel(item)}
-              className="inline-flex items-center justify-center h-[26px] px-2.5 rounded-lg text-xs font-medium bg-violet-600/[0.09] dark:bg-violet-500/[0.16] text-violet-700 dark:text-violet-300 border border-violet-500/20 dark:border-violet-400/25 hover:bg-violet-600/[0.16] dark:hover:bg-violet-500/[0.25] hover:border-violet-500/35 transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 h-[26px] px-2.5 rounded-lg text-xs font-medium bg-violet-600/[0.09] dark:bg-violet-500/[0.16] text-violet-700 dark:text-violet-300 border border-violet-500/20 dark:border-violet-400/25 hover:bg-violet-600/[0.16] dark:hover:bg-violet-500/[0.25] hover:border-violet-500/35 transition-colors cursor-pointer disabled:opacity-60 disabled:pointer-events-none whitespace-nowrap"
             >
-              排查
+              {verifyingIntelIds.includes(item.id) && (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              )}
+              {verifyingIntelIds.includes(item.id) ? '验证中...' : '发起验证'}
             </button>
           </div>
         </div>
@@ -463,7 +472,7 @@ export function VulnIntelSplitWorkspace({
                   },
                   {
                     id: 'triage-queue' as const,
-                    label: '待验证列表',
+                    label: '待处置漏洞',
                     count: pendingVerifyCount,
                   },
                 ] as const
@@ -502,9 +511,9 @@ export function VulnIntelSplitWorkspace({
                 ? hasIntelFilters
                   ? `已筛 ${displayIntel.length} / ${intelList.length} 条`
                   : `共 ${displayIntel.length} 条`
-                : hasQueueFilters
-                  ? `已筛 ${filteredQueue.length} / ${queueTasks.length} 项`
-                  : `共 ${filteredQueue.length} 项 · 受影响 ${queueCounts.affected}`}
+                : hasPendingFilters
+                  ? `已筛 ${pendingFilteredCount} / ${pendingVerifyCount} 条`
+                  : `共 ${pendingVerifyCount} 条`}
             </span>
           </div>
 
@@ -563,61 +572,26 @@ export function VulnIntelSplitWorkspace({
                     );
                   })}
                 </div>
+
+                <HostAegisButton
+                  variant="primary"
+                  size="table"
+                  leftIcon={<Filter className="w-3.5 h-3.5" />}
+                  onClick={onOpenConditionModal}
+                >
+                  按条件发起验证
+                </HostAegisButton>
               </>
             ) : (
-              <>
-                <AegisInput
-                  value={queueKeyword}
-                  onChange={(e) => setQueueKeyword(e.target.value)}
-                  placeholder="搜索漏洞名称、CVE、组件或命中 IP..."
-                  prefixIcon={<Search className="w-3.5 h-3.5" />}
-                  onClear={() => setQueueKeyword('')}
-                  containerClassName="w-56 sm:w-64"
-                />
-
-                {/* Queue View Switcher: 状态看板 | 表格 */}
-                <div
-                  role="tablist"
-                  aria-label="待排查列表展示方式"
-                  className="inline-flex items-center h-8 p-0.5 rounded-[10px] border border-slate-200/85 dark:border-white/[0.08] bg-slate-100/85 dark:bg-slate-900/70"
-                >
-                  {(
-                    [
-                      { id: 'kanban', label: '状态看板', icon: <Columns3 className="w-3.5 h-3.5" /> },
-                      { id: 'table', label: '表格', icon: <Table2 className="w-3.5 h-3.5" /> },
-                    ] as const
-                  ).map((mode) => {
-                    const active = queueViewMode === mode.id;
-                    return (
-                      <button
-                        key={mode.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => onSwitchQueueViewMode(mode.id)}
-                        className={`h-7 px-2.5 rounded-[8px] inline-flex items-center gap-1.5 text-[12px] font-medium transition-all cursor-pointer whitespace-nowrap ${
-                          active
-                            ? 'bg-white dark:bg-[#1E293B] text-slate-900 dark:text-white shadow-xs'
-                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                        }`}
-                      >
-                        {mode.icon}
-                        <span>{mode.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
+              <AegisInput
+                value={pendingKeyword}
+                onChange={(e) => setPendingKeyword(e.target.value)}
+                placeholder="搜索名称 / CVE / IP / 指纹 / 版本..."
+                prefixIcon={<Search className="w-3.5 h-3.5" />}
+                onClear={() => setPendingKeyword('')}
+                containerClassName="w-56 sm:w-64"
+              />
             )}
-
-            <HostAegisButton
-              variant="primary"
-              size="table"
-              leftIcon={<Filter className="w-3.5 h-3.5" />}
-              onClick={onOpenConditionModal}
-            >
-              基于条件的排查
-            </HostAegisButton>
           </div>
         </div>
 
@@ -707,7 +681,7 @@ export function VulnIntelSplitWorkspace({
                       leftIcon={<Play className="w-3 h-3" />}
                       onClick={onBatchEnqueue}
                     >
-                      批量排查 ({selectedIntelIds.length})
+                      批量发起验证 ({selectedIntelIds.length})
                     </HostAegisButton>
                     <button
                       type="button"
@@ -734,179 +708,63 @@ export function VulnIntelSplitWorkspace({
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-2 min-w-0">
-                {/* 自动排查开关 */}
-                <div className="inline-flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={autoTriageEnabled}
-                    aria-label="自动排查开关"
-                    onClick={onToggleAutoTriage}
-                    className={`relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 cursor-pointer ${
-                      autoTriageEnabled
-                        ? 'bg-violet-600'
-                        : 'bg-slate-300 dark:bg-slate-600 hover:bg-slate-400 dark:hover:bg-slate-500'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-[14px] w-[14px] rounded-full bg-white shadow-xs transition-transform duration-200 ${
-                        autoTriageEnabled ? 'translate-x-[14px]' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
-                  <span className="text-xs font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                    自动排查
-                  </span>
-                  <span
-                    className={`text-[11px] font-medium whitespace-nowrap ${
-                      autoTriageEnabled
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : 'text-slate-400 dark:text-slate-500'
-                    }`}
-                  >
-                    {autoTriageEnabled ? '已开启' : '已关闭'}
-                  </span>
-                  <CellHoverTooltip
-                    content={
-                      <div className="space-y-1 whitespace-normal">
-                        <div className="font-semibold text-[var(--c-text)]">自动排查调度说明</div>
-                        <p className="text-[11.5px] text-[var(--c-text-secondary)] leading-relaxed">
-                          开启后，新同步及下发的漏洞情报将按入队顺序自动匹配资产指纹与受影响版本；关闭后需手动触发。
-                        </p>
-                      </div>
-                    }
-                  >
-                    <span className="inline-flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 cursor-help">
-                      <Info className="w-3.5 h-3.5" />
-                    </span>
-                  </CellHoverTooltip>
-                </div>
-
-                <span className="hidden sm:block h-4 w-px bg-slate-200/85 dark:bg-white/[0.08] mx-0.5" />
-
-                {/* 队列主状态快速分段筛选 */}
                 <div
-                  role="group"
-                  aria-label="按队列主状态快速筛选"
+                  role="tablist"
+                  aria-label="待验证状态筛选"
                   className="inline-flex items-center p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-900/75 border border-slate-200/75 dark:border-white/[0.07]"
                 >
                   {(
                     [
-                      { id: 'pending' as const, label: '待排查', count: queueCounts.pending },
-                      { id: 'running' as const, label: '排查中', count: queueCounts.running },
-                      { id: 'completed' as const, label: '已完成', count: queueCounts.completed },
-                      { id: 'error' as const, label: '异常', count: queueCounts.error },
+                      { key: 'all', label: '全部', count: pendingFilterCounts.all },
+                      { key: 'unverified', label: '待验证', count: pendingFilterCounts.unverified },
+                      { key: 'verified', label: '已验证', count: pendingFilterCounts.verified },
+                      { key: 'exists', label: '验证存在', count: pendingFilterCounts.exists },
+                      { key: 'not_exists', label: '验证不存在', count: pendingFilterCounts.not_exists },
+                      { key: 'no_poc', label: '无 POC', count: pendingFilterCounts.no_poc },
                     ] as const
-                  ).map((st) => {
-                    const active = queueMainFilter === st.id;
+                  ).map((item) => {
+                    const active = pendingFilterKey === item.key;
                     return (
                       <button
-                        key={st.id}
+                        key={item.key}
                         type="button"
-                        aria-pressed={active}
-                        onClick={() => setQueueMainFilter(active ? 'all' : st.id)}
-                        className={`h-[27px] px-2.5 rounded-[9px] text-xs inline-flex items-center gap-1 transition-all duration-150 whitespace-nowrap shrink-0 tabular-nums cursor-pointer ${
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setPendingFilterKey(item.key)}
+                        className={`h-[27px] px-2.5 rounded-[9px] text-xs inline-flex items-center gap-1 transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
                           active
                             ? 'bg-white dark:bg-[#1E293B] text-violet-700 dark:text-violet-300 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/25 dark:ring-violet-400/35'
                             : 'text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-white/[0.04]'
                         }`}
                       >
-                        <span>{st.label}</span>
-                        <span className="font-mono text-[11px] opacity-75">{st.count}</span>
+                        <span>{item.label}</span>
+                        <span
+                          className={`font-mono text-[11px] tabular-nums ${
+                            active
+                              ? 'text-violet-600 dark:text-violet-300'
+                              : 'text-slate-400 dark:text-slate-500'
+                          }`}
+                        >
+                          {item.count}
+                        </span>
                       </button>
                     );
                   })}
                 </div>
-
-                <AegisSelect
-                  value={queueConclusionFilter}
-                  active={queueConclusionFilter !== 'all'}
-                  onChange={(v) => setQueueConclusionFilter(v as 'all' | TriageConclusion)}
-                  variant="standard"
-                  options={[
-                    { value: 'all', label: '全部结论' },
-                    { value: 'affected', label: '发现受影响' },
-                    { value: 'blind_spot', label: '存在盲区' },
-                    { value: 'unaffected', label: '确认不受影响' },
-                  ]}
-                  className="w-[122px]"
-                />
-
-                <AegisSelect
-                  value={queueSourceFilter}
-                  active={queueSourceFilter !== 'all'}
-                  onChange={(v) => setQueueSourceFilter(v as 'all' | TriageEntrySource)}
-                  variant="standard"
-                  options={[
-                    { value: 'all', label: '全部来源' },
-                    { value: 'auto-sync', label: '同步自动' },
-                    { value: 'manual-condition', label: '条件手动' },
-                  ]}
-                  className="w-[116px]"
-                />
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {queueCounts.affected > 0 && (
+                <span className="text-[12px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                  有 POC 验证存在后确认入库，不存在可忽略误报 · 无 POC 不可验证，可直接入库
+                </span>
+                {hasPendingFilters && (
                   <button
                     type="button"
-                    aria-pressed={isAffectedFocused}
-                    onClick={onToggleFocusAffected}
-                    className={`h-[31px] px-2.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-all duration-150 whitespace-nowrap shrink-0 tabular-nums cursor-pointer ${
-                      isAffectedFocused
-                        ? 'bg-rose-600 text-white border-rose-600'
-                        : 'bg-white dark:bg-slate-900/90 border-rose-300/80 dark:border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-50/80 dark:hover:bg-rose-500/15'
-                    }`}
-                  >
-                    <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      发现受影响 {queueCounts.affected}
-                      {pendingIngestAssetsTotal > 0 ? ` · 待入库 ${pendingIngestAssetsTotal}` : ''}
-                    </span>
-                  </button>
-                )}
-
-                {queueViewMode === 'kanban' && collapsibleEmptyColKeys.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={onCollapseEmptyCols}
-                    className="h-[31px] px-2.5 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-slate-900/90 hover:border-slate-300 text-xs font-medium text-slate-600 dark:text-slate-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <Minimize2 className="w-3.5 h-3.5 text-slate-400" />
-                    <span>收起空列 ({collapsibleEmptyColKeys.length})</span>
-                  </button>
-                )}
-
-                {queueViewMode === 'kanban' && collapsedColCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={onExpandAllCols}
-                    className="h-[31px] px-2.5 rounded-xl border border-violet-400/50 bg-violet-50/75 dark:bg-violet-500/15 text-xs font-medium text-violet-700 dark:text-violet-300 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    <Maximize2 className="w-3.5 h-3.5" />
-                    <span>展开全部 ({collapsedColCount})</span>
-                  </button>
-                )}
-
-                {!autoTriageEnabled && queueCounts.pending > 0 && !runningTask && (
-                  <HostAegisButton
-                    variant="outline"
-                    size="table"
-                    leftIcon={<Play className="w-3 h-3" />}
-                    onClick={onManualTriggerQueue}
-                  >
-                    立即触发排查
-                  </HostAegisButton>
-                )}
-
-                {hasQueueFilters && (
-                  <button
-                    type="button"
-                    onClick={resetQueueFilters}
+                    onClick={resetPendingFilters}
                     className="h-[31px] px-2.5 rounded-xl text-xs font-medium inline-flex items-center gap-1 text-slate-500 hover:text-violet-700 dark:text-slate-400 dark:hover:text-violet-300 hover:bg-violet-500/[0.08] transition-colors whitespace-nowrap shrink-0 tabular-nums cursor-pointer"
                   >
                     <RotateCcw className="w-3 h-3 shrink-0" />
-                    <span>{queueFilterCount > 1 ? `重置 (${queueFilterCount})` : '重置'}</span>
+                    <span>{pendingFilterCount > 1 ? `重置 (${pendingFilterCount})` : '重置'}</span>
                   </button>
                 )}
               </div>
@@ -1063,26 +921,6 @@ export function VulnIntelSplitWorkspace({
                         {pagedIntel.map((item) => {
                           const isOffline = item.lifecycleStatus === 'offline';
                           const isChecked = selectedIntelIds.includes(item.id);
-                          const rowActions: AegisRowActionItem[] = [
-                            {
-                              id: 'detail',
-                              label: '详情',
-                              icon: <Eye className="w-3.5 h-3.5" />,
-                              onClick: () => onOpenIntelDetail(item.id),
-                            },
-                            {
-                              id: 'triage',
-                              label: '排查',
-                              icon: <Play className="w-3.5 h-3.5" />,
-                              disabled: isOffline,
-                              onClick: () => onTriggerSingleFromIntel(item),
-                            },
-                            {
-                              id: 'feedback',
-                              label: '反馈',
-                              onClick: () => onOpenFeedbackModal(item),
-                            },
-                          ];
 
                           return (
                             <tr
@@ -1144,7 +982,17 @@ export function VulnIntelSplitWorkspace({
                               </td>
                               <td className="py-3 px-4 text-right">
                                 <div className="inline-flex justify-end">
-                                  <AegisRowActions actions={rowActions} />
+                                  <button
+                                    type="button"
+                                    disabled={isOffline || verifyingIntelIds.includes(item.id)}
+                                    onClick={() => onTriggerSingleFromIntel(item)}
+                                    className="inline-flex items-center justify-center gap-1.5 h-[26px] px-2.5 rounded-lg text-xs font-medium bg-violet-600/[0.09] dark:bg-violet-500/[0.16] text-violet-700 dark:text-violet-300 border border-violet-500/20 dark:border-violet-400/25 hover:bg-violet-600/[0.16] dark:hover:bg-violet-500/[0.25] hover:border-violet-500/35 transition-colors cursor-pointer disabled:opacity-60 disabled:pointer-events-none whitespace-nowrap"
+                                  >
+                                    {verifyingIntelIds.includes(item.id) && (
+                                      <Loader2 className="w-3 h-3 animate-spin" />
+                                    )}
+                                    {verifyingIntelIds.includes(item.id) ? '验证中...' : '发起验证'}
+                                  </button>
                                 </div>
                               </td>
                             </tr>
@@ -1179,8 +1027,14 @@ export function VulnIntelSplitWorkspace({
         </div>
       )}
 
-      {/* ==================== 3. 待验证漏洞 ==================== */}
-      {activeTab === 'triage-queue' && <PendingVerifyVulnsTab />}
+      {/* ==================== 3. 待处置漏洞 ==================== */}
+      {activeTab === 'triage-queue' && (
+        <PendingVerifyVulnsTab
+          mode="split"
+          keyword={pendingKeyword}
+          filterKey={pendingFilterKey}
+        />
+      )}
     </section>
   );
 }

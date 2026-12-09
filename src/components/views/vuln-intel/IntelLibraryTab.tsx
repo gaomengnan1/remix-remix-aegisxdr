@@ -1,9 +1,9 @@
 import React from 'react';
 import {
-  Eye,
   Filter,
   Layers,
   LayoutGrid,
+  Loader2,
   Play,
   Search,
   Table2,
@@ -43,6 +43,7 @@ export interface IntelLibraryTabProps {
   onOpenIntelDetail: (id: string) => void;
   onOpenFeedbackModal: (record: VulnIntelRecord) => void;
   onTriggerSingleFromIntel: (record: VulnIntelRecord) => void;
+  verifyingIntelIds?: string[];
 }
 
 export function IntelLibraryTab({
@@ -68,6 +69,7 @@ export function IntelLibraryTab({
   onOpenIntelDetail,
   onOpenFeedbackModal,
   onTriggerSingleFromIntel,
+  verifyingIntelIds = [],
 }: IntelLibraryTabProps) {
   const isRefined = edition === 'refined';
 
@@ -157,7 +159,7 @@ export function IntelLibraryTab({
               leftIcon={<Play className="w-3.5 h-3.5" />}
               onClick={onBatchEnqueue}
             >
-              批量排查 ({selectedIntelIds.length})
+              批量发起验证 ({selectedIntelIds.length})
             </AegisButton>
           )}
 
@@ -201,7 +203,7 @@ export function IntelLibraryTab({
             leftIcon={<Filter className="w-3.5 h-3.5" />}
             onClick={onOpenConditionModal}
           >
-            基于条件的排查
+            按条件发起验证
           </AegisButton>
         </div>
       </div>
@@ -333,43 +335,33 @@ export function IntelLibraryTab({
                       </div>
                     </div>
 
-                    {/* Footer: UpdatedAt + Quick Actions */}
+                    {/* Footer: UpdatedAt + Quick Action */}
                     <div className="pt-2.5 border-t border-[var(--c-border-light)] flex items-center justify-between gap-2">
                       <span className="font-mono text-[11px] text-[var(--c-text-muted)] tabular-nums">
                         更新于 {item.updatedAt}
                       </span>
                       <div className="flex items-center gap-1.5">
-                        <AegisButton
-                          variant="ghost"
-                          size="xs"
-                          onClick={() => onOpenIntelDetail(item.id)}
-                        >
-                          详情
-                        </AegisButton>
-                        <AegisButton
-                          variant="outline"
-                          size="xs"
-                          onClick={() => onOpenFeedbackModal(item)}
-                        >
-                          反馈
-                        </AegisButton>
                         {isRefined ? (
                           <button
                             type="button"
-                            disabled={isOffline}
+                            disabled={isOffline || verifyingIntelIds.includes(item.id)}
                             onClick={() => onTriggerSingleFromIntel(item)}
-                            className="inline-flex items-center justify-center h-[26px] px-2.5 rounded-lg text-xs font-medium bg-violet-600/[0.09] dark:bg-violet-500/[0.15] text-violet-700 dark:text-violet-300 border border-violet-500/20 dark:border-violet-400/25 hover:bg-violet-600/[0.16] dark:hover:bg-violet-500/[0.24] hover:border-violet-500/35 transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap"
+                            className="inline-flex items-center justify-center gap-1.5 h-[26px] px-2.5 rounded-lg text-xs font-medium bg-violet-600/[0.09] dark:bg-violet-500/[0.15] text-violet-700 dark:text-violet-300 border border-violet-500/20 dark:border-violet-400/25 hover:bg-violet-600/[0.16] dark:hover:bg-violet-500/[0.24] hover:border-violet-500/35 transition-colors cursor-pointer disabled:opacity-60 disabled:pointer-events-none whitespace-nowrap"
                           >
-                            排查
+                            {verifyingIntelIds.includes(item.id) && (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            )}
+                            {verifyingIntelIds.includes(item.id) ? '验证中...' : '发起验证'}
                           </button>
                         ) : (
                           <AegisButton
                             variant="primary"
                             size="xs"
+                            loading={verifyingIntelIds.includes(item.id)}
                             disabled={isOffline}
                             onClick={() => onTriggerSingleFromIntel(item)}
                           >
-                            排查
+                            {verifyingIntelIds.includes(item.id) ? '验证中...' : '发起验证'}
                           </AegisButton>
                         )}
                       </div>
@@ -548,30 +540,27 @@ export function IntelLibraryTab({
                             <span className="px-2 py-0.5 rounded-[6px] bg-[var(--c-bg-hover)] border border-[var(--c-border-light)] text-[11px] text-[var(--c-text-secondary)]">
                               {item.component}
                             </span>
-                            <AegisButton
-                              variant="outline"
-                              size="xs"
-                              onClick={() => onOpenFeedbackModal(item)}
-                            >
-                              反馈
-                            </AegisButton>
                             {isRefined ? (
                               <button
                                 type="button"
-                                disabled={isOffline}
+                                disabled={isOffline || verifyingIntelIds.includes(item.id)}
                                 onClick={() => onTriggerSingleFromIntel(item)}
-                                className="inline-flex items-center justify-center h-[26px] px-2.5 rounded-lg text-xs font-medium bg-violet-600/[0.09] dark:bg-violet-500/[0.15] text-violet-700 dark:text-violet-300 border border-violet-500/20 dark:border-violet-400/25 hover:bg-violet-600/[0.16] dark:hover:bg-violet-500/[0.24] hover:border-violet-500/35 transition-colors cursor-pointer disabled:opacity-40 disabled:pointer-events-none whitespace-nowrap"
+                                className="inline-flex items-center justify-center gap-1.5 h-[26px] px-2.5 rounded-lg text-xs font-medium bg-violet-600/[0.09] dark:bg-violet-500/[0.15] text-violet-700 dark:text-violet-300 border border-violet-500/20 dark:border-violet-400/25 hover:bg-violet-600/[0.16] dark:hover:bg-violet-500/[0.24] hover:border-violet-500/35 transition-colors cursor-pointer disabled:opacity-60 disabled:pointer-events-none whitespace-nowrap"
                               >
-                                排查
+                                {verifyingIntelIds.includes(item.id) && (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                )}
+                                {verifyingIntelIds.includes(item.id) ? '验证中...' : '发起验证'}
                               </button>
                             ) : (
                               <AegisButton
                                 variant="primary"
                                 size="xs"
+                                loading={verifyingIntelIds.includes(item.id)}
                                 disabled={isOffline}
                                 onClick={() => onTriggerSingleFromIntel(item)}
                               >
-                                排查
+                                {verifyingIntelIds.includes(item.id) ? '验证中...' : '发起验证'}
                               </AegisButton>
                             )}
                           </div>
@@ -654,24 +643,14 @@ export function IntelLibraryTab({
                   pagedIntel.map((item) => {
                     const isOffline = item.lifecycleStatus === 'offline';
 
+                    const isVerifying = verifyingIntelIds.includes(item.id);
                     const rowActions: AegisRowActionItem[] = [
                       {
                         id: 'triage',
-                        label: '排查',
+                        label: isVerifying ? '验证中...' : '发起验证',
                         primary: true,
-                        disabled: isOffline,
+                        disabled: isOffline || isVerifying,
                         onClick: () => onTriggerSingleFromIntel(item),
-                      },
-                      {
-                        id: 'feedback',
-                        label: '反馈',
-                        onClick: () => onOpenFeedbackModal(item),
-                      },
-                      {
-                        id: 'detail',
-                        label: '查看情报详情',
-                        icon: <Eye className="w-3.5 h-3.5" />,
-                        onClick: () => onOpenIntelDetail(item.id),
                       },
                     ];
 

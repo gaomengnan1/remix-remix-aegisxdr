@@ -115,6 +115,15 @@ export interface IntelFeedbackEntry {
   reportedUpstream: boolean;
 }
 
+export interface IntelVerificationEntry {
+  id: string;
+  verifiedAt: string;
+  triggerSource: '单条发起' | '批量发起' | '条件发起' | '同步触发';
+  matched: boolean;
+  matchedCount: number;
+  summary: string;
+}
+
 /** 漏洞情报库记录（纯云端情报元数据，不含排查状态） */
 export interface VulnIntelRecord {
   id: string;
@@ -133,6 +142,7 @@ export interface VulnIntelRecord {
   detectionRule: string;
   remediation: string;
   feedbackHistory: IntelFeedbackEntry[];
+  verificationHistory?: IntelVerificationEntry[];
 }
 
 export interface TriageQueueTask {
@@ -253,6 +263,16 @@ export const INITIAL_VULN_INTEL: VulnIntelRecord[] = [
     detectionRule: 'finger: OpenSSH && version in [8.5p1, 9.7p1]',
     remediation: '升级 OpenSSH 至 9.8p1+，或临时将 sshd_config 中 LoginGraceTime 设为 0 并限制 22 端口访问来源。',
     feedbackHistory: [],
+    verificationHistory: [
+      {
+        id: 'ver-init-001',
+        verifiedAt: '2026-11-30 00:05:12',
+        triggerSource: '同步触发',
+        matched: true,
+        matchedCount: 2,
+        summary: '命中 2 台资产（10.18.4.21:22、47.104.88.192:22）',
+      },
+    ],
   },
   {
     id: 'intel-002',
@@ -291,6 +311,16 @@ export const INITIAL_VULN_INTEL: VulnIntelRecord[] = [
     detectionRule: 'finger: nginx && version in [1.25.0, 1.27.2]',
     remediation: '升级 Nginx 至 1.27.3+，或临时关闭 QUIC / HTTP3 监听配置。',
     feedbackHistory: [],
+    verificationHistory: [
+      {
+        id: 'ver-init-003',
+        verifiedAt: '2026-11-29 18:45:03',
+        triggerSource: '同步触发',
+        matched: false,
+        matchedCount: 0,
+        summary: '未命中受影响资产',
+      },
+    ],
   },
   {
     id: 'intel-004',
