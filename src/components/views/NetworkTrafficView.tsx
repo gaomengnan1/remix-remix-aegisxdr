@@ -1,9 +1,31 @@
 import React, { useMemo, useState } from 'react';
-import { GitBranch, List, RotateCcw, Search, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Clock,
+  GitBranch,
+  List,
+  Play,
+  Plus,
+  RotateCcw,
+  Search,
+  ShieldCheck,
+  SlidersHorizontal,
+  Square,
+  X,
+} from 'lucide-react';
 import { PageHeader } from '../common/SecurityPrimitives';
 import { AegisEmptyState } from '../aegis/AegisEmptyState';
 import { AegisSelect } from '../aegis/AegisSelect';
-import { AegisButton, AegisTabs } from '../ui';
+import {
+  AegisButton,
+  AegisTabs,
+  AegisToastItem,
+  AegisToastTone,
+  AegisToastViewport,
+} from '../ui';
+import { useRiskDiscovery } from '../../context/RiskDiscoveryContext';
 import { NETWORK_FLOWS } from '../../data/mockSecurityData';
 import type { AccessAnalyzeGraph, AccessPeer, AssetPortGraph } from '../../data/assetAccessGraph';
 import {
@@ -14,8 +36,10 @@ import {
   AccessRelation3D,
   type AccessRelation3DTheme,
 } from './workbench/AccessRelation3D';
+import { LearningScopeModal } from './workbench/LearningScopeModal';
 
-type TrafficTab = 'graph' | 'raw';
+type TrafficTab = 'graph' | 'baseline' | 'raw';
+type BaselineStatusFilter = 'all' | 'confirmed' | 'unconfirmed';
 type ProtocolFilter = 'all' | NetworkL4Protocol;
 
 interface TupleFilter {
@@ -229,12 +253,49 @@ function buildTrafficAccessGraph(
 }
 
 export function NetworkTrafficView() {
+  const {
+    learningPhase,
+    assetSubnets,
+    publicAccessSources,
+    maxPublicAccessSources,
+    baselineRelations,
+    startLearning,
+    confirmBaselineRelation,
+    confirmAllBaselineRelations,
+    observeTrafficFlow,
+  } = useRiskDiscovery();
+
   const [tab, setTab] = useState<TrafficTab>('graph');
   const [graphTheme, setGraphTheme] = useState<AccessRelation3DTheme>('space');
   const [graphFilter, setGraphFilter] = useState<TupleFilter>(EMPTY_TUPLE);
   const [rawFilter, setRawFilter] = useState<TupleFilter>(EMPTY_TUPLE);
   const [timeFilter, setTimeFilter] = useState<TimeFilter>(EMPTY_TIME);
   const [keyword, setKeyword] = useState('');
+
+  const [baselineFilter, setBaselineFilter] = useState<BaselineStatusFilter>('all');
+  const [obsSrcIp, setObsSrcIp] = useState('198.51.100.24');
+  const [obsDstIp, setObsDstIp] = useState('10.24.50.8');
+  const [obsDstPort, setObsDstPort] = useState('443');
+  const [obsProtocol, setObsProtocol] = useState<'TCP' | 'UDP' | 'ICMP'>('TCP');
+  const [observeFeedback, setObserveFeedback] = useState<{
+    tone: 'success' | 'warning' | 'neutral';
+    message: string;
+  } | null>(null);
+
+  const [scopeModalOpen, setScopeModalOpen] = useState(false);
+  const [scopeConfirmEnd, setScopeConfirmEnd] = useState(false);
+  const [toasts, setToasts] = useState<AegisToastItem[]>([]);
+
+  const pushToast = (tone: AegisToastTone, title: string, description?: string) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [
+      ...prev.slice(-3),
+      { id, variant: description ? 'aurora-pill-detail' : 'aurora-pill', tone, title, description },
+    ]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3600);
+  };
 
   const graphFlows = useMemo(
     () => NETWORK_FLOWS.filter((row) => matchTuple(row, graphFilter)),
@@ -258,6 +319,20 @@ export function NetworkTrafficView() {
     });
   }, [rawFilter, timeFilter, keyword]);
 
+  const confirmedBaselineCount = useMemo(
+    () => baselineRelations.filter((r) => r.confirmStatus === 'confirmed').length,
+    [baselineRelations]
+  );
+  const unconfirmedBaselineCount = useMemo(
+    () => baselineRelations.filter((r) => r.confirmStatus === 'unconfirmed').length,
+    [baselineRelations]
+  );
+
+  const filteredBaselineRelations = useMemo(() => {
+    if (baselineFilter === 'all') return baselineRelations;
+    return baselineRelations.filter((r) => r.confirmStatus === baselineFilter);
+  }, [baselineRelations, baselineFilter]);
+
   const updateGraph = <K extends keyof TupleFilter>(key: K, value: TupleFilter[K]) => {
     setGraphFilter((prev) => ({ ...prev, [key]: value }));
   };
@@ -266,12 +341,108 @@ export function NetworkTrafficView() {
     setRawFilter((prev) => ({ ...prev, [key]: value }));
   };
 
+  const handleObserveSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = observeTrafficFlow({
+      srcIp: obsSrcIp,
+      dstIp: obsDstIp,
+      dstPort: Number(obsDstPort) || 443,
+      protocol: obsProtocol,
+    });
+    if (res.outcome === 'learned_confirmed' || res.outcome === 'baseline_hit') {
+      setObserveFeedback({ tone: 'success', message: res.message });
+      pushToast('success', '访问关系已处理', res.message);
+    } else if (res.outcome === 'anomaly_unconfirmed') {
+      setObserveFeedback({ tone: 'warning', message: res.message });
+      pushToast('warning', '发现基线异常', res.message);
+    } else {
+      setObserveFeedback({ tone: 'neutral', message: res.message });
+      pushToast('info', '未写入访问关系', res.message);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <PageHeader
         title="网络流量"
-        subtitle="访问关系与原始流量列表，按时间与五元组检索"
+        subtitle="访问关系与原始流量列表 · 自动覆盖默认私网（RFC1918）、资产子网与公网访问源"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <AegisButton
+              variant="default"
+              leftIcon={<SlidersHorizontal className="w-3.5 h-3.5 text-violet-600 dark:text-violet-300" />}
+              onClick={() => {
+                setScopeConfirmEnd(false);
+                setScopeModalOpen(true);
+              }}
+            >
+              管理学习范围 ({publicAccessSources.length}/{maxPublicAccessSources})
+            </AegisButton>
+            {learningPhase === 'learning' ? (
+              <AegisButton
+                variant="primary"
+                leftIcon={<Square className="w-3.5 h-3.5" />}
+                onClick={() => {
+                  setScopeConfirmEnd(true);
+                  setScopeModalOpen(true);
+                }}
+              >
+                结束学习
+              </AegisButton>
+            ) : (
+              <AegisButton
+                variant="primary"
+                leftIcon={<Play className="w-3.5 h-3.5" />}
+                onClick={() => {
+                  startLearning();
+                  pushToast('success', '已开启基线学习期', '不设到期日，手动结束前范围内新访问将记为正常基线。');
+                }}
+              >
+                {learningPhase === 'ended' ? '重新开启学习' : '开始学习'}
+              </AegisButton>
+            )}
+          </div>
+        }
       />
+
+      {learningPhase === 'learning' ? (
+        <div className="rounded-2xl border border-violet-300/85 dark:border-violet-400/35 bg-violet-50/75 dark:bg-violet-500/10 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 text-[12px] text-slate-700 dark:text-slate-200">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-violet-600 text-white">
+              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+              学习中，新的访问会记为正常基线
+            </span>
+            <span>
+              范围包含：标准私网（RFC1918）+ 资产子网（{assetSubnets.length} 段）+ 公网访问源（{publicAccessSources.length}/{maxPublicAccessSources} 个）；任一端不在范围内不写入。
+            </span>
+          </div>
+          <span className="text-[11.5px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+            不设到期日 · 仅手动结束
+          </span>
+        </div>
+      ) : learningPhase === 'ended' ? (
+        <div className="rounded-2xl border border-emerald-300/75 dark:border-emerald-400/25 bg-emerald-50/65 dark:bg-emerald-500/10 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 text-[12px] text-slate-700 dark:text-slate-200">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-600 text-white">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              常态基线监控中
+            </span>
+            <span>
+              已确认基线 {confirmedBaselineCount} 条持续生效；范围内新出现访问将标为未确认并进入基线异常（当前 {unconfirmedBaselineCount} 条待确认）。
+            </span>
+          </div>
+          <span className="text-[11.5px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+            资产子网自动同步 · 公网源可编辑
+          </span>
+        </div>
+      ) : (
+        <div className="rounded-2xl border border-slate-200/85 dark:border-white/[0.08] bg-slate-50/80 dark:bg-slate-900/50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 text-[12px] text-slate-600 dark:text-slate-300">
+            <Clock className="w-4 h-4 text-slate-500" />
+            <span>尚未开启基线学习，点击右上角「开始学习」开始收敛访问基线。</span>
+          </div>
+        </div>
+      )}
 
       <AegisTabs
         variant="segmented"
@@ -280,6 +451,7 @@ export function NetworkTrafficView() {
         ariaLabel="网络流量视图切换"
         items={[
           { id: 'graph', label: '访问关系', icon: GitBranch, count: graphFlows.length },
+          { id: 'baseline', label: '访问关系基线', icon: ShieldCheck, count: baselineRelations.length },
           { id: 'raw', label: '原始流量', icon: List, count: rawFlows.length },
         ]}
       />
@@ -424,6 +596,229 @@ export function NetworkTrafficView() {
                 description="调整五元组过滤条件后重试。"
               />
             )}
+          </div>
+        </div>
+      ) : tab === 'baseline' ? (
+        <div className="space-y-3">
+          {/* 模拟观测流量写入判定条 */}
+          <form
+            onSubmit={handleObserveSubmit}
+            className="rounded-[var(--r-lg)] border border-[var(--c-border)] bg-[var(--c-bg-card)] p-3.5 space-y-2.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[12.5px] font-semibold text-[var(--c-text)]">
+                观测新流量写入访问关系基线（实时范围校验）
+              </div>
+              <span className="text-[11.5px] text-[var(--c-text-muted)]">
+                仅当源 IP 与目的 IP 同时命中「标准私网 / 资产子网 / 公网访问源」之一时才写入
+              </span>
+            </div>
+            <div className="flex flex-wrap items-end gap-2.5">
+              <FilterInput
+                label="源 IP"
+                value={obsSrcIp}
+                onChange={setObsSrcIp}
+                placeholder="198.51.100.24"
+                className="w-[160px]"
+              />
+              <FilterInput
+                label="目的 IP"
+                value={obsDstIp}
+                onChange={setObsDstIp}
+                placeholder="10.24.50.8"
+                className="w-[160px]"
+              />
+              <FilterInput
+                label="目的端口"
+                value={obsDstPort}
+                onChange={setObsDstPort}
+                placeholder="443"
+                className="w-[96px]"
+              />
+              <label className="flex flex-col gap-1 w-[110px]">
+                <span className="text-[11px] text-[var(--c-text-muted)]">协议</span>
+                <AegisSelect
+                  value={obsProtocol}
+                  onChange={(v) => setObsProtocol(v as 'TCP' | 'UDP' | 'ICMP')}
+                  groupLabel="协议"
+                  options={[
+                    { value: 'TCP', label: 'TCP' },
+                    { value: 'UDP', label: 'UDP' },
+                    { value: 'ICMP', label: 'ICMP' },
+                  ]}
+                  className="w-full"
+                />
+              </label>
+              <AegisButton
+                type="submit"
+                variant="primary"
+                size="table"
+                leftIcon={<Plus className="w-3.5 h-3.5" />}
+              >
+                采集并判定入库
+              </AegisButton>
+            </div>
+            {observeFeedback && (
+              <div
+                className={`rounded-xl px-3 py-2 text-[12px] flex items-center gap-2 border ${
+                  observeFeedback.tone === 'success'
+                    ? 'border-emerald-300/70 bg-emerald-50/70 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200'
+                    : observeFeedback.tone === 'warning'
+                      ? 'border-amber-300/80 bg-amber-50/80 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'
+                      : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-white/[0.08] dark:bg-slate-900/50 dark:text-slate-300'
+                }`}
+              >
+                {observeFeedback.tone === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                ) : observeFeedback.tone === 'warning' ? (
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                ) : (
+                  <Clock className="w-4 h-4 shrink-0" />
+                )}
+                <span>{observeFeedback.message}</span>
+              </div>
+            )}
+          </form>
+
+          {/* 基线状态筛选与批量确认 */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="inline-flex items-center p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-900/75 border border-slate-200/75 dark:border-white/[0.07]">
+              {(
+                [
+                  { id: 'all', label: '全部访问关系', count: baselineRelations.length },
+                  { id: 'confirmed', label: '已确认（正常基线）', count: confirmedBaselineCount },
+                  { id: 'unconfirmed', label: '未确认（基线异常）', count: unconfirmedBaselineCount },
+                ] as { id: BaselineStatusFilter; label: string; count: number }[]
+              ).map((opt) => {
+                const active = baselineFilter === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setBaselineFilter(opt.id)}
+                    className={`inline-flex items-center gap-1.5 h-[28px] px-3 rounded-[9px] text-xs transition-colors whitespace-nowrap cursor-pointer ${
+                      active
+                        ? 'bg-white dark:bg-[#1E293B] text-violet-700 dark:text-violet-300 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/25 dark:ring-violet-400/35'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    <span className="font-mono text-[11px] tabular-nums opacity-75">{opt.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {unconfirmedBaselineCount > 0 && (
+              <AegisButton
+                variant="primary"
+                size="table"
+                leftIcon={<Check className="w-3.5 h-3.5" />}
+                onClick={() => {
+                  const count = confirmAllBaselineRelations();
+                  pushToast('success', `已批量确认 ${count} 条基线异常`, '已全部纳入正常基线。');
+                }}
+              >
+                全部确认纳入基线 ({unconfirmedBaselineCount})
+              </AegisButton>
+            )}
+          </div>
+
+          <div className="rounded-[var(--r-lg)] border border-[var(--c-border)] bg-[var(--c-bg-card)] overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[920px]">
+                <thead>
+                  <tr className="border-b border-[var(--c-border)] bg-[var(--c-table-head)] text-[12px] font-medium text-[var(--c-text-muted)]">
+                    <th className="px-4 py-3 min-w-[140px]">源 IP</th>
+                    <th className="px-3 py-3 min-w-[170px]">目的 IP : 端口</th>
+                    <th className="px-3 py-3 w-[90px]">协议</th>
+                    <th className="px-3 py-3 min-w-[160px]">范围匹配</th>
+                    <th className="px-3 py-3 w-[88px] text-right">命中次数</th>
+                    <th className="px-3 py-3 w-[156px]">最近活跃</th>
+                    <th className="px-3 py-3 w-[150px]">基线状态</th>
+                    <th className="px-4 py-3 w-[130px] text-right">操作</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--c-border-light)] text-[13px]">
+                  {filteredBaselineRelations.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="p-0">
+                        <AegisEmptyState
+                          variant="no-results"
+                          size="md"
+                          title="暂无符合条件的访问关系"
+                          description={
+                            baselineFilter === 'unconfirmed'
+                              ? learningPhase === 'learning'
+                                ? '学习期内范围内的访问直接记为正常基线，不进入基线异常。'
+                                : '当前无待确认的基线异常。'
+                              : '可通过上方流量采集框观测并记录新访问关系。'
+                          }
+                        />
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredBaselineRelations.map((row) => (
+                      <tr key={row.id} className="hover:bg-[var(--c-bg-hover)]/60 transition-colors">
+                        <td className="px-4 py-3 align-middle font-mono text-[12.5px] tabular-nums text-[var(--c-text)]">
+                          {row.srcIp}
+                        </td>
+                        <td className="px-3 py-3 align-middle font-mono text-[12.5px] tabular-nums text-[var(--c-text)]">
+                          {row.dstIp}
+                          <span className="text-violet-600 dark:text-violet-300">:{row.dstPort}</span>
+                        </td>
+                        <td className="px-3 py-3 align-middle font-mono text-[12px] text-[var(--c-text-muted)]">
+                          {row.protocol}
+                          {row.appProtocol ? ` · ${row.appProtocol}` : ''}
+                        </td>
+                        <td className="px-3 py-3 align-middle text-[12px] text-[var(--c-text-muted)]">
+                          {row.scopeHint}
+                        </td>
+                        <td className="px-3 py-3 align-middle text-right font-mono text-[12px] tabular-nums text-[var(--c-text)]">
+                          {row.hitCount}
+                        </td>
+                        <td className="px-3 py-3 align-middle font-mono text-[12px] tabular-nums text-[var(--c-text-muted)]">
+                          {row.lastSeenAt}
+                        </td>
+                        <td className="px-3 py-3 align-middle">
+                          {row.confirmStatus === 'confirmed' ? (
+                            <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-500/12 dark:text-emerald-300">
+                              <CheckCircle2 className="w-3 h-3" />
+                              已确认 · 正常基线
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold bg-amber-50 text-amber-700 dark:bg-amber-500/12 dark:text-amber-300">
+                              <AlertTriangle className="w-3 h-3" />
+                              未确认 · 基线异常
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 align-middle text-right">
+                          {row.confirmStatus === 'unconfirmed' ? (
+                            <AegisButton
+                              variant="primary"
+                              size="table"
+                              onClick={() => {
+                                confirmBaselineRelation(row.id);
+                                pushToast(
+                                  'success',
+                                  '已确认纳入正常基线',
+                                  `${row.srcIp} → ${row.dstIp}:${row.dstPort}`
+                                );
+                              }}
+                            >
+                              确认基线
+                            </AegisButton>
+                          ) : (
+                            <span className="text-[11.5px] text-[var(--c-text-muted)]">已纳入基线</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       ) : (
@@ -607,6 +1002,21 @@ export function NetworkTrafficView() {
           </div>
         </div>
       )}
+
+      <LearningScopeModal
+        open={scopeModalOpen}
+        onClose={() => {
+          setScopeModalOpen(false);
+          setScopeConfirmEnd(false);
+        }}
+        initialConfirmEnd={scopeConfirmEnd}
+        onPhaseChanged={(msg) => pushToast('success', '学习期状态已更新', msg)}
+      />
+
+      <AegisToastViewport
+        toasts={toasts}
+        onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+      />
     </div>
   );
 }
