@@ -391,6 +391,9 @@ export function AegisTable<T>({
       header: rowActionsHeader,
       align: 'right',
       width: 'minmax(120px, 1.05fr)',
+      widthClass: 'w-[1%] whitespace-nowrap',
+      columnClassName:
+        'sticky right-0 z-[2] shadow-[-10px_0_14px_-12px_rgba(15,23,42,0.14)] dark:shadow-[-10px_0_16px_-12px_rgba(0,0,0,0.55)]',
       render: (row) => {
         const resolved = typeof rowActions === 'function' ? rowActions(row) : rowActions;
         return (
@@ -409,6 +412,38 @@ export function AegisTable<T>({
   const isExpandable = variant === 'expandable';
   const isCardRows = variant === 'card-rows';
   const isGlassFixed = variant === 'glass';
+  const isGlassLike = variant === 'glass' || variant === 'expandable';
+
+  const actionStickyBg = (opts: {
+    isHeader?: boolean;
+    isSelected?: boolean;
+    isFocused?: boolean;
+  }) => {
+    if (opts.isHeader) {
+      if (isGlassLike) {
+        return 'bg-slate-100/95 dark:bg-[#1a2438]/96 backdrop-blur-md';
+      }
+      if (variant === 'bordered') {
+        return 'bg-slate-100/95 dark:bg-slate-800/95 backdrop-blur-md';
+      }
+      return 'bg-slate-50/95 dark:bg-[#090E1A]/96 backdrop-blur-md';
+    }
+    if (opts.isSelected) {
+      return isGlassLike
+        ? 'bg-violet-50/95 dark:bg-[#221F3A]/96 backdrop-blur-md'
+        : 'bg-violet-50/95 dark:bg-violet-950/80 backdrop-blur-md';
+    }
+    if (opts.isFocused && isGlassLike) {
+      return 'bg-violet-50/80 dark:bg-[#1E2440]/96 backdrop-blur-md';
+    }
+    if (isGlassLike) {
+      return 'bg-white/94 dark:bg-[#172136]/96 backdrop-blur-md group-hover/row:bg-slate-50/95 dark:group-hover/row:bg-[#1a2438]/96';
+    }
+    if (variant === 'bordered') {
+      return 'bg-white dark:bg-slate-900/95 backdrop-blur-md';
+    }
+    return 'bg-white dark:bg-[#0D1322]/96 backdrop-blur-md';
+  };
 
   const toggleExpand = (key: string) => {
     setExpandedKeys((prev) =>
@@ -565,8 +600,6 @@ export function AegisTable<T>({
     );
   }
 
-  const isGlassLike = variant === 'glass' || variant === 'expandable';
-
   const wrapperClass = isGlassLike
     ? 'rounded-2xl bg-white/86 dark:bg-[#172136]/82 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_8px_24px_-14px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_10px_28px_-16px_rgba(0,0,0,0.65)] overflow-hidden'
     : variant === 'bordered'
@@ -671,13 +704,16 @@ export function AegisTable<T>({
                     ? 'border-r border-slate-200/60 dark:border-slate-800/80'
                     : '';
                 const isSorted = sortKey === col.key;
+                const isActionCol = col.key === '__actions__';
 
                 return (
                   <th
                     key={col.key}
                     className={`${headerPadding} ${alignClass} ${borderedCol} ${
                       col.widthClass || ''
-                    } ${col.columnClassName || ''} whitespace-nowrap`}
+                    } ${col.columnClassName || ''} ${
+                      isActionCol ? actionStickyBg({ isHeader: true }) : ''
+                    } whitespace-nowrap`}
                   >
                     {col.sortable && onSort ? (
                       <button
@@ -730,7 +766,7 @@ export function AegisTable<T>({
                         onRowClick?.(row);
                       }
                     }}
-                    className={rowClass(idx, isSelected, isFocused)}
+                    className={`group/row ${rowClass(idx, isSelected, isFocused)}`}
                   >
                     {isExpandable && (
                       <td className={`${cellPadding} w-10`}>
@@ -786,11 +822,16 @@ export function AegisTable<T>({
                         variant === 'bordered' && colIdx < effectiveColumns.length - 1
                           ? 'border-r border-slate-200/50 dark:border-slate-800/70'
                           : '';
+                      const isActionCol = col.key === '__actions__';
                       return (
                         <td
                           key={col.key}
                           className={`${cellPadding} ${alignClass} ${borderedCol} ${
                             col.columnClassName || ''
+                          } ${
+                            isActionCol
+                              ? actionStickyBg({ isSelected, isFocused })
+                              : ''
                           } text-slate-700 dark:text-slate-300 tabular-nums`}
                         >
                           {col.render(row)}

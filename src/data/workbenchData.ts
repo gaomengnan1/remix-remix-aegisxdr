@@ -108,8 +108,8 @@ export const WORKBENCH_TAB_SERIES: Record<
 > = {
   'pending-verify': {
     '1d': {
-      badge: '自动闭环 78%',
-      primaryName: '自动验证闭环',
+      badge: '待验积压 7 项',
+      primaryName: '手动验证完成',
       secondaryName: '新增待验证',
       unit: '项',
       points: [
@@ -123,8 +123,8 @@ export const WORKBENCH_TAB_SERIES: Record<
       ],
     },
     '7d': {
-      badge: '均值 3.8 分钟',
-      primaryName: '自动验证闭环',
+      badge: '人工处置均值 3.8 分钟',
+      primaryName: '手动验证完成',
       secondaryName: '新增待验证',
       unit: '项',
       points: [
@@ -138,8 +138,8 @@ export const WORKBENCH_TAB_SERIES: Record<
       ],
     },
     '30d': {
-      badge: '累计验证 584 项',
-      primaryName: '自动验证闭环',
+      badge: '累计手动验证 584 项',
+      primaryName: '手动验证完成',
       secondaryName: '新增待验证',
       unit: '项',
       points: [

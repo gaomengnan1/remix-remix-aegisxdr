@@ -1529,8 +1529,8 @@ export function WorkbenchView() {
         const series = WORKBENCH_TAB_SERIES['pending-verify'][analyticsRange];
         chart = {
           mode: 'dual-trend',
-          title: '验证输入与自动闭环趋势',
-          subtitle: `${rangeSubtext} · 对比新增与自动确认`,
+          title: '验证输入与手动处置趋势',
+          subtitle: `${rangeSubtext} · 对比新增待验与手动验证完成`,
           badge: series.badge,
           primaryName: series.primaryName,
           secondaryName: series.secondaryName,
