@@ -4,13 +4,28 @@ import {
   type AccessPeer,
 } from '../../../data/assetAccessGraph';
 import { AegisButton, AegisModal } from '../../ui';
+import {
+  DispositionAdviceContext,
+  DispositionAdvicePanel,
+} from '../threat/DispositionAdvicePanel';
 import { AccessRelation3D } from './AccessRelation3D';
+
+export interface SourceEgressBlockContext {
+  action: string;
+  reason: string;
+  sensor: string;
+  time: string;
+  whitelisted: boolean;
+  onWhitelist?: () => void;
+}
 
 interface SourceEgressAnalyzeModalProps {
   open: boolean;
   srcIp: string | null;
   seed?: { dstIp: string; dstPort: number; host?: string } | null;
   policyName?: string;
+  /** 仅在「阻断日志」场景下传入，用于开启后端预置处置规则 + AI 分析处置建议 */
+  blockContext?: SourceEgressBlockContext | null;
   onClose: () => void;
 }
 
@@ -52,6 +67,7 @@ export function SourceEgressAnalyzeModal({
   srcIp,
   seed,
   policyName,
+  blockContext,
   onClose,
 }: SourceEgressAnalyzeModalProps) {
   const graph = useMemo(() => {
@@ -59,9 +75,30 @@ export function SourceEgressAnalyzeModal({
     return buildSourceEgressGraph(srcIp, seed ?? undefined);
   }, [srcIp, seed]);
 
+  const destinations = useMemo(() => graph?.destinations ?? [], [graph]);
+
+  const adviceContext = useMemo<DispositionAdviceContext | null>(() => {
+    if (!srcIp || !blockContext) return null;
+    return {
+      scenario: 'block_log',
+      srcIp,
+      dstIp: seed?.dstIp,
+      dstPort: seed?.dstPort,
+      policyName,
+      blockAction: blockContext.action,
+      blockReason: blockContext.reason,
+      sensor: blockContext.sensor,
+      destinationsCount: destinations.length,
+      destinationsPreview: destinations.map((d) => `${d.ip}${d.port ? `:${d.port}` : ''}`),
+      whitelisted: blockContext.whitelisted,
+    };
+  }, [srcIp, blockContext, seed, policyName, destinations]);
+
   if (!srcIp || !graph) return null;
 
-  const destinations = graph.destinations ?? [];
+  const panelHeightClass = blockContext
+    ? 'h-[min(44vh,380px)] min-h-[320px]'
+    : 'h-[min(62vh,580px)] min-h-[520px]';
 
   return (
     <AegisModal
@@ -77,20 +114,33 @@ export function SourceEgressAnalyzeModal({
       }
     >
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-slate-500 dark:text-slate-400">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#f5c542]" />
-            当前源 IP
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#6ee7b7]" />
-            访问目的
-          </span>
-          <span className="text-slate-400">拖拽旋转 · 滚轮缩放</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#f5c542]" />
+              当前源 IP
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#6ee7b7]" />
+              访问目的
+            </span>
+            <span className="text-slate-400">拖拽旋转 · 滚轮缩放</span>
+          </div>
+          {blockContext && (
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+              <span>{blockContext.sensor}</span>
+              <span>·</span>
+              <span>{blockContext.action}</span>
+              <span>·</span>
+              <span>{blockContext.time}</span>
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 items-stretch">
-          <div className="xl:col-span-4 h-[min(62vh,580px)] min-h-[520px] overflow-y-auto workspace-scroll rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-slate-50/80 dark:bg-slate-950/30 p-3 space-y-3">
+          <div
+            className={`xl:col-span-4 ${panelHeightClass} overflow-y-auto workspace-scroll rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-slate-50/80 dark:bg-slate-950/30 p-3 space-y-3`}
+          >
             <div className="flex items-center justify-between px-0.5">
               <p className="text-[12px] font-semibold text-slate-800 dark:text-slate-100">出站访问目的</p>
               <span className="text-[11px] font-mono text-slate-400">{destinations.length} 个</span>
@@ -101,10 +151,27 @@ export function SourceEgressAnalyzeModal({
             <DestinationRows peers={destinations} />
           </div>
 
-          <div className="xl:col-span-8 h-[min(62vh,580px)] min-h-[520px]">
+          <div className={`xl:col-span-8 ${panelHeightClass}`}>
             <AccessRelation3D graph={graph} showDestinations />
           </div>
         </div>
+
+        {adviceContext && blockContext && (
+          <DispositionAdvicePanel
+            context={adviceContext}
+            activeActionId={blockContext.whitelisted ? 'review_whitelist' : undefined}
+            adoptableActionIds={
+              !blockContext.whitelisted && blockContext.onWhitelist
+                ? ['review_whitelist']
+                : []
+            }
+            onAdoptAction={(actionId) => {
+              if (actionId === 'review_whitelist') {
+                blockContext.onWhitelist?.();
+              }
+            }}
+          />
+        )}
       </div>
     </AegisModal>
   );

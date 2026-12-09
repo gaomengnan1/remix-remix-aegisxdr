@@ -80,8 +80,8 @@ interface DispatchLogItem {
 
 interface ExposureAssetRecord {
   id: string;
-  externalIp: string;
-  externalPort: number;
+  externalIp?: string;
+  externalPort?: number;
   internalIp: string;
   internalPort: number;
   assetName: string;
@@ -196,8 +196,6 @@ const INITIAL_EXPOSURE_ASSETS: ExposureAssetRecord[] = [
   },
   {
     id: 'EXP-02',
-    externalIp: '203.0.113.24',
-    externalPort: 2375,
     internalIp: '10.24.31.109',
     internalPort: 2375,
     assetName: 'k8s-build-runner-09',
@@ -301,8 +299,6 @@ const INITIAL_EXPOSURE_ASSETS: ExposureAssetRecord[] = [
   },
   {
     id: 'EXP-04',
-    externalIp: '198.51.100.72',
-    externalPort: 22,
     internalIp: '10.24.12.6',
     internalPort: 22,
     assetName: 'bastion-jump-01',
@@ -356,8 +352,6 @@ const INITIAL_EXPOSURE_ASSETS: ExposureAssetRecord[] = [
   },
   {
     id: 'EXP-05',
-    externalIp: '198.51.100.90',
-    externalPort: 9200,
     internalIp: '172.16.19.44',
     internalPort: 9200,
     assetName: 'es-audit-log-01',
@@ -436,8 +430,6 @@ const INITIAL_EXPOSURE_ASSETS: ExposureAssetRecord[] = [
   },
   {
     id: 'EXP-07',
-    externalIp: '203.0.113.102',
-    externalPort: 80,
     internalIp: '10.24.60.15',
     internalPort: 8080,
     assetName: 'docs-portal-edge',
@@ -546,6 +538,16 @@ const SOURCE_LABEL: Record<DiscoverySource, string> = {
   easm: 'EASM 扫描',
   merged: '被动 + EASM',
 };
+
+function hasPublicEndpoint(r: ExposureAssetRecord): boolean {
+  return r.source !== 'passive' && Boolean(r.externalIp) && typeof r.externalPort === 'number';
+}
+
+function formatAssetEndpoint(r: ExposureAssetRecord): string {
+  return hasPublicEndpoint(r)
+    ? `${r.externalIp}:${r.externalPort}`
+    : `${r.internalIp}:${r.internalPort}`;
+}
 
 const REMEDIATION_META: Record<
   RemediationStatus,
@@ -835,12 +837,15 @@ export function ExposureSurfaceView() {
     const q = searchQuery.trim().toLowerCase();
     return assets.filter((item) => {
       if (q) {
+        const hasExt = hasPublicEndpoint(item);
         const hitIpPort =
-          item.externalIp.toLowerCase().includes(q) ||
+          (hasExt &&
+            (item.externalIp!.toLowerCase().includes(q) ||
+              String(item.externalPort).includes(q) ||
+              `${item.externalIp}:${item.externalPort}`.toLowerCase().includes(q))) ||
           item.internalIp.toLowerCase().includes(q) ||
-          String(item.externalPort).includes(q) ||
           String(item.internalPort).includes(q) ||
-          `${item.externalIp}:${item.externalPort}`.toLowerCase().includes(q);
+          `${item.internalIp}:${item.internalPort}`.toLowerCase().includes(q);
         const hitMeta =
           item.assetName.toLowerCase().includes(q) ||
           item.component.toLowerCase().includes(q) ||
@@ -1024,18 +1029,24 @@ export function ExposureSurfaceView() {
     setAssets((prev) => {
       const next = [...prev];
       incoming.forEach((candidate) => {
-        const idx = next.findIndex(
-          (row) =>
-            row.externalIp === candidate.externalIp &&
+        const idx = next.findIndex((row) => {
+          const sameInternal =
             row.internalIp === candidate.internalIp &&
-            row.externalPort === candidate.externalPort &&
-            row.internalPort === candidate.internalPort
-        );
+            row.internalPort === candidate.internalPort;
+          if (!sameInternal) return false;
+          if (!hasPublicEndpoint(row) || !hasPublicEndpoint(candidate)) return true;
+          return (
+            row.externalIp === candidate.externalIp &&
+            row.externalPort === candidate.externalPort
+          );
+        });
         if (idx >= 0) {
           mergedCount += 1;
           const existing = next[idx];
           next[idx] = {
             ...existing,
+            externalIp: existing.externalIp || candidate.externalIp,
+            externalPort: existing.externalPort ?? candidate.externalPort,
             source: existing.source === candidate.source ? existing.source : 'merged',
             discoveredAt: '刚刚更新',
             discoveredHoursAgo: 0,
@@ -1071,8 +1082,6 @@ export function ExposureSurfaceView() {
     const { addedCount, mergedCount } = mergeExposureFindings([
       {
         id: `EXP-P-${Date.now().toString().slice(-4)}`,
-        externalIp: '203.0.113.61',
-        externalPort: 8080,
         internalIp: '10.24.55.18',
         internalPort: 8080,
         assetName: 'jenkins-ci-master-01',
@@ -1357,7 +1366,7 @@ export function ExposureSurfaceView() {
                   action: `关键漏洞下发${modeLabel}（${vuln.cve}）`,
                   target: mode === 'block' ? '微隔离 / NDR 联动引擎' : 'NDR 威胁检测引擎',
                   status: 'success',
-                  message: `已针对 ${asset.externalIp}:${asset.externalPort} 上的 ${vuln.cve} 下发${modeLabel}。`,
+                  message: `已针对 ${formatAssetEndpoint(asset)} 上的 ${vuln.cve} 下发${modeLabel}。`,
                 },
                 ...row.dispatchLogs,
               ],
@@ -1365,7 +1374,7 @@ export function ExposureSurfaceView() {
           : row
       )
     );
-    pushToast('success', `已下发${modeLabel}`, `${vuln.cve} · ${asset.externalIp}:${asset.externalPort}`);
+    pushToast('success', `已下发${modeLabel}`, `${vuln.cve} · ${formatAssetEndpoint(asset)}`);
   };
 
   const handleVulnTicketCreate = (asset: ExposureAssetRecord, vuln: ExposureVulnDetail) => {
@@ -1413,7 +1422,7 @@ export function ExposureSurfaceView() {
                   action: '发送弱口令整改通知',
                   target: '资产运维责任人',
                   status: 'success',
-                  message: `已通知 ${asset.assetName}（${asset.externalIp}:${asset.externalPort}）立即修改弱口令凭据。`,
+                  message: `已通知 ${asset.assetName}（${formatAssetEndpoint(asset)}）立即修改弱口令凭据。`,
                 },
                 ...row.dispatchLogs,
               ],
@@ -1421,11 +1430,15 @@ export function ExposureSurfaceView() {
           : row
       )
     );
-    pushToast('success', '已发送弱口令整改通知', `${asset.assetName} · ${asset.externalIp}:${asset.externalPort}`);
+    pushToast('success', '已发送弱口令整改通知', `${asset.assetName} · ${formatAssetEndpoint(asset)}`);
   };
 
   const handleHighRiskPortConverge = (asset: ExposureAssetRecord) => {
     const nowTime = new Date().toTimeString().slice(0, 8);
+    const targetPort = hasPublicEndpoint(asset) ? asset.externalPort : asset.internalPort;
+    const targetDesc = hasPublicEndpoint(asset)
+      ? `${asset.externalIp}:${asset.externalPort} → ${asset.internalIp}:${asset.internalPort} 公网映射`
+      : `${asset.internalIp}:${asset.internalPort} 高危暴露端口`;
     setPortConverged((prev) => ({ ...prev, [asset.id]: true }));
     setAssets((prev) =>
       prev.map((row) =>
@@ -1439,10 +1452,10 @@ export function ExposureSurfaceView() {
                   id: `port-${Date.now()}`,
                   time: nowTime,
                   actionType: 'block-enforced',
-                  action: `高危端口暴露收敛（:${asset.externalPort}）`,
+                  action: `高危端口暴露收敛（:${targetPort}）`,
                   target: '边界防火墙 / 安全组',
                   status: 'success',
-                  message: `已发起 ${asset.externalIp}:${asset.externalPort} → ${asset.internalIp}:${asset.internalPort} 公网映射收敛策略。`,
+                  message: `已发起 ${targetDesc}收敛策略。`,
                 },
                 ...row.dispatchLogs,
               ],
@@ -1450,7 +1463,7 @@ export function ExposureSurfaceView() {
           : row
       )
     );
-    pushToast('success', '已发起高危端口收敛', `${asset.externalIp}:${asset.externalPort}`);
+    pushToast('success', '已发起高危端口收敛', formatAssetEndpoint(asset));
   };
 
 
@@ -1478,7 +1491,7 @@ export function ExposureSurfaceView() {
                   action: labelMap[actionType],
                   target: '批量闭环编排',
                   status: 'success',
-                  message: `已对 ${row.externalIp}:${row.externalPort} 完成处置下发。`,
+                  message: `已对 ${formatAssetEndpoint(row)} 完成处置下发。`,
                 },
                 ...row.dispatchLogs,
               ],
@@ -1503,7 +1516,7 @@ export function ExposureSurfaceView() {
     setAssets((prev) =>
       prev.map((a) => (a.id === target.id ? { ...a, pentestStatus: 'running' } : a))
     );
-    pushToast('info', '已调度 EASM 深度渗透测试', `${target.externalIp}:${target.externalPort}`);
+    pushToast('info', '已调度 EASM 深度渗透测试', formatAssetEndpoint(target));
 
     setTimeout(() => {
       setPentestRunning(false);
@@ -2098,24 +2111,41 @@ export function ExposureSurfaceView() {
                 {
                   key: 'target',
                   header: '暴露映射',
-                  render: (r) => (
-                    <div className="min-w-0 whitespace-nowrap">
-                      <div className="leading-5 font-mono text-xs font-semibold text-slate-900 dark:text-white tabular-nums">
-                        {r.externalIp}:{r.externalPort}
+                  render: (r) =>
+                    hasPublicEndpoint(r) ? (
+                      <div className="min-w-0 whitespace-nowrap">
+                        <div className="leading-5 font-mono text-xs font-semibold text-slate-900 dark:text-white tabular-nums">
+                          {r.externalIp}:{r.externalPort}
+                        </div>
+                        <div className="mt-0.5 leading-4 flex items-center gap-1 font-mono text-[11px] tabular-nums">
+                          <CornerDownRight
+                            className="w-3 h-3 text-slate-400/75 dark:text-slate-500 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span className="text-slate-500 dark:text-slate-400">{r.internalIp}</span>
+                          <span className="text-slate-400 dark:text-slate-500">:</span>
+                          <span className="font-semibold text-violet-600 dark:text-violet-400">
+                            {r.internalPort}
+                          </span>
+                        </div>
                       </div>
-                      <div className="mt-0.5 leading-4 flex items-center gap-1 font-mono text-[11px] tabular-nums">
-                        <CornerDownRight
-                          className="w-3 h-3 text-slate-400/75 dark:text-slate-500 shrink-0"
-                          aria-hidden="true"
-                        />
-                        <span className="text-slate-500 dark:text-slate-400">{r.internalIp}</span>
-                        <span className="text-slate-400 dark:text-slate-500">:</span>
-                        <span className="font-semibold text-violet-600 dark:text-violet-400">
-                          {r.internalPort}
-                        </span>
+                    ) : (
+                      <div
+                        className="min-w-0 whitespace-nowrap"
+                        title="被动流量仅观测内网侧暴露，无公网出口 IP 信息"
+                      >
+                        <div className="leading-5 font-mono text-xs font-semibold tabular-nums">
+                          <span className="text-slate-900 dark:text-white">{r.internalIp}</span>
+                          <span className="text-slate-400 dark:text-slate-500">:</span>
+                          <span className="text-violet-600 dark:text-violet-400">
+                            {r.internalPort}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 leading-4 text-[11px] text-slate-400 dark:text-slate-500">
+                          内网资产 · 无公网 IP
+                        </div>
                       </div>
-                    </div>
-                  ),
+                    ),
                 },
                 {
                   key: 'componentProtocol',
@@ -2155,18 +2185,31 @@ export function ExposureSurfaceView() {
                         {SOURCE_LABEL[r.source]}
                       </div>
                       <p
-                        title={r.natBypass ? `${r.discoveredAt} · 双向 NAT 穿透` : r.discoveredAt}
+                        title={
+                          r.natBypass
+                            ? `${r.discoveredAt} · 双向 NAT 穿透`
+                            : r.source === 'passive'
+                            ? `${r.discoveredAt} · 仅内网被动流量识别（无公网 IP）`
+                            : r.discoveredAt
+                        }
                         className="mt-0.5 leading-4 text-[11px] text-slate-400 dark:text-slate-500 tabular-nums"
                       >
                         <span className="font-mono">{r.discoveredAt}</span>
-                        {r.natBypass && (
+                        {r.natBypass ? (
                           <>
                             <span className="mx-1 text-slate-300 dark:text-slate-600" aria-hidden="true">
                               ·
                             </span>
                             <span className="text-slate-500 dark:text-slate-400">NAT</span>
                           </>
-                        )}
+                        ) : r.source === 'passive' ? (
+                          <>
+                            <span className="mx-1 text-slate-300 dark:text-slate-600" aria-hidden="true">
+                              ·
+                            </span>
+                            <span className="text-slate-400 dark:text-slate-500">仅内网</span>
+                          </>
+                        ) : null}
                       </p>
                     </div>
                   ),
@@ -2960,7 +3003,9 @@ export function ExposureSurfaceView() {
             onChange={setPentestTargetAssetId}
             options={assets.map((a) => ({
               value: a.id,
-              label: `${a.externalIp}:${a.externalPort} → ${a.internalIp}:${a.internalPort}`,
+              label: hasPublicEndpoint(a)
+                ? `${a.externalIp}:${a.externalPort} → ${a.internalIp}:${a.internalPort}`
+                : `${a.internalIp}:${a.internalPort}（被动流量 · 无公网 IP）`,
               hint: a.component,
             }))}
           />
@@ -3084,27 +3129,33 @@ export function ExposureSurfaceView() {
                       <span className="block text-[11px] text-slate-500 dark:text-slate-400">
                         公网入口
                       </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          copyValue(
-                            `${selectedAsset.externalIp}:${selectedAsset.externalPort}`,
-                            'ext',
-                            '公网入口地址'
-                          )
-                        }
-                        title="点击复制公网地址"
-                        className="group mt-0.5 inline-flex items-center gap-1.5 font-mono text-[13.5px] font-semibold text-slate-900 dark:text-white tabular-nums hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
-                      >
-                        <span>
-                          {selectedAsset.externalIp}:{selectedAsset.externalPort}
-                        </span>
-                        {copiedEndpoint === 'ext' ? (
-                          <Check className="w-3 h-3 text-emerald-500 shrink-0" />
-                        ) : (
-                          <Copy className="w-3 h-3 text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300 shrink-0 transition-colors" />
-                        )}
-                      </button>
+                      {hasPublicEndpoint(selectedAsset) ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            copyValue(
+                              `${selectedAsset.externalIp}:${selectedAsset.externalPort}`,
+                              'ext',
+                              '公网入口地址'
+                            )
+                          }
+                          title="点击复制公网地址"
+                          className="group mt-0.5 inline-flex items-center gap-1.5 font-mono text-[13.5px] font-semibold text-slate-900 dark:text-white tabular-nums hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+                        >
+                          <span>
+                            {selectedAsset.externalIp}:{selectedAsset.externalPort}
+                          </span>
+                          {copiedEndpoint === 'ext' ? (
+                            <Check className="w-3 h-3 text-emerald-500 shrink-0" />
+                          ) : (
+                            <Copy className="w-3 h-3 text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300 shrink-0 transition-colors" />
+                          )}
+                        </button>
+                      ) : (
+                        <div className="mt-0.5 text-[13px] font-medium text-slate-400 dark:text-slate-500">
+                          未获取（被动流量）
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex flex-col items-center justify-center px-2 min-w-[128px] gap-1">
@@ -3112,6 +3163,8 @@ export function ExposureSurfaceView() {
                         className={`text-[11px] font-semibold whitespace-nowrap ${
                           selectedAsset.remediationStatus === 'block-enforced'
                             ? 'text-emerald-700 dark:text-emerald-400'
+                            : !hasPublicEndpoint(selectedAsset)
+                            ? 'text-slate-600 dark:text-slate-300'
                             : selectedAsset.natBypass
                             ? 'text-violet-700 dark:text-violet-300'
                             : 'text-rose-600 dark:text-rose-400'
@@ -3119,6 +3172,8 @@ export function ExposureSurfaceView() {
                       >
                         {selectedAsset.remediationStatus === 'block-enforced'
                           ? '入向已阻断'
+                          : !hasPublicEndpoint(selectedAsset)
+                          ? '被动流量识别'
                           : selectedAsset.natBypass
                           ? 'NAT 穿透暴露'
                           : '公网直连暴露'}
@@ -3129,6 +3184,11 @@ export function ExposureSurfaceView() {
                           <span className="flex-1 border-t border-dashed border-emerald-400/75 dark:border-emerald-500/45" />
                           <Ban className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
                           <span className="flex-1 border-t border-dashed border-emerald-400/75 dark:border-emerald-500/45" />
+                        </div>
+                      ) : !hasPublicEndpoint(selectedAsset) ? (
+                        <div className="w-full flex items-center">
+                          <span className="flex-1 border-t border-dashed border-slate-300 dark:border-white/20" />
+                          <ArrowRight className="w-3.5 h-3.5 shrink-0 -ml-1 text-slate-400 dark:text-slate-500" />
                         </div>
                       ) : (
                         <div className="w-full flex items-center">
@@ -3154,6 +3214,8 @@ export function ExposureSurfaceView() {
                           ? selectedAsset.probeTag
                             ? `已拦截 · ${selectedAsset.probeTag}`
                             : '已切断外部访问路径'
+                          : !hasPublicEndpoint(selectedAsset)
+                          ? '仅监测内网暴露 · 可用 EASM 补全'
                           : selectedAsset.natBypass
                           ? selectedAsset.probeTag
                             ? `探针 ${selectedAsset.probeTag}`

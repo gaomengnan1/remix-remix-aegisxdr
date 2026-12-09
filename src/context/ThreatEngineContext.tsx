@@ -1,10 +1,12 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { AegisToastItem, AegisToastTone, AegisToastViewport } from '../components/ui';
 import {
+  ConvergedPortRecord,
   CustomPolicyRule,
   DetectionRuleRecord,
   ExploitAlertRecord,
   formatNowTimestamp,
+  getSourceHostAgentMeta,
   HistoryRetentionDays,
   INITIAL_BANNED_IPS,
   INITIAL_BANNED_SUBNETS,
@@ -102,6 +104,14 @@ interface ThreatEngineContextValue {
   // 1.8 Exploit Alerts & Response Executions
   exploitAlerts: ExploitAlertRecord[];
   responseExecutions: ResponseExecutionRecord[];
+  convergedPorts: ConvergedPortRecord[];
+  convergeAgentPorts: (params: {
+    targets: Array<{ ip: string; port: number; host?: string; dstSummary?: string }>;
+    sourceKind: 'exploit' | 'scan';
+    srcIp: string;
+    linkedAlertId?: string;
+  }) => void;
+  revokeConvergedPort: (id: string) => void;
   ignoreExploitAlerts: (ids: string[]) => void;
   checkDuplicateResponse: (
     method: ResponseMethod,
@@ -174,6 +184,7 @@ export function ThreatEngineProvider({ children }: { children: React.ReactNode }
   const [responseExecutions, setResponseExecutions] = useState<ResponseExecutionRecord[]>(
     INITIAL_RESPONSE_EXECUTIONS
   );
+  const [convergedPorts, setConvergedPorts] = useState<ConvergedPortRecord[]>([]);
   const [rules, setRules] = useState<DetectionRuleRecord[]>(INITIAL_DETECTION_RULES);
   const [customRules, setCustomRules] = useState<CustomPolicyRule[]>(INITIAL_CUSTOM_POLICY_RULES);
   const [pendingRuleLibraryTab, setPendingRuleLibraryTab] = useState<
@@ -524,11 +535,17 @@ export function ThreatEngineProvider({ children }: { children: React.ReactNode }
   const executeResponseAction = useCallback(
     ({ alert, method }: { alert: ExploitAlertRecord; method: ResponseMethod }) => {
       const now = formatNowTimestamp();
-      const targetIp = method === 'bypass_ban_src' ? alert.srcIp : alert.dstIp;
-      const targetHost = method === 'bypass_ban_src' ? undefined : alert.dstHost;
+      const srcMeta = getSourceHostAgentMeta(alert.srcIp);
+      const targetIp = method === 'bypass_isolate_dst' ? alert.dstIp : alert.srcIp;
+      const targetHost =
+        method === 'bypass_isolate_dst'
+          ? alert.dstHost
+          : method === 'agent_microseg'
+          ? srcMeta.host
+          : undefined;
       const actionLabel =
         method === 'agent_microseg'
-          ? 'Agent 微隔离'
+          ? `Agent 端口收敛（源 ${alert.srcIp}:${alert.srcPort}）`
           : method === 'bypass_ban_src'
           ? '旁路封禁源 IP'
           : '旁路隔离受害主机';
@@ -547,6 +564,27 @@ export function ThreatEngineProvider({ children }: { children: React.ReactNode }
       };
 
       setResponseExecutions((prev) => [newRecord, ...prev]);
+      if (method === 'agent_microseg') {
+        setConvergedPorts((prev) => {
+          const exists = prev.some((p) => p.ip === alert.srcIp && p.port === alert.srcPort);
+          if (exists) return prev;
+          return [
+            {
+              id: `CVG-${Date.now().toString().slice(-5)}`,
+              ip: alert.srcIp,
+              port: alert.srcPort,
+              host: srcMeta.host,
+              dstSummary: `${alert.dstIp}:${alert.dstPort}`,
+              sourceKind: 'exploit',
+              srcIp: alert.srcIp,
+              linkedAlertId: alert.id,
+              operator: '林致远',
+              convergedAt: now,
+            },
+            ...prev,
+          ];
+        });
+      }
       setExploitAlerts((prev) =>
         prev.map((a) =>
           a.id === alert.id
@@ -554,10 +592,7 @@ export function ThreatEngineProvider({ children }: { children: React.ReactNode }
                 ...a,
                 status: 'handled',
                 banned: method === 'bypass_ban_src' ? true : a.banned,
-                isolated:
-                  method === 'agent_microseg' || method === 'bypass_isolate_dst'
-                    ? true
-                    : a.isolated,
+                isolated: method === 'bypass_isolate_dst' ? true : a.isolated,
               }
             : a
         )
@@ -617,12 +652,100 @@ export function ThreatEngineProvider({ children }: { children: React.ReactNode }
         'success',
         `${actionLabel}执行成功`,
         method === 'agent_microseg'
-          ? `处置对象：${targetHost ? `${targetHost} (${targetIp})` : targetIp}`
+          ? `已收敛源主机 ${alert.srcIp}:${alert.srcPort}（${srcMeta.host}）出向通信`
           : `处置对象：${targetIp} · 已同步写入「检测规则库 → 自定义规则」`
       );
       return newRecord;
     },
     [customRules, pushToast]
+  );
+
+  const convergeAgentPorts = useCallback(
+    ({
+      targets,
+      sourceKind,
+      srcIp,
+      linkedAlertId,
+    }: {
+      targets: Array<{ ip: string; port: number; host?: string; dstSummary?: string }>;
+      sourceKind: 'exploit' | 'scan';
+      srcIp: string;
+      linkedAlertId?: string;
+    }) => {
+      if (targets.length === 0) return;
+      const now = formatNowTimestamp();
+      setConvergedPorts((prev) => {
+        const next = [...prev];
+        targets.forEach((t, idx) => {
+          const exists = next.some((p) => p.ip === t.ip && p.port === t.port);
+          if (!exists) {
+            next.unshift({
+              id: `CVG-${Date.now().toString().slice(-5)}-${idx}`,
+              ip: t.ip,
+              port: t.port,
+              host: t.host,
+              dstSummary: t.dstSummary,
+              sourceKind,
+              srcIp,
+              linkedAlertId,
+              operator: '林致远',
+              convergedAt: now,
+            });
+          }
+        });
+        return next;
+      });
+      if (sourceKind === 'scan') {
+        const summaryLabel =
+          targets.length === 1
+            ? `${targets[0].ip}:${targets[0].port}`
+            : `${targets[0].ip}:${targets[0].port} 等 ${targets.length} 个源端口`;
+        setScanHistory((prev) =>
+          prev.map((h) =>
+            h.srcIp === srcIp
+              ? {
+                  ...h,
+                  operationTags: [
+                    `${now.slice(5, 16)} 已下发 Agent 端口收敛（源 ${summaryLabel}）`,
+                    ...h.operationTags,
+                  ],
+                }
+              : h
+          )
+        );
+      }
+      const desc =
+        targets.length === 1
+          ? `已通过源主机 Agent 微隔离收敛 ${targets[0].ip}:${targets[0].port}`
+          : `已通过源主机 Agent 微隔离收敛 ${srcIp} 的 ${targets.length} 个源端口`;
+      pushToast('success', 'Agent 端口收敛已生效', desc);
+    },
+    [pushToast]
+  );
+
+  const revokeConvergedPort = useCallback(
+    (id: string) => {
+      const target = convergedPorts.find((p) => p.id === id);
+      if (!target) return;
+      const remainingForAlert = target.linkedAlertId
+        ? convergedPorts.filter((p) => p.id !== id && p.linkedAlertId === target.linkedAlertId)
+        : [];
+      setConvergedPorts((prev) => prev.filter((p) => p.id !== id));
+      if (target.linkedAlertId && remainingForAlert.length === 0) {
+        setExploitAlerts((prev) =>
+          prev.map((a) =>
+            a.id === target.linkedAlertId
+              ? {
+                  ...a,
+                  status: a.banned || a.isolated ? 'handled' : 'pending',
+                }
+              : a
+          )
+        );
+      }
+      pushToast('info', '已撤销 Agent 端口收敛策略', `源 ${target.ip}:${target.port}`);
+    },
+    [convergedPorts, pushToast]
   );
 
   const addCustomRule = useCallback(
@@ -1120,6 +1243,9 @@ export function ThreatEngineProvider({ children }: { children: React.ReactNode }
       ignoreScanBySrcIp,
       exploitAlerts,
       responseExecutions,
+      convergedPorts,
+      convergeAgentPorts,
+      revokeConvergedPort,
       ignoreExploitAlerts,
       checkDuplicateResponse,
       executeResponseAction,
@@ -1167,6 +1293,9 @@ export function ThreatEngineProvider({ children }: { children: React.ReactNode }
       ignoreScanBySrcIp,
       exploitAlerts,
       responseExecutions,
+      convergedPorts,
+      convergeAgentPorts,
+      revokeConvergedPort,
       ignoreExploitAlerts,
       checkDuplicateResponse,
       executeResponseAction,

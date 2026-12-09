@@ -218,6 +218,49 @@ export interface ResponseExecutionRecord {
   failureReason?: string;
 }
 
+export interface ConvergedPortRecord {
+  id: string;
+  ip: string;
+  port: number;
+  host?: string;
+  dstSummary?: string;
+  sourceKind: 'exploit' | 'scan';
+  srcIp: string;
+  linkedAlertId?: string;
+  operator: string;
+  convergedAt: string;
+}
+
+export interface SourceHostAgentMeta {
+  host: string;
+  hasAgent: boolean;
+}
+
+const SOURCE_HOST_AGENT_META: Record<string, SourceHostAgentMeta> = {
+  // 扫描探测源主机（部分已装 Agent，部分未装）
+  '192.168.42.19': { host: 'dev-workstation-19', hasAgent: true },
+  '10.91.91.118': { host: 'ops-test-node-118', hasAgent: true },
+  '10.10.10.50': { host: 'sec-audit-srv-50', hasAgent: true },
+  '10.60.66.10': { host: 'internal-scanner-10', hasAgent: false },
+  '172.16.88.73': { host: 'branch-host-73', hasAgent: false },
+  // 漏洞利用内网源主机（外网源 IP 默认未安装 Agent）
+  '10.30.14.88': { host: 'dev-ci-runner-88', hasAgent: true },
+};
+
+export function getSourceHostAgentMeta(srcIp: string): SourceHostAgentMeta {
+  if (SOURCE_HOST_AGENT_META[srcIp]) {
+    return SOURCE_HOST_AGENT_META[srcIp];
+  }
+  const isPrivate =
+    srcIp.startsWith('10.') ||
+    srcIp.startsWith('192.168.') ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(srcIp);
+  return {
+    host: isPrivate ? `host-${srcIp.split('.').slice(-2).join('-')}` : '外部公网源',
+    hasAgent: false,
+  };
+}
+
 export interface TrafficTrendPoint {
   time: string;
   trafficMb: number;
@@ -470,7 +513,7 @@ export const INITIAL_SCAN_REALTIME_LOGS: ScanRealtimeLog[] = [
   },
   {
     id: 'SCN-9005',
-    timestamp: '2026-11-26 13:47:12',
+    timestamp: '2026-11-12 13:47:12',
     srcIp: '10.60.66.10',
     srcPort: 59120,
     dstIp: '10.54.183.153',
@@ -485,7 +528,7 @@ export const INITIAL_SCAN_REALTIME_LOGS: ScanRealtimeLog[] = [
   },
   {
     id: 'SCN-9004',
-    timestamp: '2026-11-26 13:45:02',
+    timestamp: '2026-11-22 13:45:02',
     srcIp: '172.16.88.73',
     srcPort: 40112,
     dstIp: '10.54.183.12',
@@ -895,7 +938,7 @@ export const INITIAL_EXPLOIT_ALERTS: ExploitAlertRecord[] = [
   },
   {
     id: 'EXP-2026-8836',
-    timestamp: '2026-11-26 12:51:04',
+    timestamp: '2026-11-25 18:51:04',
     severity: 'medium',
     vulnName: 'Apache Tomcat 路径穿越远程代码执行漏洞',
     cve: 'CVE-2025-24813',
@@ -941,7 +984,7 @@ export const INITIAL_EXPLOIT_ALERTS: ExploitAlertRecord[] = [
   },
   {
     id: 'EXP-2026-8834',
-    timestamp: '2026-11-26 10:15:43',
+    timestamp: '2026-11-23 10:15:43',
     severity: 'high',
     vulnName: 'OpenSSH 信号处理竞争条件远程代码执行漏洞',
     cve: 'CVE-2024-6387',
