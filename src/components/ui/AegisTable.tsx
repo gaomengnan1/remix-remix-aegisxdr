@@ -36,6 +36,7 @@ export interface AegisTableColumn<T> {
   align?: 'left' | 'right' | 'center';
   sortable?: boolean;
   widthClass?: string;
+  columnClassName?: string;
   width?: string;
   render: (row: T) => React.ReactNode;
 }
@@ -47,6 +48,8 @@ interface AegisTableProps<T> {
   variant?: AegisTableVariant;
   /** 悬浮磨砂模式固定行高：1 = 单行固定 48px，2 = 双行固定 64px */
   rowLines?: AegisTableRowLines;
+  /** 高密工作台紧凑模式：缩减表头/行高与单元格横向留白 */
+  compact?: boolean;
   /** 表格内置操作列定义；≤3 项以按钮平铺，>3 项全部收起 */
   rowActions?: AegisTableRowAction<T>[] | ((row: T) => AegisTableRowAction<T>[]);
   rowActionsHeader?: string;
@@ -55,6 +58,7 @@ interface AegisTableProps<T> {
   onToggleRow?: (key: string) => void;
   onToggleAll?: () => void;
   onRowClick?: (row: T) => void;
+  activeRowKey?: string | null;
   renderExpanded?: (row: T) => React.ReactNode;
   sortKey?: string;
   sortOrder?: 'asc' | 'desc';
@@ -359,6 +363,7 @@ export function AegisTable<T>({
   rowKey,
   variant = 'glass',
   rowLines = 1,
+  compact = false,
   rowActions,
   rowActionsHeader = '操作',
   selectable = false,
@@ -366,6 +371,7 @@ export function AegisTable<T>({
   onToggleRow,
   onToggleAll,
   onRowClick,
+  activeRowKey,
   renderExpanded,
   sortKey,
   sortOrder,
@@ -569,14 +575,16 @@ export function AegisTable<T>({
 
   const theadRowClass = isGlassLike
     ? `${
-        isGlassFixed ? 'h-10 ' : ''
-      }border-b border-slate-200/80 dark:border-white/[0.07] bg-slate-100/55 dark:bg-white/[0.035] text-xs font-medium tracking-[0.02em] text-slate-500 dark:text-slate-400 select-none`
+        isGlassFixed ? (compact ? 'h-9 ' : 'h-10 ') : ''
+      }border-b border-slate-200/80 dark:border-white/[0.07] bg-slate-100/55 dark:bg-white/[0.035] text-xs font-medium tracking-[0.015em] text-slate-500 dark:text-slate-400 select-none`
     : variant === 'bordered'
     ? 'border-b border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-800/75 text-xs font-semibold text-slate-600 dark:text-slate-300'
     : 'border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#090E1A] text-xs font-mono text-slate-500 dark:text-slate-400';
 
   const headerPadding = isGlassFixed
-    ? 'py-0 px-4 align-middle'
+    ? compact
+      ? 'py-0 px-3 align-middle'
+      : 'py-0 px-4 align-middle'
     : variant === 'dense'
     ? 'py-2 px-3'
     : variant === 'bordered'
@@ -584,7 +592,9 @@ export function AegisTable<T>({
     : 'py-2.5 px-4';
 
   const cellPadding = isGlassFixed
-    ? 'py-0 px-4 align-middle'
+    ? compact
+      ? 'py-0 px-3 align-middle'
+      : 'py-0 px-4 align-middle'
     : variant === 'dense'
     ? 'py-2 px-3'
     : variant === 'bordered'
@@ -594,16 +604,20 @@ export function AegisTable<T>({
   const fixedBodyRowHeight = isGlassFixed
     ? rowLines === 2
       ? 'h-16'
+      : compact
+      ? 'h-[39px]'
       : 'h-12'
     : '';
 
-  const rowClass = (idx: number, isSelected: boolean) => {
+  const rowClass = (idx: number, isSelected: boolean, isFocused: boolean) => {
     const base = `${fixedBodyRowHeight} transition-colors duration-150 focus-visible:outline-none`;
     const interactive = onRowClick || isExpandable ? 'cursor-pointer' : '';
     const selectedStyle = isSelected
       ? isGlassLike
-        ? 'bg-violet-500/[0.075] dark:bg-violet-500/[0.12] hover:bg-violet-500/[0.10] dark:hover:bg-violet-500/[0.16]'
+        ? 'bg-violet-500/[0.085] dark:bg-violet-500/[0.14] hover:bg-violet-500/[0.11] dark:hover:bg-violet-500/[0.18]'
         : 'bg-violet-500/[0.08] dark:bg-violet-500/[0.15]'
+      : isFocused && isGlassLike
+      ? 'bg-violet-500/[0.055] dark:bg-violet-500/[0.10] hover:bg-violet-500/[0.08] dark:hover:bg-violet-500/[0.13]'
       : variant === 'dense' && idx % 2 === 1
       ? 'bg-slate-50/60 dark:bg-white/[0.02] hover:bg-violet-500/[0.06] dark:hover:bg-violet-500/[0.09]'
       : isGlassLike
@@ -663,7 +677,7 @@ export function AegisTable<T>({
                     key={col.key}
                     className={`${headerPadding} ${alignClass} ${borderedCol} ${
                       col.widthClass || ''
-                    } whitespace-nowrap`}
+                    } ${col.columnClassName || ''} whitespace-nowrap`}
                   >
                     {col.sortable && onSort ? (
                       <button
@@ -696,6 +710,7 @@ export function AegisTable<T>({
             {data.map((row, idx) => {
               const key = rowKey(row);
               const isSelected = selectedKeys.includes(key);
+              const isFocused = Boolean(activeRowKey && key === activeRowKey);
               const isExpanded = isExpandable && expandedKeys.includes(key);
               const isInteractive = Boolean(onRowClick || isExpandable);
 
@@ -715,7 +730,7 @@ export function AegisTable<T>({
                         onRowClick?.(row);
                       }
                     }}
-                    className={rowClass(idx, isSelected)}
+                    className={rowClass(idx, isSelected, isFocused)}
                   >
                     {isExpandable && (
                       <td className={`${cellPadding} w-10`}>
@@ -774,7 +789,9 @@ export function AegisTable<T>({
                       return (
                         <td
                           key={col.key}
-                          className={`${cellPadding} ${alignClass} ${borderedCol} text-slate-700 dark:text-slate-300 tabular-nums`}
+                          className={`${cellPadding} ${alignClass} ${borderedCol} ${
+                            col.columnClassName || ''
+                          } text-slate-700 dark:text-slate-300 tabular-nums`}
                         >
                           {col.render(row)}
                         </td>

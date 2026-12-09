@@ -294,16 +294,18 @@ function AppShell() {
           {/* Core Content Viewport scrolling smoothly underneath the frosted capsule */}
           {(() => {
             const isViewportLockedPage =
-              activePrimaryId === 'workbench' ||
-              (activePrimaryId === 'risk' &&
-                (secondarySelectionByPrimary.risk || 'vuln-intel') === 'vuln-intel' &&
-                vulnIntelLayoutMode === 'legacy');
+              activePrimaryId === 'risk' &&
+              (secondarySelectionByPrimary.risk || 'vuln-intel') === 'vuln-intel' &&
+              vulnIntelLayoutMode === 'legacy';
+            const isWorkbenchPage = activePrimaryId === 'workbench';
             return (
               <main
                 className={
                   isViewportLockedPage
                     ? 'flex-1 min-h-0 overflow-y-auto lg:overflow-hidden workspace-scroll px-6 lg:px-10 pb-5 pt-[86px] flex flex-col'
-                    : 'flex-1 overflow-y-auto workspace-scroll px-10 pb-10 pt-[90px]'
+                    : isWorkbenchPage
+                      ? 'flex-1 min-h-0 overflow-y-auto lg:overflow-hidden workspace-scroll px-6 lg:px-10 pb-4 pt-[86px] flex flex-col'
+                      : 'flex-1 overflow-y-auto workspace-scroll px-10 pb-10 pt-[90px]'
                 }
               >
                 <motion.div
@@ -318,7 +320,9 @@ function AppShell() {
                   className={
                     isViewportLockedPage
                       ? 'w-full flex-1 min-h-0 flex flex-col lg:overflow-hidden'
-                      : 'w-full'
+                      : isWorkbenchPage
+                        ? 'w-full flex-1 lg:min-h-0 flex flex-col lg:overflow-hidden'
+                        : 'w-full'
                   }
                 >
                   {renderPageContent()}

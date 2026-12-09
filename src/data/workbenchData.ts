@@ -1,17 +1,15 @@
 import { Severity } from '../types/navigation';
 
 export type VulnLevel = 'key-vuln' | 'urgent' | 'high' | 'medium' | 'low';
-export type RiskRating = '严重' | '高危' | '中危' | '低危' | '安全';
+export type RiskRating = 'A' | 'B' | 'C';
 
 export const OVERVIEW_STATS = {
   riskRatedAssets: {
     total: 1286,
     byRating: [
-      { rating: '严重' as RiskRating, count: 42, tone: 'rose' },
-      { rating: '高危' as RiskRating, count: 186, tone: 'amber' },
-      { rating: '中危' as RiskRating, count: 421, tone: 'violet' },
-      { rating: '低危' as RiskRating, count: 398, tone: 'slate' },
-      { rating: '安全' as RiskRating, count: 239, tone: 'emerald' },
+      { rating: 'A' as RiskRating, scoreRange: '> 500', count: 228, tone: 'rose' },
+      { rating: 'B' as RiskRating, scoreRange: '100 ~ 500', count: 421, tone: 'amber' },
+      { rating: 'C' as RiskRating, scoreRange: '< 100', count: 637, tone: 'emerald' },
     ],
   },
   vulnTotal: 3842,
@@ -97,6 +95,279 @@ export const WORKBENCH_TRAFFIC_TREND: Record<
   },
 };
 
+export interface WorkbenchSeriesPoint {
+  label: string;
+  primary: number;
+  secondary: number;
+}
+
+/** 关键工作台队列按时间维度的真实语义序列 */
+export const WORKBENCH_TAB_SERIES: Record<
+  'pending-verify' | 'vuln-intel' | 'policy-blocks' | 'new-discovery' | 'weak-passwords' | 'attack-surface',
+  Record<WorkbenchTrafficRange, { badge: string; primaryName: string; secondaryName: string; unit: string; points: WorkbenchSeriesPoint[] }>
+> = {
+  'pending-verify': {
+    '1d': {
+      badge: '自动闭环 78%',
+      primaryName: '自动验证闭环',
+      secondaryName: '新增待验证',
+      unit: '项',
+      points: [
+        { label: '00:00', primary: 3, secondary: 4 },
+        { label: '04:00', primary: 2, secondary: 3 },
+        { label: '08:00', primary: 7, secondary: 9 },
+        { label: '12:00', primary: 11, secondary: 13 },
+        { label: '16:00', primary: 14, secondary: 16 },
+        { label: '20:00', primary: 9, secondary: 11 },
+        { label: '24:00', primary: 6, secondary: 7 },
+      ],
+    },
+    '7d': {
+      badge: '均值 3.8 分钟',
+      primaryName: '自动验证闭环',
+      secondaryName: '新增待验证',
+      unit: '项',
+      points: [
+        { label: '03-02', primary: 14, secondary: 18 },
+        { label: '03-03', primary: 19, secondary: 22 },
+        { label: '03-04', primary: 17, secondary: 21 },
+        { label: '03-05', primary: 26, secondary: 29 },
+        { label: '03-06', primary: 24, secondary: 27 },
+        { label: '03-07', primary: 31, secondary: 34 },
+        { label: '03-08', primary: 22, secondary: 25 },
+      ],
+    },
+    '30d': {
+      badge: '累计验证 584 项',
+      primaryName: '自动验证闭环',
+      secondaryName: '新增待验证',
+      unit: '项',
+      points: [
+        { label: 'W1', primary: 112, secondary: 136 },
+        { label: 'W2', primary: 138, secondary: 159 },
+        { label: 'W3', primary: 154, secondary: 171 },
+        { label: 'W4', primary: 180, secondary: 194 },
+      ],
+    },
+  },
+  'vuln-intel': {
+    '1d': {
+      badge: '今日同步 12 条',
+      primaryName: 'POC 已适配',
+      secondaryName: '待适配情报',
+      unit: '条',
+      points: [
+        { label: '00:00', primary: 1, secondary: 1 },
+        { label: '04:00', primary: 2, secondary: 0 },
+        { label: '08:00', primary: 3, secondary: 1 },
+        { label: '12:00', primary: 2, secondary: 1 },
+        { label: '16:00', primary: 4, secondary: 1 },
+        { label: '20:00', primary: 2, secondary: 0 },
+      ],
+    },
+    '7d': {
+      badge: '规则覆盖 89%',
+      primaryName: 'POC 已适配',
+      secondaryName: '仅规则/待补',
+      unit: '条',
+      points: [
+        { label: '03-02', primary: 6, secondary: 3 },
+        { label: '03-03', primary: 8, secondary: 2 },
+        { label: '03-04', primary: 7, secondary: 4 },
+        { label: '03-05', primary: 11, secondary: 3 },
+        { label: '03-06', primary: 9, secondary: 2 },
+        { label: '03-07', primary: 13, secondary: 3 },
+        { label: '03-08', primary: 10, secondary: 2 },
+      ],
+    },
+    '30d': {
+      badge: '月新增 248 条',
+      primaryName: 'POC 已适配',
+      secondaryName: '仅规则/待补',
+      unit: '条',
+      points: [
+        { label: 'W1', primary: 42, secondary: 16 },
+        { label: 'W2', primary: 49, secondary: 14 },
+        { label: 'W3', primary: 58, secondary: 12 },
+        { label: 'W4', primary: 64, secondary: 11 },
+      ],
+    },
+  },
+  'policy-blocks': {
+    '1d': {
+      badge: '7.2 万 MB · NDR',
+      primaryName: '阻断拦截次数',
+      secondaryName: '旁路采样流量',
+      unit: '次',
+      points: [
+        { label: '00:00', primary: 18, secondary: 12 },
+        { label: '04:00', primary: 14, secondary: 9 },
+        { label: '08:00', primary: 42, secondary: 29 },
+        { label: '12:00', primary: 67, secondary: 48 },
+        { label: '16:00', primary: 84, secondary: 56 },
+        { label: '20:00', primary: 51, secondary: 35 },
+        { label: '24:00', primary: 29, secondary: 19 },
+      ],
+    },
+    '7d': {
+      badge: '46.8 万 MB · NDR',
+      primaryName: '阻断拦截次数',
+      secondaryName: '旁路采样流量',
+      unit: '次',
+      points: [
+        { label: '03-02', primary: 186, secondary: 134 },
+        { label: '03-03', primary: 224, secondary: 158 },
+        { label: '03-04', primary: 205, secondary: 149 },
+        { label: '03-05', primary: 298, secondary: 201 },
+        { label: '03-06', primary: 264, secondary: 186 },
+        { label: '03-07', primary: 332, secondary: 224 },
+        { label: '03-08', primary: 249, secondary: 175 },
+      ],
+    },
+    '30d': {
+      badge: '192.1 万 MB',
+      primaryName: '阻断拦截次数',
+      secondaryName: '旁路采样流量',
+      unit: '次',
+      points: [
+        { label: 'W1', primary: 1120, secondary: 840 },
+        { label: 'W2', primary: 1390, secondary: 980 },
+        { label: 'W3', primary: 1510, secondary: 1090 },
+        { label: 'W4', primary: 1680, secondary: 1180 },
+      ],
+    },
+  },
+  'new-discovery': {
+    '1d': {
+      badge: '今日发现 9 项',
+      primaryName: '新增服务端口',
+      secondaryName: '新增主机资产',
+      unit: '项',
+      points: [
+        { label: '00:00', primary: 1, secondary: 0 },
+        { label: '04:00', primary: 0, secondary: 1 },
+        { label: '08:00', primary: 2, secondary: 1 },
+        { label: '12:00', primary: 1, secondary: 1 },
+        { label: '16:00', primary: 1, secondary: 1 },
+        { label: '20:00', primary: 0, secondary: 0 },
+      ],
+    },
+    '7d': {
+      badge: '7 日新增 47 项',
+      primaryName: '新增服务端口',
+      secondaryName: '新增主机资产',
+      unit: '项',
+      points: [
+        { label: '03-02', primary: 4, secondary: 2 },
+        { label: '03-03', primary: 5, secondary: 3 },
+        { label: '03-04', primary: 3, secondary: 2 },
+        { label: '03-05', primary: 7, secondary: 3 },
+        { label: '03-06', primary: 6, secondary: 4 },
+        { label: '03-07', primary: 5, secondary: 3 },
+        { label: '03-08', primary: 4, secondary: 2 },
+      ],
+    },
+    '30d': {
+      badge: '30 日新增 162 项',
+      primaryName: '新增服务端口',
+      secondaryName: '新增主机资产',
+      unit: '项',
+      points: [
+        { label: 'W1', primary: 24, secondary: 11 },
+        { label: 'W2', primary: 29, secondary: 13 },
+        { label: 'W3', primary: 26, secondary: 15 },
+        { label: 'W4', primary: 31, secondary: 13 },
+      ],
+    },
+  },
+  'weak-passwords': {
+    '1d': {
+      badge: '爆破探测 142 次',
+      primaryName: '高危爆破拦截',
+      secondaryName: '弱口令命中',
+      unit: '次',
+      points: [
+        { label: '00:00', primary: 18, secondary: 4 },
+        { label: '04:00', primary: 24, secondary: 5 },
+        { label: '08:00', primary: 31, secondary: 7 },
+        { label: '12:00', primary: 22, secondary: 4 },
+        { label: '16:00', primary: 29, secondary: 6 },
+        { label: '20:00', primary: 18, secondary: 3 },
+      ],
+    },
+    '7d': {
+      badge: '7 日爆破 918 次',
+      primaryName: '高危爆破拦截',
+      secondaryName: '待整改口令',
+      unit: '次',
+      points: [
+        { label: '03-02', primary: 112, secondary: 18 },
+        { label: '03-03', primary: 134, secondary: 21 },
+        { label: '03-04', primary: 121, secondary: 19 },
+        { label: '03-05', primary: 168, secondary: 24 },
+        { label: '03-06', primary: 142, secondary: 16 },
+        { label: '03-07', primary: 151, secondary: 14 },
+        { label: '03-08', primary: 90, secondary: 11 },
+      ],
+    },
+    '30d': {
+      badge: '整改降幅 38%',
+      primaryName: '高危爆破拦截',
+      secondaryName: '待整改口令',
+      unit: '次',
+      points: [
+        { label: 'W1', primary: 680, secondary: 46 },
+        { label: 'W2', primary: 610, secondary: 38 },
+        { label: 'W3', primary: 520, secondary: 29 },
+        { label: 'W4', primary: 410, secondary: 21 },
+      ],
+    },
+  },
+  'attack-surface': {
+    '1d': {
+      badge: '公网收敛 -1 点',
+      primaryName: '公网暴露端点',
+      secondaryName: '内网高危暴露',
+      unit: '个',
+      points: [
+        { label: '00:00', primary: 5, secondary: 4 },
+        { label: '04:00', primary: 5, secondary: 4 },
+        { label: '08:00', primary: 4, secondary: 4 },
+        { label: '12:00', primary: 4, secondary: 3 },
+        { label: '16:00', primary: 4, secondary: 3 },
+        { label: '20:00', primary: 4, secondary: 3 },
+      ],
+    },
+    '7d': {
+      badge: '7 日净收敛 -5 点',
+      primaryName: '公网暴露端点',
+      secondaryName: '内网高危暴露',
+      unit: '个',
+      points: [
+        { label: '03-02', primary: 9, secondary: 7 },
+        { label: '03-03', primary: 8, secondary: 7 },
+        { label: '03-04', primary: 8, secondary: 6 },
+        { label: '03-05', primary: 6, secondary: 5 },
+        { label: '03-06', primary: 5, secondary: 4 },
+        { label: '03-07', primary: 4, secondary: 3 },
+        { label: '03-08', primary: 4, secondary: 3 },
+      ],
+    },
+    '30d': {
+      badge: '暴露面收窄 42%',
+      primaryName: '公网暴露端点',
+      secondaryName: '内网高危暴露',
+      unit: '个',
+      points: [
+        { label: 'W1', primary: 14, secondary: 11 },
+        { label: 'W2', primary: 11, secondary: 9 },
+        { label: 'W3', primary: 7, secondary: 6 },
+        { label: 'W4', primary: 4, secondary: 3 },
+      ],
+    },
+  },
+};
+
 export interface LatestVulnIntel {
   id: string;
   cve: string;
@@ -144,10 +415,14 @@ export interface NewAssetItem {
   name: string;
   ip: string;
   os: string;
-  source: 'AGENT' | 'NDR' | '扫描' | '云同步';
+  osHost: string;
+  source: 'Agent 上报' | '流量嗅探' | '主动扫描' | '云 API 同步';
   criticality: '核心' | '重要' | '一般';
+  agentStatus: '在线' | '离线' | '未部署';
+  openPorts: number;
   discoveredAt: string;
   subnet: string;
+  owner: string;
 }
 
 export interface NewServiceItem {
@@ -159,8 +434,10 @@ export interface NewServiceItem {
   service: string;
   version: string;
   exposure: '公网暴露' | '内网可达' | '仅本地';
+  agentStatus: '在线' | '离线' | '未部署';
   highRiskPort: boolean;
   discoveredAt: string;
+  subnet: string;
 }
 
 export const LATEST_VULN_INTEL: LatestVulnIntel[] = [
@@ -254,7 +531,7 @@ export const PENDING_VERIFY_VULNS: PendingVerifyVuln[] = [
     fingerprint: 'OpenSSH',
     version: '8.9p1',
     hasPoc: false,
-    level: 'high',
+    level: 'key-vuln',
     discoveredAt: '2026-03-07 09:02',
     scanner: '指纹匹配（名称待补）',
     status: '待验证',
@@ -269,7 +546,7 @@ export const PENDING_VERIFY_VULNS: PendingVerifyVuln[] = [
     fingerprint: 'Unknown-HTTP',
     version: '未知',
     hasPoc: false,
-    level: 'urgent',
+    level: 'key-vuln',
     discoveredAt: '2026-03-07 08:48',
     scanner: 'AGENT 主动探测',
     status: '待验证',
@@ -314,7 +591,7 @@ export const PENDING_VERIFY_VULNS: PendingVerifyVuln[] = [
     fingerprint: 'nginx',
     version: '1.24.0',
     hasPoc: true,
-    level: 'high',
+    level: 'key-vuln',
     discoveredAt: '2026-03-06 22:31',
     scanner: '暴露面巡检',
     status: '待验证',
@@ -329,7 +606,7 @@ export const PENDING_VERIFY_VULNS: PendingVerifyVuln[] = [
     fingerprint: 'PAN-OS',
     version: '10.2.3',
     hasPoc: true,
-    level: 'urgent',
+    level: 'key-vuln',
     discoveredAt: '2026-03-06 19:08',
     scanner: '外部情报匹配',
     status: '待验证',
@@ -344,7 +621,7 @@ export const PENDING_VERIFY_VULNS: PendingVerifyVuln[] = [
     fingerprint: 'Microsoft RDP',
     version: '6.3.9600',
     hasPoc: false,
-    level: 'high',
+    level: 'key-vuln',
     discoveredAt: '2026-03-06 15:40',
     scanner: '端口+指纹复核',
     status: '误报',
@@ -514,41 +791,57 @@ export const NEW_ASSETS: NewAssetItem[] = [
     id: 'na-1',
     name: 'k8s-worker-node-29',
     ip: '10.48.12.29',
-    os: 'Ubuntu 22.04',
-    source: 'AGENT',
+    os: 'Ubuntu 22.04 LTS',
+    osHost: 'linux-ubuntu-2204',
+    source: 'Agent 上报',
     criticality: '重要',
+    agentStatus: '在线',
+    openPorts: 6,
     discoveredAt: '2026-03-07 09:05',
     subnet: '10.48.12.0/24',
+    owner: '容器平台组',
   },
   {
     id: 'na-2',
     name: 'cdn-edge-bj-07',
     ip: '203.0.113.77',
     os: 'CentOS 7.9',
-    source: 'NDR',
+    osHost: 'linux-centos-7.9',
+    source: '流量嗅探',
     criticality: '核心',
+    agentStatus: '未部署',
+    openPorts: 3,
     discoveredAt: '2026-03-07 08:26',
     subnet: '203.0.113.0/24',
+    owner: 'CDN 运维组',
   },
   {
     id: 'na-3',
     name: 'etl-flink-job-12',
     ip: '10.22.6.112',
-    os: 'Rocky 9.3',
-    source: '扫描',
+    os: 'Rocky Linux 9.3',
+    osHost: 'linux-rocky-9.3',
+    source: '主动扫描',
     criticality: '一般',
+    agentStatus: '离线',
+    openPorts: 5,
     discoveredAt: '2026-03-06 21:14',
     subnet: '10.22.6.0/24',
+    owner: '大数据组',
   },
   {
     id: 'na-4',
     name: 'oss-sync-gw-03',
     ip: '10.55.1.33',
     os: 'Alibaba Cloud Linux 3',
-    source: '云同步',
+    osHost: 'linux-alinux-3.0',
+    source: '云 API 同步',
     criticality: '重要',
+    agentStatus: '在线',
+    openPorts: 4,
     discoveredAt: '2026-03-06 17:48',
     subnet: '10.55.1.0/24',
+    owner: '存储平台组',
   },
 ];
 
@@ -562,8 +855,10 @@ export const NEW_SERVICES: NewServiceItem[] = [
     service: 'Apache Tomcat',
     version: '9.0.98',
     exposure: '公网暴露',
+    agentStatus: '在线',
     highRiskPort: false,
     discoveredAt: '2026-03-07 09:12',
+    subnet: '10.16.22.0/24',
   },
   {
     id: 'ns-2',
@@ -574,8 +869,10 @@ export const NEW_SERVICES: NewServiceItem[] = [
     service: 'Redis',
     version: '6.2.14',
     exposure: '内网可达',
+    agentStatus: '在线',
     highRiskPort: true,
     discoveredAt: '2026-03-07 08:51',
+    subnet: '10.40.2.0/24',
   },
   {
     id: 'ns-3',
@@ -586,8 +883,10 @@ export const NEW_SERVICES: NewServiceItem[] = [
     service: 'RDP',
     version: 'Windows Server 2012',
     exposure: '内网可达',
+    agentStatus: '未部署',
     highRiskPort: true,
     discoveredAt: '2026-03-07 08:20',
+    subnet: '10.30.5.0/24',
   },
   {
     id: 'ns-4',
@@ -598,8 +897,10 @@ export const NEW_SERVICES: NewServiceItem[] = [
     service: 'HTTPS / GlobalProtect',
     version: 'PAN-OS 10.2',
     exposure: '公网暴露',
+    agentStatus: '未部署',
     highRiskPort: false,
     discoveredAt: '2026-03-06 23:06',
+    subnet: '203.0.113.0/24',
   },
   {
     id: 'ns-5',
@@ -610,8 +911,10 @@ export const NEW_SERVICES: NewServiceItem[] = [
     service: 'Elasticsearch',
     version: '7.17.21',
     exposure: '内网可达',
+    agentStatus: '在线',
     highRiskPort: true,
     discoveredAt: '2026-03-06 20:33',
+    subnet: '10.20.8.0/24',
   },
 ];
 
@@ -621,10 +924,15 @@ export interface HighRiskVulnRow {
   title: string;
   level: VulnLevel;
   cvss: number;
+  hasExp: boolean;
+  component: string;
+  businessUnit: string;
   assetIp: string;
   assetPort: number;
   assetName: string;
   owner: string;
+  ruleAction: '暂无规则' | '告警' | '阻断';
+  lifecycleState: '未处置' | '已下发规则' | '修复中' | '暴露面已收敛';
   status: '未处置' | '修复中' | '已修复' | '已忽略';
   firstSeen: string;
   exposure: '公网暴露' | '内网' | '未知';
@@ -678,21 +986,30 @@ export interface HighRiskPortRow {
   port: number;
   protocol: 'TCP' | 'UDP';
   service: string;
+  version: string;
   portType: string;
   exposure: '公网暴露' | '内网可达' | '仅本地';
+  agentInstalled: boolean;
   linkedVulns: number;
+  businessUnit: string;
   owner: string;
+  reason: string;
   status: '暴露中' | '已收敛' | '白名单';
 }
 
 export interface WeakPasswordRow {
   id: string;
+  title: string;
   assetIp: string;
   hostname: string;
+  protocol: string;
   service: string;
   account: string;
+  maskedSecret: string;
   strength: '极弱' | '弱' | '可猜测';
+  notified: boolean;
   lastProbe: string;
+  businessUnit: string;
   owner: string;
   status: '待整改' | '整改中' | '已整改';
 }
@@ -700,9 +1017,11 @@ export interface WeakPasswordRow {
 export interface AttackSurfaceRow {
   id: string;
   ip: string;
+  hostname: string;
   port: number;
   protocol: 'TCP' | 'UDP';
   service: string;
+  agentStatus: '在线' | '离线' | '未部署';
   keyVulnCount: number;
   vulnCount: number;
   weakPasswordCount: number;
@@ -720,10 +1039,15 @@ export const HIGH_RISK_VULNS: HighRiskVulnRow[] = [
     title: 'Tomcat Partial PUT RCE',
     level: 'key-vuln',
     cvss: 9.8,
+    hasExp: true,
+    component: 'Apache Tomcat 9.0.98',
+    businessUnit: '交易核心域',
     assetIp: '10.16.22.41',
     assetPort: 8080,
     assetName: 'web-tomcat-prod-03',
     owner: '应用运维一组',
+    ruleAction: '暂无规则',
+    lifecycleState: '未处置',
     status: '未处置',
     firstSeen: '2026-03-07',
     exposure: '公网暴露',
@@ -735,10 +1059,15 @@ export const HIGH_RISK_VULNS: HighRiskVulnRow[] = [
     title: 'Log4Shell',
     level: 'key-vuln',
     cvss: 10,
+    hasExp: true,
+    component: 'Apache Log4j 2.14.1',
+    businessUnit: '账务结算域',
     assetIp: '10.20.8.17',
     assetPort: 8443,
     assetName: 'billing-api-07',
     owner: '计费研发',
+    ruleAction: '阻断',
+    lifecycleState: '已下发规则',
     status: '修复中',
     firstSeen: '2026-03-05',
     exposure: '内网',
@@ -748,12 +1077,17 @@ export const HIGH_RISK_VULNS: HighRiskVulnRow[] = [
     id: 'hv-3',
     cve: 'CVE-2024-3400',
     title: 'PAN-OS Command Injection',
-    level: 'urgent',
+    level: 'key-vuln',
     cvss: 9.8,
+    hasExp: true,
+    component: 'PAN-OS 10.2.3',
+    businessUnit: '边界接入域',
     assetIp: '203.0.113.22',
     assetPort: 443,
     assetName: 'vpn-gateway-01',
     owner: '网络组',
+    ruleAction: '告警',
+    lifecycleState: '未处置',
     status: '未处置',
     firstSeen: '2026-03-06',
     exposure: '公网暴露',
@@ -763,27 +1097,36 @@ export const HIGH_RISK_VULNS: HighRiskVulnRow[] = [
     id: 'hv-4',
     cve: 'CVE-2017-0144',
     title: 'EternalBlue SMB',
-    level: 'high',
+    level: 'key-vuln',
     cvss: 8.1,
+    hasExp: true,
+    component: 'Windows SMBv1',
+    businessUnit: '办公跳板域',
     assetIp: '10.30.5.66',
     assetPort: 445,
     assetName: 'jump-win2012-01',
     owner: '桌面运维',
+    ruleAction: '暂无规则',
+    lifecycleState: '未处置',
     status: '未处置',
     firstSeen: '2026-03-02',
     exposure: '内网',
-    // 无关联规则
   },
   {
     id: 'hv-5',
     cve: 'CVE-2022-22965',
     title: 'Spring4Shell',
-    level: 'urgent',
+    level: 'key-vuln',
     cvss: 9.8,
+    hasExp: false,
+    component: 'Spring Framework 5.3.17',
+    businessUnit: 'CRM 业务域',
     assetIp: '10.22.6.44',
     assetPort: 8080,
     assetName: 'crm-spring-02',
     owner: '业务中台',
+    ruleAction: '阻断',
+    lifecycleState: '暴露面已收敛',
     status: '已忽略',
     firstSeen: '2026-02-28',
     exposure: '内网',
@@ -795,10 +1138,15 @@ export const HIGH_RISK_VULNS: HighRiskVulnRow[] = [
     title: 'ActiveMQ RCE',
     level: 'key-vuln',
     cvss: 9.8,
+    hasExp: true,
+    component: 'Apache ActiveMQ 5.15.9',
+    businessUnit: '消息中台域',
     assetIp: '10.40.9.12',
     assetPort: 61616,
     assetName: 'mq-activemq-01',
     owner: '中间件组',
+    ruleAction: '告警',
+    lifecycleState: '修复中',
     status: '修复中',
     firstSeen: '2026-03-01',
     exposure: '内网',
@@ -808,27 +1156,36 @@ export const HIGH_RISK_VULNS: HighRiskVulnRow[] = [
     id: 'hv-7',
     cve: 'CVE-2025-27891',
     title: '',
-    level: 'high',
+    level: 'key-vuln',
     cvss: 8.6,
+    hasExp: false,
+    component: 'OpenSSH 8.9p1',
+    businessUnit: '基础运维域',
     assetIp: '10.18.4.21',
     assetPort: 22,
     assetName: 'ops-bastion-02',
     owner: '运维安全',
+    ruleAction: '暂无规则',
+    lifecycleState: '未处置',
     status: '未处置',
     firstSeen: '2026-03-07',
     exposure: '内网',
-    // 无关联规则
   },
   {
     id: 'hv-8',
     cve: '',
     title: '未知中间件反序列化风险',
-    level: 'urgent',
+    level: 'key-vuln',
     cvss: 9.1,
+    hasExp: false,
+    component: 'Redis / Lua 模块',
+    businessUnit: '缓存中台域',
     assetIp: '10.40.2.88',
     assetPort: 6379,
     assetName: 'cache-redis-04',
     owner: '中间件组',
+    ruleAction: '暂无规则',
+    lifecycleState: '未处置',
     status: '未处置',
     firstSeen: '2026-03-07',
     exposure: '内网',
@@ -844,10 +1201,14 @@ export const HIGH_RISK_PORTS: HighRiskPortRow[] = [
     port: 6379,
     protocol: 'TCP',
     service: 'Redis',
+    version: '6.2.14',
     portType: '缓存中间件',
     exposure: '内网可达',
+    agentInstalled: true,
     linkedVulns: 2,
+    businessUnit: '缓存中台域',
     owner: '中间件组',
+    reason: '内网全通未配置白名单，易引发未授权与横向利用',
     status: '暴露中',
   },
   {
@@ -857,10 +1218,14 @@ export const HIGH_RISK_PORTS: HighRiskPortRow[] = [
     port: 3389,
     protocol: 'TCP',
     service: 'RDP',
+    version: 'Windows Server 2012',
     portType: '远程管理',
     exposure: '内网可达',
+    agentInstalled: false,
     linkedVulns: 1,
+    businessUnit: '办公跳板域',
     owner: '桌面运维',
+    reason: '远程桌面暴露在跨网段访问区，存在凭证爆破风险',
     status: '暴露中',
   },
   {
@@ -870,10 +1235,14 @@ export const HIGH_RISK_PORTS: HighRiskPortRow[] = [
     port: 9200,
     protocol: 'TCP',
     service: 'Elasticsearch',
+    version: '7.17.21',
     portType: '数据库',
     exposure: '内网可达',
+    agentInstalled: true,
     linkedVulns: 3,
+    businessUnit: '账务结算域',
     owner: '计费研发',
+    reason: 'ES REST 接口未收敛访问源，关联多个高危组件漏洞',
     status: '暴露中',
   },
   {
@@ -883,10 +1252,14 @@ export const HIGH_RISK_PORTS: HighRiskPortRow[] = [
     port: 445,
     protocol: 'TCP',
     service: 'SMB',
+    version: 'SMBv1/v2',
     portType: '文件共享',
     exposure: '公网暴露',
+    agentInstalled: false,
     linkedVulns: 4,
+    businessUnit: '边界接入域',
     owner: '网络组',
+    reason: '高危文件共享端口直接暴露于公网边界',
     status: '暴露中',
   },
   {
@@ -896,10 +1269,14 @@ export const HIGH_RISK_PORTS: HighRiskPortRow[] = [
     port: 3306,
     protocol: 'TCP',
     service: 'MySQL',
+    version: '8.0.34',
     portType: '数据库',
     exposure: '内网可达',
+    agentInstalled: true,
     linkedVulns: 1,
+    businessUnit: '交易核心域',
     owner: 'DBA',
+    reason: '已完成核心应用节点白名单微隔离收敛',
     status: '已收敛',
   },
   {
@@ -909,10 +1286,14 @@ export const HIGH_RISK_PORTS: HighRiskPortRow[] = [
     port: 2379,
     protocol: 'TCP',
     service: 'etcd',
+    version: '3.5.10',
     portType: '容器编排',
     exposure: '仅本地',
+    agentInstalled: true,
     linkedVulns: 0,
+    businessUnit: '容器平台域',
     owner: '容器平台',
+    reason: '已加入控制平面内部安全基线白名单',
     status: '白名单',
   },
 ];
@@ -920,56 +1301,81 @@ export const HIGH_RISK_PORTS: HighRiskPortRow[] = [
 export const WEAK_PASSWORDS: WeakPasswordRow[] = [
   {
     id: 'wp-1',
+    title: 'Redis 未授权 / 极弱认证口令',
     assetIp: '10.40.2.88',
     hostname: 'cache-redis-04',
+    protocol: 'RESP / TCP',
     service: 'Redis',
     account: 'default',
+    maskedSecret: 're****23',
     strength: '极弱',
+    notified: false,
     lastProbe: '2026-03-07 07:20',
+    businessUnit: '缓存中台域',
     owner: '中间件组',
     status: '待整改',
   },
   {
     id: 'wp-2',
+    title: 'MySQL Root 弱口令',
     assetIp: '10.16.8.55',
     hostname: 'db-mysql-prod-02',
+    protocol: 'MySQL',
     service: 'MySQL',
     account: 'root',
+    maskedSecret: 'my****88',
     strength: '弱',
+    notified: true,
     lastProbe: '2026-03-06 22:11',
+    businessUnit: '交易核心域',
     owner: 'DBA',
     status: '整改中',
   },
   {
     id: 'wp-3',
+    title: 'Windows RDP 可猜测密码',
     assetIp: '10.30.5.66',
     hostname: 'jump-win2012-01',
+    protocol: 'RDP',
     service: 'RDP',
     account: 'Administrator',
+    maskedSecret: 'Ad****20',
     strength: '可猜测',
+    notified: false,
     lastProbe: '2026-03-06 18:40',
+    businessUnit: '办公跳板域',
     owner: '桌面运维',
     status: '待整改',
   },
   {
     id: 'wp-4',
+    title: 'SSH 运维账户弱口令',
     assetIp: '10.22.6.112',
     hostname: 'etl-flink-job-12',
+    protocol: 'SSH',
     service: 'SSH',
     account: 'admin',
+    maskedSecret: 'ad****26',
     strength: '弱',
+    notified: true,
     lastProbe: '2026-03-05 14:02',
+    businessUnit: '大数据域',
     owner: '大数据组',
     status: '已整改',
   },
   {
     id: 'wp-5',
+    title: 'Tomcat 管理后台默认弱口令',
     assetIp: '172.18.3.90',
     hostname: 'edge-nginx-02',
+    protocol: 'HTTP',
     service: 'Tomcat Manager',
     account: 'tomcat',
+    maskedSecret: 'to****at',
     strength: '极弱',
+    notified: false,
     lastProbe: '2026-03-05 09:33',
+    businessUnit: '交易接入域',
     owner: '应用运维一组',
     status: '待整改',
   },
@@ -979,9 +1385,11 @@ export const ATTACK_SURFACE_ROWS: AttackSurfaceRow[] = [
   {
     id: 'as-1',
     ip: '203.0.113.10',
+    hostname: 'edge-fw-01',
     port: 445,
     protocol: 'TCP',
     service: 'SMB',
+    agentStatus: '未部署',
     keyVulnCount: 2,
     vulnCount: 4,
     weakPasswordCount: 0,
@@ -994,9 +1402,11 @@ export const ATTACK_SURFACE_ROWS: AttackSurfaceRow[] = [
   {
     id: 'as-2',
     ip: '10.16.22.41',
+    hostname: 'web-tomcat-prod-03',
     port: 8080,
     protocol: 'TCP',
     service: 'Tomcat',
+    agentStatus: '在线',
     keyVulnCount: 1,
     vulnCount: 5,
     weakPasswordCount: 1,
@@ -1009,9 +1419,11 @@ export const ATTACK_SURFACE_ROWS: AttackSurfaceRow[] = [
   {
     id: 'as-3',
     ip: '203.0.113.22',
+    hostname: 'vpn-gateway-01',
     port: 443,
     protocol: 'TCP',
     service: 'GlobalProtect',
+    agentStatus: '未部署',
     keyVulnCount: 1,
     vulnCount: 2,
     weakPasswordCount: 0,
@@ -1024,9 +1436,11 @@ export const ATTACK_SURFACE_ROWS: AttackSurfaceRow[] = [
   {
     id: 'as-4',
     ip: '10.40.2.88',
+    hostname: 'cache-redis-04',
     port: 6379,
     protocol: 'TCP',
     service: 'Redis',
+    agentStatus: '在线',
     keyVulnCount: 0,
     vulnCount: 2,
     weakPasswordCount: 1,
@@ -1039,9 +1453,11 @@ export const ATTACK_SURFACE_ROWS: AttackSurfaceRow[] = [
   {
     id: 'as-5',
     ip: '10.20.8.17',
+    hostname: 'billing-api-07',
     port: 9200,
     protocol: 'TCP',
     service: 'Elasticsearch',
+    agentStatus: '在线',
     keyVulnCount: 1,
     vulnCount: 3,
     weakPasswordCount: 0,
@@ -1054,9 +1470,11 @@ export const ATTACK_SURFACE_ROWS: AttackSurfaceRow[] = [
   {
     id: 'as-6',
     ip: '10.30.5.66',
+    hostname: 'jump-win2012-01',
     port: 3389,
     protocol: 'TCP',
     service: 'RDP',
+    agentStatus: '未部署',
     keyVulnCount: 1,
     vulnCount: 1,
     weakPasswordCount: 1,
@@ -1069,9 +1487,11 @@ export const ATTACK_SURFACE_ROWS: AttackSurfaceRow[] = [
   {
     id: 'as-7',
     ip: '203.0.113.77',
+    hostname: 'cdn-edge-bj-07',
     port: 80,
     protocol: 'TCP',
     service: 'HTTP',
+    agentStatus: '离线',
     keyVulnCount: 0,
     vulnCount: 1,
     weakPasswordCount: 0,
