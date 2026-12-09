@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ChevronDown, Loader2 } from 'lucide-react';
 
@@ -202,23 +203,58 @@ export function AegisSplitButton({
 }) {
   const prefersReducedMotion = useReducedMotion();
   const [open, setOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number; openUp: boolean }>({
+    top: 0,
+    left: 0,
+    openUp: false,
+  });
   const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
+
+    const updatePosition = () => {
+      const trigger = ref.current;
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      const menuWidth = 256;
+      const estMenuHeight = Math.min(320, 44 + menuItems.length * 58);
+      const openUp =
+        window.innerHeight - rect.bottom < estMenuHeight + 12 && rect.top > estMenuHeight;
+      setMenuPos({
+        top: openUp ? rect.top - 6 : rect.bottom + 6,
+        left: Math.max(
+          12,
+          Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12),
+        ),
+        openUp,
+      });
+    };
+
+    updatePosition();
+
     const close = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (ref.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
     };
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
+    const handleDismiss = () => setOpen(false);
+
     document.addEventListener('mousedown', close);
     document.addEventListener('keydown', handleEsc);
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', handleDismiss, true);
     return () => {
       document.removeEventListener('mousedown', close);
       document.removeEventListener('keydown', handleEsc);
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', handleDismiss, true);
     };
-  }, [open]);
+  }, [open, menuItems.length]);
 
   const isPrimary = variant === 'primary';
   const normalItems = menuItems.filter((m) => !m.danger);
@@ -262,78 +298,100 @@ export function AegisSplitButton({
         </button>
       </div>
 
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={prefersReducedMotion ? false : { opacity: 0, y: -4, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4, scale: 0.97 }}
-            transition={{ duration: 0.14 }}
-            className="absolute left-0 top-full mt-1.5 w-64 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-slate-200/90 dark:border-slate-700/80 shadow-[0_18px_40px_-10px_rgba(15,23,42,0.18)] dark:shadow-[0_22px_48px_-10px_rgba(0,0,0,0.8)] p-1.5 z-40 text-left"
-          >
-            {menuHeader && (
-              <div className="px-3 py-1.5 text-[11px] font-medium text-slate-400 dark:text-slate-500 select-none">
-                {menuHeader}
-              </div>
-            )}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {open && (
+              <motion.div
+                ref={menuRef}
+                role="menu"
+                initial={
+                  prefersReducedMotion
+                    ? false
+                    : { opacity: 0, y: menuPos.openUp ? 4 : -4, scale: 0.97 }
+                }
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={
+                  prefersReducedMotion
+                    ? undefined
+                    : { opacity: 0, y: menuPos.openUp ? 4 : -4, scale: 0.97 }
+                }
+                transition={{ duration: 0.14 }}
+                style={{
+                  position: 'fixed',
+                  top: menuPos.top,
+                  left: menuPos.left,
+                  transform: menuPos.openUp ? 'translateY(-100%)' : undefined,
+                }}
+                className="w-64 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl border border-slate-200/90 dark:border-slate-700/80 shadow-[0_18px_40px_-10px_rgba(15,23,42,0.18)] dark:shadow-[0_22px_48px_-10px_rgba(0,0,0,0.8)] p-1.5 z-[9999] text-left"
+              >
+                {menuHeader && (
+                  <div className="px-3 py-1.5 text-[11px] font-medium text-slate-400 dark:text-slate-500 select-none">
+                    {menuHeader}
+                  </div>
+                )}
 
-            <div className="space-y-0.5">
-              {normalItems.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  disabled={m.disabled}
-                  onClick={() => {
-                    setOpen(false);
-                    m.onClick();
-                  }}
-                  className="w-full flex items-start gap-2.5 px-3 py-2 rounded-xl text-left transition-colors hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] disabled:opacity-45 disabled:pointer-events-none"
-                >
-                  {m.icon && (
-                    <span className="mt-0.5 text-slate-500 dark:text-slate-400 shrink-0">
-                      {m.icon}
-                    </span>
-                  )}
-                  <span className="min-w-0">
-                    <span className="block text-[13px] font-medium text-slate-800 dark:text-slate-100">
-                      {m.label}
-                    </span>
-                    {m.description && (
-                      <span className="block text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 leading-snug">
-                        {m.description}
+                <div className="space-y-0.5">
+                  {normalItems.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="menuitem"
+                      disabled={m.disabled}
+                      onClick={() => {
+                        setOpen(false);
+                        m.onClick();
+                      }}
+                      className="w-full flex items-start gap-2.5 px-3 py-2 rounded-xl text-left transition-colors hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] disabled:opacity-45 disabled:pointer-events-none"
+                    >
+                      {m.icon && (
+                        <span className="mt-0.5 text-slate-500 dark:text-slate-400 shrink-0">
+                          {m.icon}
+                        </span>
+                      )}
+                      <span className="min-w-0">
+                        <span className="block text-[13px] font-medium text-slate-800 dark:text-slate-100">
+                          {m.label}
+                        </span>
+                        {m.description && (
+                          <span className="block text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 leading-snug">
+                            {m.description}
+                          </span>
+                        )}
                       </span>
-                    )}
-                  </span>
-                </button>
-              ))}
-            </div>
+                    </button>
+                  ))}
+                </div>
 
-            {dangerItems.length > 0 && normalItems.length > 0 && (
-              <div className="my-1.5 mx-2 h-px bg-slate-200/75 dark:bg-white/[0.07]" />
-            )}
+                {dangerItems.length > 0 && normalItems.length > 0 && (
+                  <div className="my-1.5 mx-2 h-px bg-slate-200/75 dark:bg-white/[0.07]" />
+                )}
 
-            {dangerItems.length > 0 && (
-              <div className="space-y-0.5">
-                {dangerItems.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    disabled={m.disabled}
-                    onClick={() => {
-                      setOpen(false);
-                      m.onClick();
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/[0.08] dark:hover:bg-rose-500/[0.14] transition-colors disabled:opacity-45 disabled:pointer-events-none"
-                  >
-                    {m.icon && <span className="shrink-0">{m.icon}</span>}
-                    <span>{m.label}</span>
-                  </button>
-                ))}
-              </div>
+                {dangerItems.length > 0 && (
+                  <div className="space-y-0.5">
+                    {dangerItems.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        role="menuitem"
+                        disabled={m.disabled}
+                        onClick={() => {
+                          setOpen(false);
+                          m.onClick();
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/[0.08] dark:hover:bg-rose-500/[0.14] transition-colors disabled:opacity-45 disabled:pointer-events-none"
+                      >
+                        {m.icon && <span className="shrink-0">{m.icon}</span>}
+                        <span>{m.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </motion.div>
             )}
-          </motion.div>
+          </AnimatePresence>,
+          document.body,
         )}
-      </AnimatePresence>
     </div>
   );
 }

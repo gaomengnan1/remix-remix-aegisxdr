@@ -99,7 +99,6 @@ import {
   AgentStatusCell,
   AssetEndpointCell,
   CveCodeCell,
-  CvssScoreCell,
   DiscoveryKindCell,
   ExposureBoundaryCell,
   IntelSeverityTag,
@@ -541,11 +540,11 @@ export function WorkbenchView() {
       {
         id: 'high-risk-vulns',
         label: '关键漏洞',
-        hint: '对齐关键漏洞字段，展示 CVSS、EXP 标识、规则状态与生命周期',
+        hint: '对齐关键漏洞字段，展示规则状态与修复生命周期',
         searchPlaceholder: '搜索 CVE / 漏洞 / 组件 / IP...',
         count: openVulnAll.length,
         icon: ShieldAlert,
-        quickFilterLabel: '仅看含 EXP',
+        quickFilterLabel: '仅看未处置',
       },
       {
         id: 'high-risk-ports',
@@ -697,7 +696,7 @@ export function WorkbenchView() {
   const filteredHighVulns = useMemo(
     () =>
       openVulnAll.filter((r) => {
-        if (quickFilterOnly && !r.hasExp) return false;
+        if (quickFilterOnly && r.status !== '未处置') return false;
         const tier: 'high-tier' | 'mid-tier' | 'low-tier' =
           r.level === 'key-vuln' || r.level === 'urgent'
             ? 'high-tier'
@@ -1155,11 +1154,17 @@ export function WorkbenchView() {
               icon: <Monitor className="w-3.5 h-3.5 text-slate-400" />,
             },
             {
-              label: 'CVSS 与 EXP',
-              value: `CVSS ${row.cvss.toFixed(1)}`,
-              subValue: row.hasExp ? '含公开 EXP · 优先级高' : '暂未见公开 EXP',
-              mono: true,
-              toneClass: row.hasExp ? 'text-rose-600 dark:text-rose-400' : undefined,
+              label: '修复状态',
+              value: row.status,
+              subValue: `生命周期：${row.lifecycleState}`,
+              toneClass:
+                row.status === '未处置'
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : row.status === '修复中'
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : row.status === '已修复'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : undefined,
               icon: <Activity className="w-3.5 h-3.5 text-slate-400" />,
             },
             {
@@ -1178,7 +1183,7 @@ export function WorkbenchView() {
                   : row.ruleAction === '告警'
                     ? 'text-amber-600 dark:text-amber-400'
                     : undefined,
-              icon: <ShieldCheck className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <ShieldCheck className="w-3.5 h-3.5" />,
             },
           ],
           adviceSteps: [
@@ -1761,28 +1766,42 @@ export function WorkbenchView() {
       }
 
       case 'high-risk-vulns': {
-        const expCnt = openVulnAll.filter((r) => r.hasExp).length;
+        const vulnUniverse = HIGH_RISK_VULNS.map((v) => {
+          const deployed = deployedVulnRules[v.id];
+          if (!deployed) return v;
+          return {
+            ...v,
+            ruleAction: (deployed === 'reject' ? '阻断' : '告警') as HighRiskVulnRow['ruleAction'],
+            lifecycleState: '已下发规则' as const,
+          };
+        });
+        const fixedAll = vulnUniverse.filter((r) => r.status === '已修复');
+        const unfixedAll = vulnUniverse.filter(
+          (r) => r.status === '未处置' || r.status === '修复中',
+        );
         const ruleApplied = openVulnAll.filter((r) => r.ruleAction !== '暂无规则').length;
         const unpatched = openVulnAll.filter((r) => r.status === '未处置').length;
         const fixing = openVulnAll.filter((r) => r.status === '修复中').length;
-        const maxCvss = openVulnAll.reduce((m, r) => Math.max(m, r.cvss), 0);
+        const fixRate = Math.round(
+          (fixedAll.length / Math.max(1, fixedAll.length + unfixedAll.length)) * 100,
+        );
 
-        donutPct = Math.round((ruleApplied / Math.max(1, openVulnAll.length)) * 100);
-        donutLabel = '规则下发';
+        donutPct = fixRate;
+        donutLabel = '已修复率';
         gaugeTone = 'rose';
         overviewTitle = '关键漏洞防线与闭环概览';
         breakdown = [
           {
-            label: '含公开 EXP',
-            count: expCnt,
-            barClass: 'bg-rose-500 dark:bg-rose-400',
-            accentTextClass: 'text-rose-600 dark:text-rose-400',
+            label: '已修复',
+            count: fixedAll.length,
+            barClass: 'bg-emerald-500 dark:bg-emerald-400',
+            accentTextClass: 'text-emerald-600 dark:text-emerald-400',
           },
           {
             label: '已下发规则',
             count: ruleApplied,
-            barClass: 'bg-emerald-500 dark:bg-emerald-400',
-            accentTextClass: 'text-emerald-600 dark:text-emerald-400',
+            barClass: 'bg-sky-500 dark:bg-sky-400',
+            accentTextClass: 'text-sky-600 dark:text-sky-400',
           },
           {
             label: '未处置漏洞',
@@ -1797,40 +1816,51 @@ export function WorkbenchView() {
         ];
         throughputLabel = '待闭环总数';
         throughputValue = `${openVulnAll.length} 项`;
-        throughputDelta = `峰值 ${maxCvss.toFixed(1)}`;
+        throughputDelta = `未修复 ${unfixedAll.length}`;
         throughputPositive = false;
 
-        const cvssBuckets = [
-          { label: '10.0', match: (v: number) => v >= 10 },
-          { label: '9.5~9.9', match: (v: number) => v >= 9.5 && v < 10 },
-          { label: '9.0~9.4', match: (v: number) => v >= 9.0 && v < 9.5 },
-          { label: '< 9.0', match: (v: number) => v < 9.0 },
-        ].map((b) => {
-          const items = openVulnAll.filter((r) => b.match(r.cvss));
-          const withExp = items.filter((r) => r.hasExp).length;
-          return {
-            label: b.label,
-            primary: withExp,
-            secondary: items.length - withExp,
-            total: items.length,
-          };
-        });
+        const fixTrendPoints =
+          analyticsRange === '1d'
+            ? [
+                { label: '00:00', primary: 8, secondary: 1 },
+                { label: '04:00', primary: 8, secondary: 1 },
+                { label: '08:00', primary: 9, secondary: 1 },
+                { label: '12:00', primary: 8, secondary: 2 },
+                { label: '16:00', primary: 7, secondary: 2 },
+                { label: '20:00', primary: unfixedAll.length, secondary: fixedAll.length },
+              ]
+            : analyticsRange === '7d'
+              ? [
+                  { label: '03-02', primary: 11, secondary: 1 },
+                  { label: '03-03', primary: 10, secondary: 1 },
+                  { label: '03-04', primary: 10, secondary: 2 },
+                  { label: '03-05', primary: 9, secondary: 2 },
+                  { label: '03-06', primary: 8, secondary: 2 },
+                  { label: '03-07', primary: 7, secondary: 3 },
+                  { label: '03-08', primary: unfixedAll.length, secondary: fixedAll.length },
+                ]
+              : [
+                  { label: 'W1', primary: 14, secondary: 1 },
+                  { label: 'W2', primary: 12, secondary: 2 },
+                  { label: 'W3', primary: 9, secondary: 2 },
+                  { label: 'W4', primary: unfixedAll.length, secondary: fixedAll.length },
+                ];
 
         chart = {
-          mode: 'bucket-bars',
-          title: 'CVSS 评分区间与 EXP 利用分布',
-          subtitle: `${rangeSubtext} · 点击或悬停查看 EXP 占比`,
+          mode: 'dual-trend',
+          title: '修复状态趋势',
+          subtitle: `${rangeSubtext} · 对比未修复与已修复`,
           badge:
             analyticsRange === '1d'
-              ? '24h 新增 2 项'
+              ? `已修复 ${fixedAll.length} 项`
               : analyticsRange === '7d'
-                ? '7 日含 EXP 5 项'
-                : '30 日闭环 18 项',
-          primaryName: '含公开 EXP',
-          secondaryName: '无 EXP',
+                ? `修复率 ${fixRate}%`
+                : `累计已修复 ${fixedAll.length} 项`,
+          primaryName: '未修复',
+          secondaryName: '已修复',
           unit: '项',
           tone: 'rose',
-          buckets: cvssBuckets,
+          points: fixTrendPoints,
         };
 
         const blockRuleCnt = openVulnAll.filter((r) => r.ruleAction === '阻断').length;
@@ -2090,6 +2120,7 @@ export function WorkbenchView() {
     weakAll,
     surfaceAll,
     analyticsRange,
+    deployedVulnRules,
   ]);
 
   // 当前队列对应的 AegisTable 列与操作（字段对齐各所属页面，按列语义区分样式）
@@ -2592,12 +2623,26 @@ export function WorkbenchView() {
             ),
           },
           {
-            key: 'cvss',
-            header: '级别 / CVSS',
+            key: 'level',
+            header: '风险等级',
+            render: (r) => <VulnLevelTag level={r.level} />,
+          },
+          {
+            key: 'status',
+            header: '修复状态',
             render: (r) => (
-              <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                <VulnLevelTag level={r.level} />
-                <CvssScoreCell cvss={r.cvss} hasExp={r.hasExp} />
+              <span
+                className={`inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium leading-none whitespace-nowrap ${
+                  r.status === '未处置'
+                    ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                    : r.status === '修复中'
+                      ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                      : r.status === '已修复'
+                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-300'
+                }`}
+              >
+                {r.status}
               </span>
             ),
           },
