@@ -115,7 +115,7 @@ function AppShell() {
   const renderPageContent = () => {
     switch (activePrimaryId) {
       case 'workbench':
-        return <WorkbenchView />;
+        return <WorkbenchView onNavigate={handleNavigate} />;
       case 'risk-governance':
         return (
           <RiskGovernanceView

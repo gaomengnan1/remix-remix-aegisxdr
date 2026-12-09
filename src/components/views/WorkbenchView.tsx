@@ -1,14 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  AlertCircle,
   AlertTriangle,
   BellRing,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
   Cpu,
   Database,
+  Eye,
   FileWarning,
   Fingerprint,
   FlaskConical,
@@ -16,25 +19,34 @@ import {
   KeyRound,
   Layers,
   Link2,
+  Loader2,
   Monitor,
   Play,
   Radar,
+  RotateCcw,
   ScanSearch,
   Search,
   Server,
   ShieldAlert,
   ShieldBan,
   ShieldCheck,
+  ShieldOff,
   SlidersHorizontal,
   Sparkles,
   Square,
+  Telescope,
   UserCheck,
+  Zap,
 } from 'lucide-react';
+import {
+  buildPendingIngestRecord,
+  buildPocOutcome,
+  formatVerifyTimestamp,
+  getPendingDisplayName,
+} from '../../utils/pendingVerifyHelpers';
 import type { BaselineAccessRelation } from '../../data/baselineLearning';
 import {
   getAccessGraph,
-  getPortConvergeTarget,
-  resolvePortConvergeId,
   type AccessAnalyzeGraph,
 } from '../../data/assetAccessGraph';
 import {
@@ -62,10 +74,16 @@ import {
   WORKBENCH_TAB_SERIES,
   type WorkbenchTrafficRange,
 } from '../../data/workbenchData';
-import type { VulnIntelRecord } from '../../data/vulnIntel';
+import {
+  ExploitAlertRecord,
+  getSourceHostAgentMeta,
+  ScanRealtimeLog,
+  SourceHostAgentMeta,
+} from '../../data/threatModuleData';
+import { PrimaryMenuId, SecondaryMenuId } from '../../types/navigation';
 import { useRiskDiscovery } from '../../context/RiskDiscoveryContext';
 import { ScanScheduleMode, ScanTabType, ScanTaskRecord } from '../../types/aegis';
-import { VulnLevelText } from '../common/SecurityPrimitives';
+import { VulnLevel, VulnLevelText } from '../common/SecurityPrimitives';
 import {
   AegisButton,
   AegisDrawer,
@@ -84,7 +102,24 @@ import type { IngestTarget } from '../../data/assetIngestData';
 import { AccessAnalyzeModal } from './workbench/AccessAnalyzeModal';
 import { AssetIngestModal } from './workbench/AssetIngestModal';
 import { LearningScopeModal } from './workbench/LearningScopeModal';
-import { PortConvergeModal } from './workbench/PortConvergeModal';
+import {
+  MicroSegmentationDrawer,
+  type ConvergenceMethod,
+  type ConvergenceOutcomeStats,
+  type MicroSegTargetAsset,
+} from './MicroSegmentationDrawer';
+import {
+  microSegPolicyKey,
+  normalizePolicySource,
+  type MicroSegDispatch,
+  type MicroSegPolicy,
+  type MicroSegPolicyInput,
+} from './microSegPolicies';
+import {
+  buildInitialWorkbenchMicroSegPolicies,
+  buildWorkbenchMicroSegTarget,
+  resolveWorkbenchConvergeId,
+} from '../../utils/workbenchMicroSegHelpers';
 import { SourceEgressAnalyzeModal } from './workbench/SourceEgressAnalyzeModal';
 import { VulnRuleDeployModal } from './workbench/VulnRuleDeployModal';
 import {
@@ -106,22 +141,32 @@ import {
   CveCodeCell,
   DiscoveryKindCell,
   ExposureBoundaryCell,
-  IntelSeverityTag,
   NotifyStatusCell,
   PasswordStrengthMeter,
   PocCapabilityCell,
   PolicyActionSensorCell,
   RuleActionCell,
+  ThreatActionResultCell,
+  ThreatKindCell,
+  ThreatSourceCell,
+  ThreatStatusCell,
   VerifyStatusCell,
   VulnLevelTag,
 } from './workbench/WorkbenchTableCells';
-import { useThreatEngine } from '../../context/ThreatEngineContext';
+import { ScanDispositionStatus, useThreatEngine } from '../../context/ThreatEngineContext';
+import {
+  ExploitAlertDetailDrawer,
+  type ExploitAlertGroup,
+  ExploitLinkageModal,
+} from './threat/ExploitAlertDetailDrawer';
+import { ScanAlertDetailDrawer, ScanDispositionModal } from './threat/ScanAlertDetailDrawer';
+import { ScanWhitelistDrawer } from './threat/ScanWhitelistDrawer';
 import { ScanTaskModals } from './scan-task/ScanTaskModals';
 import { DEFAULT_PORT_LIST, formatDateTime, SCAN_CATEGORIES } from './scan-task/scanTaskMeta';
 
 type QueueId =
   | 'pending-verify'
-  | 'vuln-intel'
+  | 'threat-alerts'
   | 'policy-blocks'
   | 'new-discovery'
   | 'high-risk-vulns'
@@ -145,6 +190,15 @@ interface SpotlightSpecRow {
   icon?: React.ReactNode;
 }
 
+interface SpotlightAction {
+  label: string;
+  icon?: React.ReactNode;
+  disabled?: boolean;
+  variant?: 'primary' | 'default' | 'ghost' | 'outline' | 'danger';
+  className?: string;
+  onClick: () => void;
+}
+
 interface SpotlightModel {
   id: string;
   kicker: string;
@@ -152,20 +206,13 @@ interface SpotlightModel {
   titleMuted?: boolean;
   summary: string;
   severityNode: React.ReactNode;
+  statusBadge?: React.ReactNode;
+  noticeBanner?: React.ReactNode;
+  actionsOrder?: 'primary-first' | 'secondary-first';
   specs: SpotlightSpecRow[];
   adviceSteps: [string, string, string];
-  primaryAction?: {
-    label: string;
-    icon?: React.ReactNode;
-    disabled?: boolean;
-    onClick: () => void;
-  };
-  secondaryAction?: {
-    label: string;
-    icon?: React.ReactNode;
-    disabled?: boolean;
-    onClick: () => void;
-  };
+  primaryAction?: SpotlightAction;
+  secondaryAction?: SpotlightAction;
 }
 
 function getInitialTablePageSize(): number {
@@ -197,6 +244,66 @@ const PANEL_GLASS_SHELL =
 const KPI_GLASS_TILE =
   'min-w-0 overflow-hidden rounded-2xl bg-white/82 hover:bg-white/95 dark:bg-slate-950/50 dark:hover:bg-slate-900/78 backdrop-blur-xl border border-white/95 dark:border-white/[0.09] dark:hover:border-white/[0.16] ring-1 ring-slate-900/[0.04] dark:ring-white/[0.04] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.98),inset_0_-1px_0_rgba(148,163,184,0.10),0_8px_20px_-8px_rgba(15,23,42,0.09),0_2px_6px_-2px_rgba(15,23,42,0.04)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.09),inset_0_-1px_0_rgba(0,0,0,0.40),0_8px_20px_-8px_rgba(0,0,0,0.55)] hover:-translate-y-[1px] transition-all px-3 xl:px-3.5 py-2 xl:py-2.5';
 
+type ThreatStatusTone = 'pending' | 'done' | 'ignored';
+
+interface WorkbenchThreatAlertRow {
+  id: string;
+  kind: 'exploit' | 'scan';
+  name: string;
+  subMeta: string;
+  hitCount: number;
+  latestTime: string;
+  srcIp: string;
+  srcPort: number;
+  srcMeta: SourceHostAgentMeta;
+  primaryDst: string;
+  dstSubtext: string;
+  dstSearchText: string;
+  ruleAction: 'BLOCK' | 'ALERT' | 'PASS';
+  actionText: string;
+  blockResult: string;
+  statusLabel: string;
+  statusTone: ThreatStatusTone;
+  exploitGroupKey?: string;
+  exploitAlertIds?: string[];
+  latestExploitAlert?: ExploitAlertRecord;
+  scanSrcIp?: string;
+}
+
+const THREAT_ACTION_CN: Record<'BLOCK' | 'ALERT' | 'PASS', string> = {
+  BLOCK: '拒绝',
+  ALERT: '告警',
+  PASS: '允许',
+};
+
+function deriveWorkbenchExploitStatus(
+  records: ExploitAlertRecord[],
+  hasConvergedPort: boolean,
+): { label: string; tone: ThreatStatusTone } {
+  const banned = records.some((r) => r.banned);
+  const isolated = records.some((r) => r.isolated);
+  if (banned && isolated) {
+    return { label: hasConvergedPort ? '已封禁 / 已收敛' : '已封禁 / 已隔离', tone: 'done' };
+  }
+  if (banned && hasConvergedPort) return { label: '已封禁 / 已收敛', tone: 'done' };
+  if (banned) return { label: '已封禁', tone: 'done' };
+  if (hasConvergedPort) return { label: '已收敛', tone: 'done' };
+  if (isolated) return { label: '已隔离', tone: 'done' };
+  if (records.some((r) => r.status === 'pending')) return { label: '未处理', tone: 'pending' };
+  if (records.some((r) => r.status === 'handled')) return { label: '已处置', tone: 'done' };
+  return { label: '已忽略', tone: 'ignored' };
+}
+
+function deriveWorkbenchScanStatus(status: ScanDispositionStatus): {
+  label: string;
+  tone: ThreatStatusTone;
+} {
+  if (status === 'banned') return { label: '已封禁', tone: 'done' };
+  if (status === 'whitelisted') return { label: '已加白', tone: 'done' };
+  if (status === 'pending') return { label: '未处理', tone: 'pending' };
+  return { label: '已忽略', tone: 'ignored' };
+}
+
 const RISK_FILTER_OPTIONS = [
   { value: 'all', label: '全部优先级' },
   { value: 'high-tier', label: '关键 / 极高' },
@@ -204,11 +311,22 @@ const RISK_FILTER_OPTIONS = [
   { value: 'low-tier', label: '常规 / 其他' },
 ];
 
-export function WorkbenchView() {
+const THREAT_FILTER_OPTIONS = [
+  { value: 'all', label: '全部分类' },
+  { value: 'high-tier', label: '漏洞利用' },
+  { value: 'mid-tier', label: '扫描探测' },
+  { value: 'low-tier', label: '未拦截 / 告警' },
+];
+
+export function WorkbenchView({
+  onNavigate,
+}: {
+  onNavigate?: (primary: PrimaryMenuId, secondary?: SecondaryMenuId) => void;
+} = {}) {
   const {
     pendingVerifyVulns,
     setPendingVerifyVulns,
-    intelList,
+    ingestVulnsFromIntel,
     setScanTasks,
     learningPhase,
     assetSubnets,
@@ -218,7 +336,21 @@ export function WorkbenchView() {
     startLearning,
     confirmBaselineRelation,
   } = useRiskDiscovery();
-  const { addWhitelistIp, whitelist } = useThreatEngine();
+  const verifyTimersRef = useRef<number[]>([]);
+  useEffect(() => {
+    return () => {
+      verifyTimersRef.current.forEach((id) => window.clearTimeout(id));
+      verifyTimersRef.current = [];
+    };
+  }, []);
+  const {
+    exploitAlerts,
+    scanLogs,
+    convergedPorts,
+    getIpScanStatus,
+    addWhitelistIp,
+    whitelist,
+  } = useThreatEngine();
   const whitelistSet = useMemo(() => new Set(whitelist.map((w) => w.ip)), [whitelist]);
 
   const [activeQueue, setActiveQueue] = useState<QueueId>('pending-verify');
@@ -278,6 +410,12 @@ export function WorkbenchView() {
   const [analyzeOpen, setAnalyzeOpen] = useState(false);
   const [convergeTargetId, setConvergeTargetId] = useState<string | null>(null);
   const [convergeOpen, setConvergeOpen] = useState(false);
+  const [simulatedAgentIds, setSimulatedAgentIds] = useState<string[]>([]);
+  const [convergedTargetIds, setConvergedTargetIds] = useState<string[]>([]);
+  const [microSegPolicies, setMicroSegPolicies] = useState<MicroSegPolicy[]>(
+    buildInitialWorkbenchMicroSegPolicies,
+  );
+  const microSegPoliciesRef = useRef<MicroSegPolicy[]>(microSegPolicies);
   const [sourceEgressRow, setSourceEgressRow] = useState<PolicyBlockLog | null>(null);
   const [ingestTarget, setIngestTarget] = useState<IngestTarget | null>(null);
   const [ingestOpen, setIngestOpen] = useState(false);
@@ -285,6 +423,15 @@ export function WorkbenchView() {
   const [ruleDeployOpen, setRuleDeployOpen] = useState(false);
   const [learningModalOpen, setLearningModalOpen] = useState(false);
   const [learningConfirmEnd, setLearningConfirmEnd] = useState(false);
+  // 威胁告警详情抽屉 & 联动处置弹窗状态
+  const [inspectExploitGroupKey, setInspectExploitGroupKey] = useState<string | null>(null);
+  const [inspectScanSrcIp, setInspectScanSrcIp] = useState<string | null>(null);
+  const [linkageTarget, setLinkageTarget] = useState<{
+    alertId: string;
+    alertIds: string[];
+  } | null>(null);
+  const [scanDispositionSrcIp, setScanDispositionSrcIp] = useState<string | null>(null);
+  const [whitelistDrawerOpen, setWhitelistDrawerOpen] = useState(false);
 
   const openLearningModal = (confirmEnd = false) => {
     setLearningConfirmEnd(confirmEnd);
@@ -333,6 +480,24 @@ export function WorkbenchView() {
     window.setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3200);
   };
 
+  const simulatedAgentSet = useMemo(() => new Set(simulatedAgentIds), [simulatedAgentIds]);
+  const convergedTargetSet = useMemo(() => new Set(convergedTargetIds), [convergedTargetIds]);
+
+  const microSegTargets = useMemo<MicroSegTargetAsset[]>(() => {
+    if (!convergeOpen || !convergeTargetId) return [];
+    const target = buildWorkbenchMicroSegTarget(
+      convergeTargetId,
+      simulatedAgentSet,
+      convergedTargetSet,
+    );
+    return target ? [target] : [];
+  }, [convergeOpen, convergeTargetId, simulatedAgentSet, convergedTargetSet]);
+
+  const scopedMicroSegPolicies = useMemo(() => {
+    const idSet = new Set(microSegTargets.map((t) => t.assetId));
+    return microSegPolicies.filter((policy) => idSet.has(policy.assetId));
+  }, [microSegTargets, microSegPolicies]);
+
   const openAnalyze = (kind: 'asset' | 'service', id: string, fallbackName: string) => {
     const graph = getAccessGraph(kind, id);
     if (!graph) {
@@ -347,14 +512,223 @@ export function WorkbenchView() {
     input: string | { id: string; ip: string; port: number },
     fallbackName: string,
   ) => {
-    const convergeId = typeof input === 'string' ? input : resolvePortConvergeId(input);
-    const target = getPortConvergeTarget(convergeId);
+    const convergeId = resolveWorkbenchConvergeId(input);
+    const target = buildWorkbenchMicroSegTarget(
+      convergeId,
+      simulatedAgentSet,
+      convergedTargetSet,
+    );
     if (!target) {
       pushToast('warning', '暂无收敛分析数据', fallbackName);
       return;
     }
     setConvergeTargetId(convergeId);
     setConvergeOpen(true);
+  };
+
+  const handleSimulateInstallAgent = (assetIds: string[]) => {
+    setSimulatedAgentIds((prev) => Array.from(new Set([...prev, ...assetIds])));
+    pushToast(
+      'success',
+      '检测到 Agent 已上线',
+      '已自动为您切换为推荐的「Agent 微隔离收敛」执行方案。',
+    );
+  };
+
+  const issueMicroSegPoliciesBatch = (
+    inputs: MicroSegPolicyInput[],
+    method: ConvergenceMethod,
+  ) => {
+    const next = new Map(microSegPoliciesRef.current.map((p) => [p.id, p]));
+    let issued = 0;
+    for (const input of inputs) {
+      const sourceIp = normalizePolicySource(input.sourceIp);
+      if (!sourceIp) continue;
+      const policy = { ...input, sourceIp };
+      const id = `${method}:${microSegPolicyKey(policy)}`;
+      if (next.has(id)) continue;
+      next.set(id, { ...policy, id, method });
+      issued += 1;
+    }
+    if (issued > 0) {
+      microSegPoliciesRef.current = Array.from(next.values());
+      setMicroSegPolicies(microSegPoliciesRef.current);
+    }
+    return issued;
+  };
+
+  const handleIssueMicroSegPolicies = (inputs: MicroSegPolicyInput[]) => {
+    const agentInputs: MicroSegPolicyInput[] = [];
+    const bypassInputs: MicroSegPolicyInput[] = [];
+    for (const input of inputs) {
+      const target = microSegTargets.find((t) => t.assetId === input.assetId);
+      const port = target?.ports.find((p) => p.id === input.portId);
+      if (!target || !port || port.port !== input.destinationPort || port.protocol !== input.protocol) {
+        continue;
+      }
+      (target.agentInstalled ? agentInputs : bypassInputs).push(input);
+    }
+    return (
+      issueMicroSegPoliciesBatch(agentInputs, 'agent-microseg') +
+      issueMicroSegPoliciesBatch(bypassInputs, 'bypass-policy')
+    );
+  };
+
+  const handleDeleteMicroSegPolicy = (id: string) => {
+    const policy = microSegPoliciesRef.current.find((rule) => rule.id === id);
+    if (
+      !policy ||
+      (policy.action === 'deny' && (policy.sourceIp === 'all' || policy.sourceIp === '0.0.0.0/0'))
+    ) {
+      return;
+    }
+    const next = microSegPoliciesRef.current.filter((rule) => rule.id !== id);
+    microSegPoliciesRef.current = next;
+    setMicroSegPolicies(next);
+  };
+
+  const handleExecuteMicroSegConvergence = (
+    payload: MicroSegDispatch,
+  ): ConvergenceOutcomeStats => {
+    let riskScoreBefore = 0;
+    let riskScoreAfter = 0;
+    let convergedPortsCount = 0;
+    const convergedPortLabels: string[] = [];
+    const convergedVulnUnique = new Map<string, VulnLevel>();
+    const issuedPolicies: MicroSegPolicyInput[] = [];
+    const syncedScopeKeys = new Set<string>();
+    const newlyConvergedAssetIds: string[] = [];
+    const approvedPolicies = new Set(payload.policies.map(microSegPolicyKey));
+
+    for (const target of microSegTargets) {
+      if (payload.method === 'agent-microseg' && !target.agentInstalled) {
+        riskScoreBefore += target.currentRiskScore;
+        riskScoreAfter += target.currentRiskScore;
+        continue;
+      }
+      riskScoreBefore += target.currentRiskScore;
+      let targetChanged = false;
+      let targetVulnsConverged = 0;
+
+      for (const port of target.ports) {
+        if (!port.convergenceEligible && !Object.prototype.hasOwnProperty.call(payload.selectedPeerIdsByPort, port.id)) {
+          continue;
+        }
+        const peerIps = (payload.selectedPeerIdsByPort[port.id] || [])
+          .map((pid) => port.peers.find((peer) => peer.id === pid)?.sourceIp)
+          .filter((x): x is string => Boolean(x));
+        const whitelistSources = Array.from(new Set([...peerIps, ...payload.customCidrs]));
+        const portPolicies: MicroSegPolicyInput[] = [
+          ...whitelistSources.map((sourceIp) => ({
+            assetId: target.assetId,
+            portId: port.id,
+            sourceIp,
+            destinationPort: port.port,
+            protocol: port.protocol,
+            action: 'allow' as const,
+            direction: 'inbound' as const,
+          })),
+          {
+            assetId: target.assetId,
+            portId: port.id,
+            sourceIp: 'all',
+            destinationPort: port.port,
+            protocol: port.protocol,
+            action: 'deny' as const,
+            direction: 'inbound' as const,
+          },
+        ];
+        if (portPolicies.some((policy) => !approvedPolicies.has(microSegPolicyKey(policy)))) {
+          continue;
+        }
+        issuedPolicies.push(...portPolicies);
+        syncedScopeKeys.add(`${target.assetId}:${port.id}`);
+        convergedPortsCount += 1;
+        targetChanged = true;
+        convergedPortLabels.push(`${target.ip}:${port.port}`);
+
+        for (const v of port.linkedVulns) {
+          if (v.status === 'open' || v.status === 'mitigated') {
+            convergedVulnUnique.set(`${target.assetId}::${v.id}`, v.severity);
+            targetVulnsConverged += 1;
+          }
+        }
+      }
+
+      if (targetChanged) {
+        newlyConvergedAssetIds.push(target.assetId);
+        riskScoreAfter += Math.max(
+          16,
+          target.currentRiskScore - targetVulnsConverged * 12 - 18,
+        );
+      } else {
+        riskScoreAfter += target.currentRiskScore;
+      }
+    }
+
+    if (syncedScopeKeys.size > 0) {
+      const nextPoliciesMap = new Map<string, MicroSegPolicy>();
+      for (const existing of microSegPoliciesRef.current) {
+        const scopeKey = `${existing.assetId}:${existing.portId}`;
+        const existingMethod = existing.method ?? 'agent-microseg';
+        if (
+          syncedScopeKeys.has(scopeKey) &&
+          existingMethod === payload.method &&
+          existing.action === 'allow'
+        ) {
+          continue;
+        }
+        nextPoliciesMap.set(existing.id, existing);
+      }
+      for (const input of issuedPolicies) {
+        const sourceIp = normalizePolicySource(input.sourceIp);
+        if (!sourceIp) continue;
+        const policy = { ...input, sourceIp };
+        const id = `${payload.method}:${microSegPolicyKey(policy)}`;
+        nextPoliciesMap.set(id, { ...policy, id, method: payload.method });
+      }
+      microSegPoliciesRef.current = Array.from(nextPoliciesMap.values());
+      setMicroSegPolicies(microSegPoliciesRef.current);
+    }
+
+    if (newlyConvergedAssetIds.length > 0) {
+      setConvergedTargetIds((prev) =>
+        Array.from(new Set([...prev, ...newlyConvergedAssetIds])),
+      );
+    }
+
+    let critical = 0;
+    let high = 0;
+    let medium = 0;
+    let low = 0;
+    convergedVulnUnique.forEach((sev) => {
+      if (sev === 'key-vuln') critical += 1;
+      else if (sev === 'urgent' || sev === 'high') high += 1;
+      else if (sev === 'medium') medium += 1;
+      else low += 1;
+    });
+
+    const outcomeStats: ConvergenceOutcomeStats = {
+      convergedPortsCount,
+      totalLinkedVulnsConverged: convergedVulnUnique.size,
+      byLevel: { critical, high, medium, low },
+      method: payload.method,
+      whitelistCount: payload.whitelistSummary.length,
+      riskScoreBefore,
+      riskScoreAfter,
+      convergedPortLabels,
+      issuedPolicyCount: issuedPolicies.length,
+    };
+
+    if (convergedPortsCount > 0) {
+      pushToast(
+        'success',
+        '策略已下发 · 暴露面已收敛',
+        `已生效 ${convergedPortsCount} 个端口策略（共 ${issuedPolicies.length} 条入站规则），隔绝 ${convergedVulnUnique.size} 项关联漏洞暴露面。`,
+      );
+    }
+
+    return outcomeStats;
   };
 
   const openIngestAsset = (row: NewAssetItem) => {
@@ -438,10 +812,27 @@ export function WorkbenchView() {
         }),
     [deployedVulnRules],
   );
-  const openPortAll = useMemo(() => HIGH_RISK_PORTS.filter((p) => p.status === '暴露中'), []);
+  const openPortAll = useMemo(
+    () =>
+      HIGH_RISK_PORTS.filter((p) => p.status === '暴露中').map((p) => {
+        const cid = resolveWorkbenchConvergeId({ id: p.id, ip: p.ip, port: p.port });
+        return simulatedAgentSet.has(cid) || simulatedAgentSet.has(p.id)
+          ? { ...p, agentInstalled: true }
+          : p;
+      }),
+    [simulatedAgentSet],
+  );
   const surfaceAll = useMemo(
-    () => ATTACK_SURFACE_ROWS.filter((r) => r.exposed || r.highRiskPort || r.keyVulnCount > 0),
-    [],
+    () =>
+      ATTACK_SURFACE_ROWS.filter((r) => r.exposed || r.highRiskPort || r.keyVulnCount > 0).map(
+        (r) => {
+          const cid = resolveWorkbenchConvergeId({ id: r.id, ip: r.ip, port: r.port });
+          return simulatedAgentSet.has(cid) || simulatedAgentSet.has(r.id)
+            ? { ...r, agentStatus: '在线' as const }
+            : r;
+        },
+      ),
+    [simulatedAgentSet],
   );
 
   const confirmedBaselineCount = useMemo(
@@ -485,24 +876,76 @@ export function WorkbenchView() {
       pushToast('warning', '暂不支持验证', '当前条目无可用 POC，请直接入库或人工核实');
       return;
     }
+    if (row.status === '验证中') return;
+    setFocusId(id);
     setPendingVerifyVulns((prev) =>
       prev.map((item) => (item.id === id ? { ...item, status: '验证中' } : item)),
     );
-    pushToast('info', '已启动 POC 验证', `${row.assetIp}:${row.assetPort}`);
-    window.setTimeout(() => {
+    const name = getPendingDisplayName(row);
+    pushToast(
+      'info',
+      '已启动定向 POC 验证',
+      `${name} · ${row.assetIp}:${row.assetPort}（验证后仅展示结果，不会自动入库）`,
+    );
+    const timer = window.setTimeout(() => {
+      const outcome = buildPocOutcome(row);
+      const verifiedAt = formatVerifyTimestamp();
       setPendingVerifyVulns((prev) =>
-        prev.map((item) => (item.id === id ? { ...item, status: '已确认' } : item)),
+        prev.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+                status: '待验证',
+                verifyResult: outcome.result,
+                verifiedAt,
+                verifyNote: outcome.note,
+              }
+            : item,
+        ),
       );
-      pushToast('success', 'POC 验证完成', '已确认存在漏洞，可继续入库');
-    }, 1600);
+      pushToast(
+        outcome.result === 'exists' ? 'warning' : 'success',
+        outcome.result === 'exists'
+          ? 'POC 验证完成 · 结果：存在'
+          : 'POC 验证完成 · 结果：不存在',
+        outcome.result === 'exists'
+          ? `${name} 存在漏洞，未自动入库，请点击「确认入库」。`
+          : `${name} 判定不存在漏洞，可直接点击「忽略误报」。`,
+      );
+    }, 1200);
+    verifyTimersRef.current.push(timer);
   };
 
   const ingestPending = (id: string) => {
     const row = activePendingPool.find((item) => item.id === id);
+    if (!row || row.verifyResult === 'not_exists') return;
+    const record = buildPendingIngestRecord(row);
+    ingestVulnsFromIntel([record]);
     setPendingVerifyVulns((prev) =>
       prev.map((item) => (item.id === id ? { ...item, status: '已入库' } : item)),
     );
-    pushToast('success', '已入库', row ? `${row.assetIp}:${row.assetPort}` : undefined);
+    const name = getPendingDisplayName(row);
+    pushToast(
+      'success',
+      row.verifyResult === 'exists' ? '已确认入库' : '已直接入库',
+      row.verifyResult === 'exists'
+        ? `${name} · ${row.assetIp}:${row.assetPort} 已写入资产漏洞列表。`
+        : `${name} · ${row.assetIp}:${row.assetPort} 未经 POC 验证，已按人工确认直接入库。`,
+    );
+  };
+
+  const ignoreFalsePositivePending = (id: string) => {
+    const row = activePendingPool.find((item) => item.id === id);
+    if (!row) return;
+    setPendingVerifyVulns((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, status: '误报' } : item)),
+    );
+    const name = getPendingDisplayName(row);
+    pushToast(
+      'info',
+      '已忽略误报',
+      `${name} · ${row.assetIp}:${row.assetPort} 已标记为误报并移出待验证队列。`,
+    );
   };
 
   const startScan = (tab: ScanTabType = 'vuln') => {
@@ -572,6 +1015,178 @@ export function WorkbenchView() {
     handleSubmitCreatedScanTask(created, false);
   };
 
+  const convergedPortKeySet = useMemo(
+    () => new Set(convergedPorts.map((p) => `${p.ip}:${p.port}`)),
+    [convergedPorts],
+  );
+
+  const exploitGroupMap = useMemo(() => {
+    const map = new Map<string, ExploitAlertGroup>();
+    const grouped = new Map<string, ExploitAlertRecord[]>();
+    exploitAlerts.forEach((alert) => {
+      const key = `${alert.vulnName}::${alert.srcIp}`;
+      const list = grouped.get(key) || [];
+      list.push(alert);
+      grouped.set(key, list);
+    });
+
+    grouped.forEach((list, groupKey) => {
+      const records = [...list].sort((a, b) => (b.timestamp > a.timestamp ? 1 : -1));
+      const latestAlert = records[0];
+      const dstTargets = Array.from(new Set(records.map((r) => `${r.dstIp}:${r.dstPort}`)));
+      const banned = records.some((r) => r.banned);
+      const isolated = records.some((r) => r.isolated);
+      const status: ExploitAlertRecord['status'] =
+        banned || isolated
+          ? 'handled'
+          : records.some((r) => r.status === 'pending')
+            ? 'pending'
+            : records.some((r) => r.status === 'handled')
+              ? 'handled'
+              : 'ignored';
+
+      map.set(groupKey, {
+        groupKey,
+        vulnName: latestAlert.vulnName,
+        srcIp: latestAlert.srcIp,
+        records,
+        latestAlert,
+        hitCount: records.length,
+        alertIds: records.map((r) => r.id),
+        dstTargets,
+        status,
+        banned,
+        isolated,
+      });
+    });
+
+    return map;
+  }, [exploitAlerts]);
+
+  const threatUnifiedRows = useMemo<WorkbenchThreatAlertRow[]>(() => {
+    const exploitRows: WorkbenchThreatAlertRow[] = [];
+    exploitGroupMap.forEach((group) => {
+      const latest = group.latestAlert;
+      const hasConverged = group.records.some((r) =>
+        convergedPortKeySet.has(`${r.srcIp}:${r.srcPort}`),
+      );
+      const status = deriveWorkbenchExploitStatus(group.records, hasConverged);
+      const srcMeta = getSourceHostAgentMeta(latest.srcIp);
+      const primaryDst = group.dstTargets[0] ?? `${latest.dstIp}:${latest.dstPort}`;
+      const dstSubtext =
+        group.dstTargets.length > 1
+          ? `波及 ${group.dstTargets.length} 个目标`
+          : latest.dstHost;
+
+      exploitRows.push({
+        id: `exploit-${group.groupKey}`,
+        kind: 'exploit',
+        name: latest.vulnName,
+        subMeta: latest.cve || latest.ruleId,
+        hitCount: group.hitCount,
+        latestTime: latest.timestamp,
+        srcIp: latest.srcIp,
+        srcPort: latest.srcPort,
+        srcMeta,
+        primaryDst,
+        dstSubtext,
+        dstSearchText: `${group.dstTargets.join(' ')} ${latest.dstHost}`,
+        ruleAction: latest.ruleAction,
+        actionText: THREAT_ACTION_CN[latest.ruleAction],
+        blockResult: latest.blockResult,
+        statusLabel: status.label,
+        statusTone: status.tone,
+        exploitGroupKey: group.groupKey,
+        exploitAlertIds: group.alertIds,
+        latestExploitAlert: latest,
+      });
+    });
+
+    const scanMap = new Map<string, ScanRealtimeLog[]>();
+    scanLogs.forEach((log) => {
+      const list = scanMap.get(log.srcIp) || [];
+      list.push(log);
+      scanMap.set(log.srcIp, list);
+    });
+
+    const scanRows: WorkbenchThreatAlertRow[] = [];
+    scanMap.forEach((logs, srcIp) => {
+      const sorted = [...logs].sort((a, b) => (b.timestamp > a.timestamp ? 1 : -1));
+      const latest = sorted[0];
+      const status = deriveWorkbenchScanStatus(getIpScanStatus(srcIp));
+      const srcMeta = getSourceHostAgentMeta(srcIp);
+      const dstIps = Array.from(new Set(sorted.map((l) => l.dstIp)));
+      const dstPorts = Array.from(new Set(sorted.map((l) => l.dstPort)));
+      const primaryDst = `${latest.dstIp}:${latest.dstPort}`;
+      const dstSubtext =
+        dstIps.length > 1
+          ? `波及 ${dstIps.length} 主机 · ${dstPorts.length} 端口`
+          : `探测 ${dstPorts.length} 端口`;
+
+      scanRows.push({
+        id: `scan-${srcIp}`,
+        kind: 'scan',
+        name: latest.ruleName,
+        subMeta: `${dstIps.length > 1 ? '水平探测' : '垂直探测'} · ${dstPorts.length} 端口`,
+        hitCount: sorted.length,
+        latestTime: latest.timestamp,
+        srcIp,
+        srcPort: latest.srcPort,
+        srcMeta,
+        primaryDst,
+        dstSubtext,
+        dstSearchText: `${dstIps.join(' ')} ${dstPorts.join(' ')}`,
+        ruleAction: latest.action,
+        actionText: THREAT_ACTION_CN[latest.action],
+        blockResult: latest.blockResult,
+        statusLabel: status.label,
+        statusTone: status.tone,
+        scanSrcIp: srcIp,
+      });
+    });
+
+    const weight = (tone: ThreatStatusTone) => (tone === 'pending' ? 0 : tone === 'done' ? 1 : 2);
+    return [...exploitRows, ...scanRows].sort((a, b) => {
+      const diff = weight(a.statusTone) - weight(b.statusTone);
+      if (diff !== 0) return diff;
+      return b.latestTime > a.latestTime ? 1 : -1;
+    });
+  }, [exploitGroupMap, scanLogs, getIpScanStatus, convergedPortKeySet]);
+
+  const threatStats = useMemo(() => {
+    const exploitRows = threatUnifiedRows.filter((r) => r.kind === 'exploit');
+    const scanRows = threatUnifiedRows.filter((r) => r.kind === 'scan');
+    const pendingRows = threatUnifiedRows.filter((r) => r.statusTone === 'pending');
+    const doneRows = threatUnifiedRows.filter((r) => r.statusTone === 'done');
+    const ignoredRows = threatUnifiedRows.filter((r) => r.statusTone === 'ignored');
+    const convergeablePending = pendingRows.filter(
+      (r) => r.kind === 'exploit' && r.srcMeta.hasAgent,
+    ).length;
+    const totalHits = threatUnifiedRows.reduce((sum, r) => sum + r.hitCount, 0);
+    return {
+      total: threatUnifiedRows.length,
+      exploitTotal: exploitRows.length,
+      exploitPending: exploitRows.filter((r) => r.statusTone === 'pending').length,
+      scanTotal: scanRows.length,
+      scanPending: scanRows.filter((r) => r.statusTone === 'pending').length,
+      pendingTotal: pendingRows.length,
+      doneTotal: doneRows.length,
+      ignoredTotal: ignoredRows.length,
+      convergeablePending,
+      totalHits,
+    };
+  }, [threatUnifiedRows]);
+
+  const inspectedExploitGroup = useMemo(() => {
+    if (!inspectExploitGroupKey) return null;
+    return exploitGroupMap.get(inspectExploitGroupKey) || null;
+  }, [inspectExploitGroupKey, exploitGroupMap]);
+
+  const liveLinkageAlert = useMemo(() => {
+    if (!linkageTarget) return null;
+    return exploitAlerts.find((a) => a.id === linkageTarget.alertId) || null;
+  }, [linkageTarget, exploitAlerts]);
+
   const moduleTiles: {
     id: QueueId;
     label: string;
@@ -600,13 +1215,13 @@ export function WorkbenchView() {
         quickFilterLabel: '仅看有 POC',
       },
       {
-        id: 'vuln-intel',
-        label: '最新漏洞情报',
-        hint: '同步自漏洞情报库，涵盖影响组件、影响范围、POC 能力与生命周期',
-        searchPlaceholder: '搜索 CVE / 名称 / 组件 / 指纹...',
-        count: intelList.filter((i) => i.lifecycleStatus === 'active').length,
-        icon: FileWarning,
-        quickFilterLabel: '仅看有 POC',
+        id: 'threat-alerts',
+        label: '威胁告警',
+        hint: '聚合漏洞利用与扫描探测，核查源 Agent 在线状态并执行端口收敛、封禁或加白闭环',
+        searchPlaceholder: '搜索告警 / CVE / 源目的 IP / 主机...',
+        count: threatStats.pendingTotal,
+        icon: Zap,
+        quickFilterLabel: '仅看未处理',
       },
       {
         id: 'policy-blocks',
@@ -671,7 +1286,7 @@ export function WorkbenchView() {
   }, [
     learningPhase,
     pendingActive.length,
-    intelList,
+    threatStats.pendingTotal,
     discoveryItems.length,
     openVulnAll.length,
     openPortAll.length,
@@ -718,30 +1333,25 @@ export function WorkbenchView() {
     [pendingActive, quickFilterOnly, riskFilter, searchLower],
   );
 
-  const filteredIntel = useMemo(() => {
-    const rank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
-    return [...intelList]
-      .sort((a, b) => {
-        if (a.lifecycleStatus !== b.lifecycleStatus) {
-          return a.lifecycleStatus === 'active' ? -1 : 1;
+  const filteredThreatAlerts = useMemo(
+    () =>
+      threatUnifiedRows.filter((r) => {
+        if (quickFilterOnly && r.statusTone !== 'pending') return false;
+        if (riskFilter === 'high-tier' && r.kind !== 'exploit') return false;
+        if (riskFilter === 'mid-tier' && r.kind !== 'scan') return false;
+        if (
+          riskFilter === 'low-tier' &&
+          !(r.ruleAction !== 'BLOCK' || r.blockResult === '阻断失败')
+        ) {
+          return false;
         }
-        return (rank[a.severity] ?? 9) - (rank[b.severity] ?? 9);
-      })
-      .filter((r) => {
-        if (quickFilterOnly && (!r.hasPoc || r.lifecycleStatus === 'offline')) return false;
-        const tier: 'high-tier' | 'mid-tier' | 'low-tier' =
-          r.severity === 'critical'
-            ? 'high-tier'
-            : r.severity === 'high'
-              ? 'mid-tier'
-              : 'low-tier';
-        if (!matchesRiskTier(tier)) return false;
         if (!searchLower) return true;
-        return `${r.cveId} ${r.title} ${r.component} ${r.fingerprint} ${r.impact}`
+        return `${r.name} ${r.subMeta} ${r.srcIp}:${r.srcPort} ${r.srcMeta.host} ${r.dstSearchText} ${r.statusLabel} ${r.actionText} ${r.blockResult}`
           .toLowerCase()
           .includes(searchLower);
-      });
-  }, [intelList, quickFilterOnly, riskFilter, searchLower]);
+      }),
+    [threatUnifiedRows, quickFilterOnly, riskFilter, searchLower],
+  );
 
   const filteredPolicyBlocks = useMemo(
     () =>
@@ -865,8 +1475,8 @@ export function WorkbenchView() {
     switch (activeQueue) {
       case 'pending-verify':
         return filteredPending;
-      case 'vuln-intel':
-        return filteredIntel;
+      case 'threat-alerts':
+        return filteredThreatAlerts;
       case 'policy-blocks':
         return filteredPolicyBlocks;
       case 'new-discovery':
@@ -883,7 +1493,7 @@ export function WorkbenchView() {
   }, [
     activeQueue,
     filteredPending,
-    filteredIntel,
+    filteredThreatAlerts,
     filteredPolicyBlocks,
     filteredDiscovery,
     filteredHighVulns,
@@ -917,15 +1527,91 @@ export function WorkbenchView() {
       case 'pending-verify': {
         const row = filteredPending[focusedIndex];
         if (!row) return null;
+        const busy = row.status === '验证中';
+        const isExists = row.verifyResult === 'exists';
+        const isNotExists = row.verifyResult === 'not_exists';
+
+        const statusBadge = !row.hasPoc ? (
+          <span className="inline-flex items-center rounded-md border border-slate-300/70 dark:border-white/15 bg-slate-100/80 dark:bg-white/[0.06] px-1.5 py-0.5 text-[11px] text-slate-500 dark:text-slate-400 leading-none shrink-0">
+            无 POC · 不可验证
+          </span>
+        ) : busy ? (
+          <span className="inline-flex items-center gap-1 rounded-md border border-violet-500/30 bg-violet-500/10 px-1.5 py-0.5 text-[11px] font-medium text-violet-700 dark:text-violet-300 leading-none shrink-0">
+            <Loader2 className="w-3 h-3 animate-spin" />
+            <span>验证中</span>
+          </span>
+        ) : isExists ? (
+          <span className="inline-flex items-center gap-1 rounded-md border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 text-[11px] font-medium text-rose-700 dark:text-rose-300 leading-none shrink-0">
+            <CheckCircle2 className="w-3 h-3" />
+            <span>已验证</span>
+          </span>
+        ) : isNotExists ? (
+          <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 leading-none shrink-0">
+            <CheckCircle2 className="w-3 h-3" />
+            <span>已验证</span>
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300 leading-none shrink-0">
+            <Clock className="w-3 h-3" />
+            <span>待验证</span>
+          </span>
+        );
+
+        const noticeBanner = busy ? (
+          <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-violet-500/25 bg-violet-500/[0.07] dark:bg-violet-500/[0.14] px-2.5 py-1.5 text-[11.5px] leading-snug text-violet-700 dark:text-violet-200">
+            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+            <span className="line-clamp-2">
+              正在对 <span className="font-mono tabular-nums">{row.assetIp}:{row.assetPort}</span> 执行定向 POC 验证，完成后将展示结果（不会自动入库）...
+            </span>
+          </div>
+        ) : isExists ? (
+          <div className="mt-1.5 rounded-xl border border-rose-500/25 bg-rose-500/[0.06] dark:bg-rose-500/[0.12] px-2.5 py-1.5 text-[11.5px] leading-snug">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="inline-flex items-center gap-1 font-semibold text-rose-700 dark:text-rose-300 shrink-0">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                验证结果：存在
+              </span>
+              {row.verifiedAt && (
+                <span className="font-mono text-[10.5px] tabular-nums text-rose-600/80 dark:text-rose-300/80 shrink-0">
+                  {row.verifiedAt}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-slate-600 dark:text-slate-300 line-clamp-2" title={row.verifyNote}>
+              {row.verifyNote}
+            </p>
+          </div>
+        ) : isNotExists ? (
+          <div className="mt-1.5 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] dark:bg-emerald-500/[0.12] px-2.5 py-1.5 text-[11.5px] leading-snug">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300 shrink-0">
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                验证结果：不存在
+              </span>
+              {row.verifiedAt && (
+                <span className="font-mono text-[10.5px] tabular-nums text-emerald-700/80 dark:text-emerald-300/80 shrink-0">
+                  {row.verifiedAt}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-slate-600 dark:text-slate-300 line-clamp-2" title={row.verifyNote}>
+              {row.verifyNote}
+            </p>
+          </div>
+        ) : undefined;
+
         return {
           id: row.id,
           kicker: row.cve?.trim() ? row.cve : '编号缺失',
           title: row.title?.trim() || '未命名漏洞',
           titleMuted: !row.title?.trim(),
           summary: row.hasPoc
-            ? '命中自动化 POC，建议先发起 POC 验证确认真实利用路径后再入库。'
+            ? '命中自动化 POC，建议先发起 POC 验证确认真实利用路径后再决定入库。'
             : '无可用 POC，请核对指纹与版本影响范围后直接入库人工核实。',
           severityNode: <VulnLevelText level={row.level} showIcon={false} />,
+          statusBadge,
+          noticeBanner,
+          actionsOrder: isExists || isNotExists ? 'secondary-first' : 'primary-first',
           specs: [
             {
               label: '目标资产',
@@ -942,11 +1628,25 @@ export function WorkbenchView() {
             },
             {
               label: 'POC 状态',
-              value: row.hasPoc ? '有 POC（可验证）' : '无 POC（仅入库）',
-              subValue: `当前 ${row.status}`,
-              toneClass: row.hasPoc
-                ? 'text-emerald-600 dark:text-emerald-400'
-                : 'text-slate-600 dark:text-slate-300',
+              value: !row.hasPoc
+                ? '无 POC（仅直接入库）'
+                : busy
+                  ? '定向 POC 验证中...'
+                  : isExists
+                    ? '已验证 · 结果存在'
+                    : isNotExists
+                      ? '已验证 · 结果不存在'
+                      : '有 POC（可验证）',
+              subValue: row.verifiedAt
+                ? `验证于 ${row.verifiedAt.slice(5, 16)}`
+                : `当前 ${row.status}`,
+              toneClass: !row.hasPoc
+                ? 'text-slate-600 dark:text-slate-300'
+                : busy
+                  ? 'text-violet-600 dark:text-violet-300'
+                  : isExists
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-emerald-600 dark:text-emerald-400',
               icon: <FlaskConical className="w-3.5 h-3.5 text-slate-400" />,
             },
             {
@@ -956,92 +1656,200 @@ export function WorkbenchView() {
               icon: <Link2 className="w-3.5 h-3.5 text-slate-400" />,
             },
           ],
-          adviceSteps: [
-            '核对目标指纹与版本影响范围',
-            '有 POC 发起验证，无 POC 直接入库',
-            '入库后指派责任人并跟踪复测',
-          ],
-          primaryAction: {
-            label: row.status === '验证中' ? '验证中...' : '发起验证',
-            icon: <FlaskConical className="w-3.5 h-3.5" />,
-            disabled: !row.hasPoc || row.status === '验证中',
-            onClick: () => verifyPending(row.id),
-          },
-          secondaryAction: {
-            label: '入库处置',
-            icon: <Database className="w-3.5 h-3.5" />,
-            onClick: () => ingestPending(row.id),
-          },
+          adviceSteps: isExists
+            ? [
+                '已确认命中真实漏洞特征（未自动入库）',
+                '点击「确认入库」正式写入资产漏洞列表',
+                '如需复测可点击「重新验证」再次探测',
+              ]
+            : isNotExists
+              ? [
+                  '定向 POC 未复现漏洞特征（判定不存在）',
+                  '建议点击「忽略误报」移出待处置队列',
+                  '如已调整服务配置可点击「重新验证」',
+                ]
+              : [
+                  '核对目标指纹与版本影响范围',
+                  '有 POC 先验证后决策，无 POC 可直接入库',
+                  '入库后指派责任人并跟踪复测闭环',
+                ],
+          primaryAction: !row.hasPoc
+            ? {
+                label: '直接入库',
+                icon: <Database className="w-3.5 h-3.5" />,
+                variant: 'primary',
+                onClick: () => ingestPending(row.id),
+              }
+            : busy
+              ? {
+                  label: '验证中...',
+                  icon: <Loader2 className="w-3.5 h-3.5 animate-spin" />,
+                  variant: 'outline',
+                  disabled: true,
+                  onClick: () => {},
+                }
+              : isExists
+                ? {
+                    label: '确认入库',
+                    icon: <Database className="w-3.5 h-3.5" />,
+                    variant: 'primary',
+                    onClick: () => ingestPending(row.id),
+                  }
+                : isNotExists
+                  ? {
+                      label: '忽略误报',
+                      icon: <ShieldOff className="w-3.5 h-3.5" />,
+                      variant: 'outline',
+                      className:
+                        'border-amber-500/45 bg-amber-500/[0.08] text-amber-800 dark:text-amber-300 hover:bg-amber-500/15',
+                      onClick: () => ignoreFalsePositivePending(row.id),
+                    }
+                  : {
+                      label: '验证',
+                      icon: <FlaskConical className="w-3.5 h-3.5" />,
+                      variant: 'outline',
+                      onClick: () => verifyPending(row.id),
+                    },
+          secondaryAction: !row.hasPoc || busy
+            ? undefined
+            : isExists || isNotExists
+              ? {
+                  label: '重新验证',
+                  icon: <RotateCcw className="w-3.5 h-3.5" />,
+                  variant: 'ghost',
+                  onClick: () => verifyPending(row.id),
+                }
+              : {
+                  label: '直接入库',
+                  icon: <Database className="w-3.5 h-3.5" />,
+                  variant: 'primary',
+                  onClick: () => ingestPending(row.id),
+                },
         };
       }
-      case 'vuln-intel': {
-        const row = filteredIntel[focusedIndex];
+      case 'threat-alerts': {
+        const row = filteredThreatAlerts[focusedIndex];
         if (!row) return null;
-        const isOffline = row.lifecycleStatus === 'offline';
-        const severityMeta =
-          row.severity === 'critical'
-            ? { label: '紧急', cls: 'text-rose-600 dark:text-rose-400' }
-            : row.severity === 'high'
-              ? { label: '高危', cls: 'text-amber-600 dark:text-amber-400' }
-              : row.severity === 'medium'
-                ? { label: '中危', cls: 'text-violet-600 dark:text-violet-300' }
-                : { label: '低危', cls: 'text-slate-500 dark:text-slate-400' };
+        const isExploit = row.kind === 'exploit';
+        const statusToneCls =
+          row.statusTone === 'pending'
+            ? 'text-amber-600 dark:text-amber-400'
+            : row.statusTone === 'done'
+              ? 'text-emerald-600 dark:text-emerald-400'
+              : 'text-slate-400 dark:text-slate-500';
+        const actionToneCls =
+          row.blockResult === '阻断失败'
+            ? 'text-rose-600 dark:text-rose-400'
+            : row.ruleAction === 'BLOCK'
+              ? 'text-emerald-600 dark:text-emerald-400'
+              : 'text-amber-600 dark:text-amber-400';
+
+        const summaryText = isExploit
+          ? row.srcMeta.hasAgent
+            ? `源主机 ${row.srcMeta.host} 在线纳管 Agent，建议优先评估并执行源主机端口收敛，同步核查目的侧影响范围。`
+            : `攻击源未安装 Agent，建议通过旁路联动封禁源 IP ${row.srcIp}，或对受影响主机 ${row.primaryDst} 实施微隔离。`
+          : `探测源 ${row.srcIp}${row.srcMeta.hasAgent ? `（${row.srcMeta.host} · Agent 在线）` : '（未装 Agent）'} 触发${row.subMeta}，请核实白名单或直接封禁源 IP。`;
+
         return {
           id: row.id,
-          kicker: row.cveId?.trim() || '编号待补',
-          title: row.title,
-          summary: row.description,
+          kicker: `${row.subMeta} · 命中 ${row.hitCount} 次`,
+          title: row.name,
+          summary: summaryText,
           severityNode: (
-            <span className={`text-xs font-semibold ${severityMeta.cls}`}>
-              {severityMeta.label}
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+              <span
+                className={
+                  isExploit
+                    ? 'text-violet-600 dark:text-violet-400'
+                    : 'text-sky-600 dark:text-sky-400'
+                }
+              >
+                {isExploit ? '漏洞利用' : '扫描探测'}
+              </span>
+              <span className="text-slate-300 dark:text-slate-600">·</span>
+              <span className={statusToneCls}>{row.statusLabel}</span>
             </span>
           ),
           specs: [
             {
-              label: '影响组件',
-              value: row.component,
-              subValue: `指纹 ${row.fingerprint}`,
-              icon: <Layers className="w-3.5 h-3.5 text-slate-400" />,
+              label: '攻击源 IP',
+              value: `${row.srcIp}:${row.srcPort}`,
+              subValue: row.srcMeta.hasAgent
+                ? `Agent 在线 · ${row.srcMeta.host}`
+                : '未安装 Agent（建议旁路封禁）',
+              mono: true,
+              toneClass: row.srcMeta.hasAgent
+                ? 'text-emerald-700 dark:text-emerald-300'
+                : undefined,
+              icon: <Monitor className="w-3.5 h-3.5 text-slate-400" />,
             },
             {
-              label: '影响范围',
-              value: row.impact,
+              label: '受害目的',
+              value: row.primaryDst,
+              subValue: row.dstSubtext,
+              mono: true,
+              icon: <Globe className="w-3.5 h-3.5 text-slate-400" />,
+            },
+            {
+              label: '动作 / 结果',
+              value: `${row.actionText} · ${row.blockResult}`,
+              subValue: `累计命中 ${row.hitCount} 次`,
+              toneClass: actionToneCls,
               icon: <ShieldAlert className="w-3.5 h-3.5 text-slate-400" />,
             },
             {
-              label: '情报与 POC',
-              value: isOffline ? '云端已下线（历史保留）' : '有效情报 · 可排查',
-              subValue: row.hasPoc ? '有 POC · 已匹配检测规则' : '暂无可用 POC',
-              toneClass: isOffline
-                ? 'text-slate-400'
-                : row.hasPoc
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : undefined,
-              icon: <FlaskConical className="w-3.5 h-3.5 text-slate-400" />,
-            },
-            {
-              label: '最后更新',
-              value: row.updatedAt.slice(5),
+              label: '最近发生',
+              value: row.latestTime.slice(5),
+              subValue: `处置状态：${row.statusLabel}`,
               mono: true,
               icon: <Clock className="w-3.5 h-3.5 text-slate-400" />,
             },
           ],
-          adviceSteps: [
-            '按组件指纹检索现网存量资产',
-            '发起一键排查识别受影响主机',
-            '按修复建议升级或启用检测规则',
-          ],
+          adviceSteps: isExploit
+            ? [
+                '核对攻击载荷上下文与命中检测规则明细',
+                row.srcMeta.hasAgent
+                  ? '源主机支持 Agent 端口收敛优先处置'
+                  : '无 Agent 源优先旁路封禁或隔离目的主机',
+                '完成联动处置后持续观察后续回连日志',
+              ]
+            : [
+                '核实探测目的主机与涉及端口明细清单',
+                '确认为合法压测或运维探测可一键加白放行',
+                '确认为恶意横向扫描则下发源 IP 封禁拦截',
+              ],
           primaryAction: {
-            label: isOffline ? '情报已下线' : '一键排查',
-            icon: <ScanSearch className="w-3.5 h-3.5" />,
-            disabled: isOffline,
-            onClick: () => startScan('vuln'),
+            label: row.statusTone === 'done' ? '补充处置' : '联动处置',
+            icon: <ShieldAlert className="w-3.5 h-3.5" />,
+            onClick: () => {
+              if (isExploit && row.latestExploitAlert) {
+                setInspectExploitGroupKey(null);
+                setInspectScanSrcIp(null);
+                setLinkageTarget({
+                  alertId: row.latestExploitAlert.id,
+                  alertIds: row.exploitAlertIds?.length
+                    ? row.exploitAlertIds
+                    : [row.latestExploitAlert.id],
+                });
+              } else if (row.scanSrcIp) {
+                setInspectExploitGroupKey(null);
+                setInspectScanSrcIp(null);
+                setScanDispositionSrcIp(row.scanSrcIp);
+              }
+            },
           },
           secondaryAction: {
-            label: '记录排查',
-            icon: <CheckCircle2 className="w-3.5 h-3.5" />,
-            onClick: () =>
-              pushToast('success', '已加入情报排查队列', `${row.cveId} · ${row.component}`),
+            label: '告警详情',
+            icon: <Eye className="w-3.5 h-3.5" />,
+            onClick: () => {
+              if (isExploit && row.exploitGroupKey) {
+                setInspectScanSrcIp(null);
+                setInspectExploitGroupKey(row.exploitGroupKey);
+              } else if (row.scanSrcIp) {
+                setInspectExploitGroupKey(null);
+                setInspectScanSrcIp(row.scanSrcIp);
+              }
+            },
           },
         };
       }
@@ -1049,16 +1857,28 @@ export function WorkbenchView() {
         const row = filteredPolicyBlocks[focusedIndex];
         if (!row) return null;
         const whitelisted = whitelistSet.has(row.srcIp);
+        const actionToneClass =
+          row.action === '隔离'
+            ? 'text-amber-700 dark:text-amber-400'
+            : row.action === '告警并阻断'
+              ? 'text-rose-600 dark:text-rose-400'
+              : 'text-violet-700 dark:text-violet-400';
         return {
           id: row.id,
           kicker: `探针 ${row.sensor}`,
           title: row.policyName,
-          summary: '点击外联分析核查源主机进程与连接目的，确认正常业务误报可一键加白放行。',
+          summary: '点击「分析处置」核查源主机近期出站访问与 AI 处置建议，确认正常业务误报可在弹窗内一键加白放行。',
           severityNode: (
-            <span className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+            <span className={`text-xs font-semibold ${actionToneClass}`}>
               {row.action}
             </span>
           ),
+          statusBadge: whitelisted ? (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/[0.08] text-[10.5px] font-medium text-emerald-700 dark:text-emerald-300 leading-none">
+              <Check className="w-2.5 h-2.5 shrink-0" />
+              <span>已加入白名单</span>
+            </span>
+          ) : undefined,
           specs: [
             {
               label: '源 IP',
@@ -1086,17 +1906,24 @@ export function WorkbenchView() {
             },
           ],
           adviceSteps: [
-            '外联分析核查进程与命令行参数',
+            '点击「分析处置」查看 2.5D 外联关系与建议',
             '恶意回连保持阻断并排查失陷主机',
-            '业务误报可将源 IP 加白放行',
+            '业务误报可在弹窗内确认加白放行',
           ],
           primaryAction: {
-            label: '外联分析',
-            icon: <Radar className="w-3.5 h-3.5" />,
+            label: '分析处置',
+            icon: <Telescope className="w-3.5 h-3.5" />,
+            variant: 'primary',
             onClick: () => setSourceEgressRow(row),
           },
           secondaryAction: {
-            label: whitelisted ? '已加白' : '加白放行',
+            label: whitelisted ? '已加入白名单' : '确认加白',
+            icon: whitelisted ? (
+              <Check className="w-3.5 h-3.5 text-emerald-500" />
+            ) : (
+              <ShieldCheck className="w-3.5 h-3.5" />
+            ),
+            variant: 'default',
             disabled: whitelisted,
             onClick: () =>
               addWhitelistIp(row.srcIp, `策略阻断加白 · ${row.policyName}`, '监控加白'),
@@ -1561,7 +2388,7 @@ export function WorkbenchView() {
     activeItemsList,
     activeQueue,
     filteredPending,
-    filteredIntel,
+    filteredThreatAlerts,
     filteredPolicyBlocks,
     filteredDiscovery,
     filteredHighVulns,
@@ -1647,10 +2474,13 @@ export function WorkbenchView() {
     switch (activeQueue) {
       case 'pending-verify': {
         const verified = activePendingPool.filter(
-          (r) => r.status === '已确认' || r.status === '已入库',
+          (r) =>
+            Boolean(r.verifyResult) || r.status === '已确认' || r.status === '已入库',
         ).length;
         const verifying = activePendingPool.filter((r) => r.status === '验证中').length;
-        const pending = activePendingPool.filter((r) => r.status === '待验证').length;
+        const pending = activePendingPool.filter(
+          (r) => r.status === '待验证' && !r.verifyResult,
+        ).length;
         const falsePos = activePendingPool.filter((r) => r.status === '误报').length;
         const pocReady = pendingActive.filter((r) => r.hasPoc).length;
 
@@ -1660,7 +2490,7 @@ export function WorkbenchView() {
         overviewTitle = '漏洞验证与处置概览';
         breakdown = [
           {
-            label: '已验证入库',
+            label: '已验证 / 入库',
             count: verified,
             barClass: 'bg-emerald-500 dark:bg-emerald-400',
             accentTextClass: 'text-emerald-600 dark:text-emerald-400',
@@ -1700,9 +2530,11 @@ export function WorkbenchView() {
         };
 
         const pocPendingCnt = pendingActive.filter(
-          (r) => r.status === '待验证' && r.hasPoc,
+          (r) => r.status === '待验证' && r.hasPoc && !r.verifyResult,
         ).length;
-        const verifyingCnt = pendingActive.filter((r) => r.status === '验证中').length;
+        const verifiedPendingCnt = pendingActive.filter(
+          (r) => r.hasPoc && Boolean(r.verifyResult),
+        ).length;
         const noPocCnt = pendingActive.filter(
           (r) => !r.hasPoc && r.status === '待验证',
         ).length;
@@ -1713,8 +2545,8 @@ export function WorkbenchView() {
           segments: makeDist(
             '有 POC 待验',
             pocPendingCnt,
-            '验证中',
-            verifyingCnt,
+            '已验待确认',
+            verifiedPendingCnt,
             '无 POC 待入库',
             noPocCnt,
           ),
@@ -1722,50 +2554,52 @@ export function WorkbenchView() {
         break;
       }
 
-      case 'vuln-intel': {
-        const activeCnt = intelList.filter((r) => r.lifecycleStatus === 'active').length;
-        const offlineCnt = intelList.length - activeCnt;
-        const pocCnt = intelList.filter((r) => r.hasPoc && r.lifecycleStatus === 'active').length;
-        const ruleCnt = intelList.filter(
-          (r) => r.detectionRule && r.lifecycleStatus === 'active',
-        ).length;
+      case 'threat-alerts': {
+        const closedRate = Math.round(
+          ((threatStats.doneTotal + threatStats.ignoredTotal) / Math.max(1, threatStats.total)) * 100,
+        );
 
-        donutPct = Math.round((pocCnt / Math.max(1, activeCnt)) * 100);
-        donutLabel = 'POC 就绪';
-        gaugeTone = 'violet';
-        overviewTitle = '漏洞情报库同步概览';
+        donutPct = closedRate;
+        donutLabel = '处置闭环率';
+        gaugeTone = threatStats.pendingTotal > 0 ? 'amber' : 'emerald';
+        overviewTitle = '威胁告警聚合概览';
         breakdown = [
           {
-            label: '有效情报',
-            count: activeCnt,
-            barClass: 'bg-emerald-500 dark:bg-emerald-400',
-            accentTextClass: 'text-emerald-600 dark:text-emerald-400',
+            label: '待处理告警',
+            count: threatStats.pendingTotal,
+            barClass: 'bg-amber-500 dark:bg-amber-400',
+            accentTextClass: 'text-amber-600 dark:text-amber-400',
           },
           {
-            label: '支持 POC',
-            count: pocCnt,
+            label: '漏洞利用组',
+            count: threatStats.exploitTotal,
             barClass: 'bg-violet-500 dark:bg-violet-400',
           },
           {
-            label: '检测规则',
-            count: ruleCnt,
-            barClass: 'bg-amber-500 dark:bg-amber-400',
+            label: '扫描探测源',
+            count: threatStats.scanTotal,
+            barClass: 'bg-sky-500 dark:bg-sky-400',
           },
           {
-            label: '云端下线',
-            count: offlineCnt,
-            barClass: 'bg-slate-400 dark:bg-slate-500',
+            label: '已处置闭环',
+            count: threatStats.doneTotal,
+            barClass: 'bg-emerald-500 dark:bg-emerald-400',
+            accentTextClass: 'text-emerald-600 dark:text-emerald-400',
           },
         ];
-        throughputLabel = '情报库总数';
-        throughputValue = `${intelList.length} 条`;
-        throughputDelta = `${activeCnt} 有效`;
+        throughputLabel = '累计命中频次';
+        throughputValue = `${threatStats.totalHits} 次`;
+        throughputDelta =
+          threatStats.convergeablePending > 0
+            ? `${threatStats.convergeablePending} 源可收敛`
+            : '已清零';
+        throughputPositive = threatStats.pendingTotal === 0;
 
-        const series = WORKBENCH_TAB_SERIES['vuln-intel'][analyticsRange];
+        const series = WORKBENCH_TAB_SERIES['threat-alerts'][analyticsRange];
         chart = {
-          mode: 'stacked-columns',
-          title: '情报增量与 POC 适配趋势',
-          subtitle: `${rangeSubtext} · POC 与规则适配堆叠`,
+          mode: 'dual-trend',
+          title: '漏洞利用与扫描探测趋势',
+          subtitle: `${rangeSubtext} · 实时攻击利用与横向扫描频次`,
           badge: series.badge,
           primaryName: series.primaryName,
           secondaryName: series.secondaryName,
@@ -1774,14 +2608,18 @@ export function WorkbenchView() {
           points: series.points,
         };
 
-        const crit = intelList.filter((r) => r.severity === 'critical').length;
-        const highCnt = intelList.filter((r) => r.severity === 'high').length;
-        const lowCnt = Math.max(0, intelList.length - crit - highCnt);
         bottom = {
-          title: '情报分布（按严重等级）',
-          total: intelList.length,
-          unit: '条',
-          segments: makeDist('紧急', crit, '高危', highCnt, '中低危', lowCnt),
+          title: '告警分布（分类与处置状态）',
+          total: threatStats.total,
+          unit: '组',
+          segments: makeDist(
+            '利用待处理',
+            threatStats.exploitPending,
+            '探测待处理',
+            threatStats.scanPending,
+            '已处置/忽略',
+            threatStats.doneTotal + threatStats.ignoredTotal,
+          ),
         };
         break;
       }
@@ -2270,7 +3108,7 @@ export function WorkbenchView() {
     activeQueue,
     activePendingPool,
     pendingActive,
-    intelList,
+    threatStats,
     whitelistSet,
     liveBlocks.length,
     blockEnabled,
@@ -2362,7 +3200,13 @@ export function WorkbenchView() {
           {
             key: 'status',
             header: '状态',
-            render: (r) => <VerifyStatusCell status={r.status} />,
+            render: (r) => (
+              <VerifyStatusCell
+                status={r.status}
+                hasPoc={r.hasPoc}
+                verifyResult={r.verifyResult}
+              />
+            ),
           },
           {
             key: 'discoveredAt',
@@ -2376,22 +3220,85 @@ export function WorkbenchView() {
           },
         ];
 
-        const rowActions: AegisTableRowAction<PendingVerifyVuln>[] = [
-          {
-            id: 'verify',
-            label: '验证',
-            tone: 'primary',
-            disabled: false,
-            hidden: (r) => !r.hasPoc,
-            onClick: (r) => verifyPending(r.id),
-          },
-          {
-            id: 'ingest',
-            label: '入库',
-            tone: 'default',
-            onClick: (r) => ingestPending(r.id),
-          },
-        ];
+        const getPendingRowActions = (
+          r: PendingVerifyVuln,
+        ): AegisTableRowAction<PendingVerifyVuln>[] => {
+          if (r.status === '验证中') {
+            return [
+              {
+                id: 'verifying',
+                label: '验证中...',
+                tone: 'default',
+                icon: <Loader2 className="w-3 h-3 animate-spin" />,
+                disabled: true,
+                onClick: () => {},
+              },
+            ];
+          }
+          if (!r.hasPoc) {
+            return [
+              {
+                id: 'ingest',
+                label: '直接入库',
+                tone: 'primary',
+                icon: <Database className="w-3 h-3" />,
+                onClick: (row) => ingestPending(row.id),
+              },
+            ];
+          }
+          if (r.verifyResult === 'exists') {
+            return [
+              {
+                id: 'reverify',
+                label: '重新验证',
+                tone: 'default',
+                icon: <RotateCcw className="w-3 h-3" />,
+                onClick: (row) => verifyPending(row.id),
+              },
+              {
+                id: 'confirm-ingest',
+                label: '确认入库',
+                tone: 'primary',
+                icon: <Database className="w-3 h-3" />,
+                onClick: (row) => ingestPending(row.id),
+              },
+            ];
+          }
+          if (r.verifyResult === 'not_exists') {
+            return [
+              {
+                id: 'reverify',
+                label: '重新验证',
+                tone: 'default',
+                icon: <RotateCcw className="w-3 h-3" />,
+                onClick: (row) => verifyPending(row.id),
+              },
+              {
+                id: 'ignore-fp',
+                label: '忽略误报',
+                tone: 'default',
+                icon: <ShieldOff className="w-3 h-3" />,
+                onClick: (row) => ignoreFalsePositivePending(row.id),
+              },
+            ];
+          }
+          return [
+            {
+              id: 'verify',
+              label: '验证',
+              tone: 'default',
+              icon: <FlaskConical className="w-3 h-3" />,
+              onClick: (row) => verifyPending(row.id),
+            },
+            {
+              id: 'ingest',
+              label: '直接入库',
+              tone: 'primary',
+              icon: <Database className="w-3 h-3" />,
+              onClick: (row) => ingestPending(row.id),
+            },
+          ];
+        };
 
         return (
           <AegisTable
@@ -2407,88 +3314,135 @@ export function WorkbenchView() {
             onToggleRow={toggleOne}
             onToggleAll={() => toggleAllCurrent(pageRows)}
             onRowClick={(r) => setFocusId(r.id)}
-            rowActions={rowActions}
+            rowActions={getPendingRowActions}
             emptyText={emptyText}
           />
         );
       }
 
-      case 'vuln-intel': {
-        const pageRows = filteredIntel.slice(pageStart, pageStart + tablePageSize);
-        const columns: AegisTableColumn<VulnIntelRecord>[] = [
+      case 'threat-alerts': {
+        const pageRows = filteredThreatAlerts.slice(pageStart, pageStart + tablePageSize);
+        const columns: AegisTableColumn<WorkbenchThreatAlertRow>[] = [
           {
-            key: 'cveId',
-            header: 'CVE 编号',
-            render: (r) => <CveCodeCell cve={r.cveId} missingText="编号待补" />,
+            key: 'kind',
+            header: '分类',
+            render: (r) => <ThreatKindCell kind={r.kind} />,
           },
           {
-            key: 'title',
-            header: '漏洞名称',
+            key: 'name',
+            header: '告警名称 / 特征',
             render: (r) => (
-              <span
-                title={r.title}
-                className="text-[13px] font-medium truncate block max-w-[220px] xl:max-w-[265px] 2xl:max-w-[305px] text-slate-900 dark:text-slate-100"
+              <div
+                title={`${r.name} · ${r.subMeta}`}
+                className="flex items-center gap-1.5 min-w-0 max-w-[205px] xl:max-w-[255px] 2xl:max-w-[300px]"
               >
-                {r.title}
-              </span>
-            ),
-          },
-          {
-            key: 'severity',
-            header: '等级',
-            render: (r) => <IntelSeverityTag severity={r.severity} />,
-          },
-          {
-            key: 'component',
-            header: '影响组件',
-            render: (r) => (
-              <span
-                title={r.component}
-                className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100/85 dark:bg-white/[0.06] text-[12px] font-medium text-slate-700 dark:text-slate-200 truncate max-w-[145px] xl:max-w-[175px] leading-4"
-              >
-                {r.component}
-              </span>
-            ),
-          },
-          {
-            key: 'impact',
-            header: '影响范围',
-            render: (r) => (
-              <span
-                title={r.impact}
-                className="text-[12.5px] text-slate-500 dark:text-slate-400 truncate block max-w-[170px] xl:max-w-[220px]"
-              >
-                {r.impact}
-              </span>
-            ),
-          },
-          {
-            key: 'lifecycle',
-            header: '情报状态',
-            render: (r) =>
-              r.lifecycleStatus === 'offline' ? (
-                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 dark:bg-white/[0.05] text-[11px] font-medium text-slate-400 dark:text-slate-500 whitespace-nowrap leading-4">
-                  已下线
+                <span className="text-[13px] font-medium text-slate-900 dark:text-slate-100 truncate">
+                  {r.name}
                 </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                  <span className="inline-flex items-center gap-1 text-[12px] font-medium text-emerald-600 dark:text-emerald-400">
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                    <span>有效</span>
-                  </span>
-                  <PocCapabilityCell hasPoc={r.hasPoc} />
+                <span className="hidden 2xl:inline font-mono text-[11px] text-slate-400 dark:text-slate-500 shrink-0">
+                  {r.subMeta}
                 </span>
-              ),
+              </div>
+            ),
           },
           {
-            key: 'updatedAt',
-            header: '更新时间',
+            key: 'srcIp',
+            header: '攻击源 IP',
+            render: (r) => (
+              <ThreatSourceCell
+                ip={r.srcIp}
+                port={r.srcPort}
+                hasAgent={r.srcMeta.hasAgent}
+                host={r.srcMeta.host}
+              />
+            ),
+          },
+          {
+            key: 'dst',
+            header: '受害目的',
+            render: (r) => (
+              <span
+                title={`${r.primaryDst} (${r.dstSubtext})`}
+                className="inline-flex items-center gap-1.5 max-w-[165px] xl:max-w-[205px] whitespace-nowrap"
+              >
+                <span className="font-mono tabular-nums text-[12px] text-slate-700 dark:text-slate-200 shrink-0">
+                  {r.primaryDst}
+                </span>
+                <span className="hidden xl:inline text-[11px] text-slate-400 dark:text-slate-500 truncate">
+                  {r.dstSubtext}
+                </span>
+              </span>
+            ),
+          },
+          {
+            key: 'hitCount',
+            header: '命中',
+            align: 'right',
+            render: (r) => (
+              <span className="font-mono tabular-nums text-[12px] font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                {r.hitCount} 次
+              </span>
+            ),
+          },
+          {
+            key: 'action',
+            header: '动作 / 结果',
+            render: (r) => (
+              <ThreatActionResultCell
+                ruleAction={r.ruleAction}
+                actionText={r.actionText}
+                blockResult={r.blockResult}
+              />
+            ),
+          },
+          {
+            key: 'status',
+            header: '处置状态',
+            render: (r) => <ThreatStatusCell label={r.statusLabel} tone={r.statusTone} />,
+          },
+          {
+            key: 'latestTime',
+            header: '最近发生',
             columnClassName: 'hidden 2xl:table-cell',
             render: (r) => (
               <span className="font-mono tabular-nums text-[12px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                {r.updatedAt.slice(5)}
+                {r.latestTime.slice(5, 16)}
               </span>
             ),
+          },
+        ];
+
+        const rowActions: AegisTableRowAction<WorkbenchThreatAlertRow>[] = [
+          {
+            id: 'disposition',
+            label: '处置',
+            tone: 'primary',
+            onClick: (r) => {
+              if (r.kind === 'exploit' && r.latestExploitAlert) {
+                setLinkageTarget({
+                  alertId: r.latestExploitAlert.id,
+                  alertIds: r.exploitAlertIds?.length
+                    ? r.exploitAlertIds
+                    : [r.latestExploitAlert.id],
+                });
+              } else if (r.scanSrcIp) {
+                setScanDispositionSrcIp(r.scanSrcIp);
+              }
+            },
+          },
+          {
+            id: 'detail',
+            label: '详情',
+            tone: 'default',
+            onClick: (r) => {
+              if (r.kind === 'exploit' && r.exploitGroupKey) {
+                setInspectScanSrcIp(null);
+                setInspectExploitGroupKey(r.exploitGroupKey);
+              } else if (r.scanSrcIp) {
+                setInspectExploitGroupKey(null);
+                setInspectScanSrcIp(r.scanSrcIp);
+              }
+            },
           },
         ];
 
@@ -2502,15 +3456,7 @@ export function WorkbenchView() {
             rowKey={(r) => r.id}
             activeRowKey={currentFocusKey}
             onRowClick={(r) => setFocusId(r.id)}
-            rowActions={[
-              {
-                id: 'scan',
-                label: '排查',
-                tone: 'primary',
-                hidden: (r) => r.lifecycleStatus === 'offline',
-                onClick: () => startScan('vuln'),
-              },
-            ]}
+            rowActions={rowActions}
             emptyText={emptyText}
           />
         );
@@ -2582,17 +3528,10 @@ export function WorkbenchView() {
         const rowActions: AegisTableRowAction<PolicyBlockLog>[] = [
           {
             id: 'analyze',
-            label: '分析',
+            label: '分析处置',
             tone: 'primary',
+            icon: <Telescope className="w-3 h-3" />,
             onClick: (r) => setSourceEgressRow(r),
-          },
-          {
-            id: 'whitelist',
-            label: '加白',
-            tone: 'default',
-            hidden: (r) => whitelistSet.has(r.srcIp),
-            onClick: (r) =>
-              addWhitelistIp(r.srcIp, `策略阻断加白 · ${r.policyName}`, '监控加白'),
           },
         ];
 
@@ -3210,12 +4149,23 @@ export function WorkbenchView() {
   const handleBatchAction = () => {
     if (selectedRowKeys.length === 0) return;
     if (activeQueue === 'pending-verify') {
-      setPendingVerifyVulns((prev) =>
-        prev.map((item) =>
-          selectedRowKeys.includes(item.id) ? { ...item, status: '已入库' } : item,
-        ),
+      const ingestible = activePendingPool.filter(
+        (item) => selectedRowKeys.includes(item.id) && item.verifyResult !== 'not_exists',
       );
-      pushToast('success', '批量入库完成', `已将 ${selectedRowKeys.length} 项待验证漏洞入库`);
+      if (ingestible.length === 0) {
+        pushToast(
+          'warning',
+          '无可入库项',
+          '已验证为「不存在」的漏洞不可批量入库，请单独点击「忽略误报」。',
+        );
+        return;
+      }
+      ingestVulnsFromIntel(ingestible.map(buildPendingIngestRecord));
+      const ingestIds = new Set(ingestible.map((item) => item.id));
+      setPendingVerifyVulns((prev) =>
+        prev.map((item) => (ingestIds.has(item.id) ? { ...item, status: '已入库' } : item)),
+      );
+      pushToast('success', '批量入库完成', `已将 ${ingestible.length} 项漏洞写入资产漏洞列表`);
       setSelectedRowKeys([]);
     } else if (activeQueue === 'policy-blocks') {
       const picked = filteredPolicyBlocks.filter((r) => selectedRowKeys.includes(r.id));
@@ -3412,7 +4362,7 @@ export function WorkbenchView() {
               安全运营工作台
             </h1>
             <p className="mt-1 text-[12.5px] text-slate-500 dark:text-slate-300/80 tabular-nums truncate leading-snug">
-              统一风险视图 · 聚焦待办验证 {pendingActive.length} · 闭环处置漏洞 {openVulnAll.length} · 收敛暴露端口 {openPortAll.length}
+              统一风险视图 · 待验漏洞 {pendingActive.length} · 威胁告警 {threatStats.pendingTotal} · 闭环漏洞 {openVulnAll.length} · 收敛端口 {openPortAll.length}
             </p>
           </div>
 
@@ -3875,6 +4825,7 @@ export function WorkbenchView() {
                         <span className="font-mono tabular-nums font-medium text-violet-700 dark:text-violet-300 truncate">
                           {spotlightModel.kicker}
                         </span>
+                        {spotlightModel.statusBadge}
                       </div>
                       <h3
                         className={`mt-1 text-[15px] xl:text-[15.5px] font-semibold font-display leading-[1.35] tracking-[-0.01em] line-clamp-2 ${
@@ -3885,33 +4836,68 @@ export function WorkbenchView() {
                       >
                         {spotlightModel.title}
                       </h3>
-                      <p className="mt-1 text-[12px] xl:text-[12.5px] text-slate-600 dark:text-slate-300 leading-[1.48] line-clamp-2">
-                        {spotlightModel.summary}
-                      </p>
+                      {spotlightModel.noticeBanner ?? (
+                        <p className="mt-1 text-[12px] xl:text-[12.5px] text-slate-600 dark:text-slate-300 leading-[1.48] line-clamp-2">
+                          {spotlightModel.summary}
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                      {spotlightModel.primaryAction && (
-                        <AegisButton
-                          variant="primary"
-                          size="default"
-                          leftIcon={spotlightModel.primaryAction.icon}
-                          disabled={spotlightModel.primaryAction.disabled}
-                          onClick={spotlightModel.primaryAction.onClick}
-                        >
-                          {spotlightModel.primaryAction.label}
-                        </AegisButton>
-                      )}
-                      {spotlightModel.secondaryAction && (
-                        <AegisButton
-                          variant="default"
-                          size="default"
-                          leftIcon={spotlightModel.secondaryAction.icon}
-                          disabled={spotlightModel.secondaryAction.disabled}
-                          onClick={spotlightModel.secondaryAction.onClick}
-                        >
-                          {spotlightModel.secondaryAction.label}
-                        </AegisButton>
+                      {spotlightModel.actionsOrder === 'secondary-first' ? (
+                        <>
+                          {spotlightModel.secondaryAction && (
+                            <AegisButton
+                              variant={spotlightModel.secondaryAction.variant ?? 'default'}
+                              size="default"
+                              className={spotlightModel.secondaryAction.className}
+                              leftIcon={spotlightModel.secondaryAction.icon}
+                              disabled={spotlightModel.secondaryAction.disabled}
+                              onClick={spotlightModel.secondaryAction.onClick}
+                            >
+                              {spotlightModel.secondaryAction.label}
+                            </AegisButton>
+                          )}
+                          {spotlightModel.primaryAction && (
+                            <AegisButton
+                              variant={spotlightModel.primaryAction.variant ?? 'primary'}
+                              size="default"
+                              className={spotlightModel.primaryAction.className}
+                              leftIcon={spotlightModel.primaryAction.icon}
+                              disabled={spotlightModel.primaryAction.disabled}
+                              onClick={spotlightModel.primaryAction.onClick}
+                            >
+                              {spotlightModel.primaryAction.label}
+                            </AegisButton>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          {spotlightModel.primaryAction && (
+                            <AegisButton
+                              variant={spotlightModel.primaryAction.variant ?? 'primary'}
+                              size="default"
+                              className={spotlightModel.primaryAction.className}
+                              leftIcon={spotlightModel.primaryAction.icon}
+                              disabled={spotlightModel.primaryAction.disabled}
+                              onClick={spotlightModel.primaryAction.onClick}
+                            >
+                              {spotlightModel.primaryAction.label}
+                            </AegisButton>
+                          )}
+                          {spotlightModel.secondaryAction && (
+                            <AegisButton
+                              variant={spotlightModel.secondaryAction.variant ?? 'default'}
+                              size="default"
+                              className={spotlightModel.secondaryAction.className}
+                              leftIcon={spotlightModel.secondaryAction.icon}
+                              disabled={spotlightModel.secondaryAction.disabled}
+                              onClick={spotlightModel.secondaryAction.onClick}
+                            >
+                              {spotlightModel.secondaryAction.label}
+                            </AegisButton>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>
@@ -4027,14 +5013,18 @@ export function WorkbenchView() {
                     />
                   </div>
 
-                  <div className="w-[112px] xl:w-[116px] shrink-0">
+                  <div className="w-[120px] xl:w-[126px] shrink-0">
                     <AegisSelect
                       value={riskFilter}
                       onChange={(val) => {
                         setRiskFilter(val as RiskTierFilter);
                         setCurrentPage(1);
                       }}
-                      options={RISK_FILTER_OPTIONS}
+                      options={
+                        activeQueue === 'threat-alerts'
+                          ? THREAT_FILTER_OPTIONS
+                          : RISK_FILTER_OPTIONS
+                      }
                       active={riskFilter !== 'all'}
                     />
                   </div>
@@ -4216,15 +5206,19 @@ export function WorkbenchView() {
         }}
       />
 
-      <PortConvergeModal
+      <MicroSegmentationDrawer
         open={convergeOpen}
-        targetId={convergeTargetId}
+        mode="single-port"
+        targets={microSegTargets}
+        policies={scopedMicroSegPolicies}
+        onIssuePolicies={handleIssueMicroSegPolicies}
+        onDeletePolicy={handleDeleteMicroSegPolicy}
         onClose={() => {
           setConvergeOpen(false);
           setConvergeTargetId(null);
         }}
-        onDeployed={(message) => pushToast('success', message)}
-        onBlocked={(message, description) => pushToast('warning', message, description)}
+        onSimulateInstallAgent={handleSimulateInstallAgent}
+        onExecuteConvergence={handleExecuteMicroSegConvergence}
       />
 
       <SourceEgressAnalyzeModal
@@ -4236,6 +5230,23 @@ export function WorkbenchView() {
             : null
         }
         policyName={sourceEgressRow?.policyName}
+        blockContext={
+          sourceEgressRow
+            ? {
+                action: sourceEgressRow.action,
+                reason: sourceEgressRow.reason,
+                sensor: sourceEgressRow.sensor,
+                time: sourceEgressRow.time,
+                whitelisted: whitelistSet.has(sourceEgressRow.srcIp),
+                onWhitelist: () =>
+                  addWhitelistIp(
+                    sourceEgressRow.srcIp,
+                    `策略阻断加白 · ${sourceEgressRow.policyName}`,
+                    '监控加白',
+                  ),
+              }
+            : null
+        }
         onClose={() => setSourceEgressRow(null)}
       />
 
@@ -4301,6 +5312,45 @@ export function WorkbenchView() {
         onClose={() => setLearningModalOpen(false)}
         initialConfirmEnd={learningConfirmEnd}
         onPhaseChanged={(msg) => pushToast('success', '学习期状态已更新', msg)}
+      />
+
+      <ExploitAlertDetailDrawer
+        group={inspectedExploitGroup}
+        onClose={() => setInspectExploitGroupKey(null)}
+        onOpenLinkage={(alert, ids) =>
+          setLinkageTarget({
+            alertId: alert.id,
+            alertIds: ids && ids.length > 0 ? ids : [alert.id],
+          })
+        }
+        onNavigate={onNavigate}
+      />
+
+      <ExploitLinkageModal
+        alert={liveLinkageAlert}
+        alertIds={linkageTarget?.alertIds}
+        onClose={() => setLinkageTarget(null)}
+        onNavigate={onNavigate}
+      />
+
+      <ScanAlertDetailDrawer
+        srcIp={inspectScanSrcIp}
+        logs={scanLogs}
+        onClose={() => setInspectScanSrcIp(null)}
+        onOpenWhitelist={() => setWhitelistDrawerOpen(true)}
+        onOpenDisposition={(ip) => setScanDispositionSrcIp(ip)}
+        onNavigate={onNavigate}
+      />
+
+      <ScanDispositionModal
+        srcIp={scanDispositionSrcIp}
+        logs={scanLogs}
+        onClose={() => setScanDispositionSrcIp(null)}
+      />
+
+      <ScanWhitelistDrawer
+        open={whitelistDrawerOpen}
+        onClose={() => setWhitelistDrawerOpen(false)}
       />
 
       <AegisToastViewport

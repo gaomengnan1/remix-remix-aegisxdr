@@ -10,10 +10,12 @@ import {
   Globe,
   Info,
   Layers,
+  Loader2,
   Radar,
   Server,
   ShieldAlert,
   ShieldBan,
+  Zap,
 } from 'lucide-react';
 import type { VulnLevel } from '../../../data/workbenchData';
 import type { Severity } from '../../../types/navigation';
@@ -169,19 +171,50 @@ export function PocCapabilityCell({ hasPoc }: { hasPoc: boolean }) {
   );
 }
 
-/** 验证队列状态（雷达探测 / 时钟等待图标） */
-export function VerifyStatusCell({ status }: { status: string }) {
+/** 验证队列状态（支持验证中、已验证存在/不存在结果及待验证） */
+export function VerifyStatusCell({
+  status,
+  hasPoc = true,
+  verifyResult,
+}: {
+  status: string;
+  hasPoc?: boolean;
+  verifyResult?: 'exists' | 'not_exists';
+}) {
   if (status === '验证中') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-sky-600 dark:text-sky-400 whitespace-nowrap">
-        <Radar className="w-3.5 h-3.5 shrink-0" />
+      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-violet-500/30 bg-violet-500/10 text-[11px] font-medium text-violet-700 dark:text-violet-300 whitespace-nowrap leading-4">
+        <Loader2 className="w-3 h-3 animate-spin shrink-0" />
         <span>验证中</span>
       </span>
     );
   }
+  if (verifyResult === 'exists') {
+    return (
+      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-rose-500/30 bg-rose-500/10 text-[11px] font-medium text-rose-700 dark:text-rose-300 whitespace-nowrap leading-4">
+        <CheckCircle2 className="w-3 h-3 shrink-0" />
+        <span>已验证 · 存在</span>
+      </span>
+    );
+  }
+  if (verifyResult === 'not_exists') {
+    return (
+      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 whitespace-nowrap leading-4">
+        <CheckCircle2 className="w-3 h-3 shrink-0" />
+        <span>已验证 · 不存在</span>
+      </span>
+    );
+  }
+  if (!hasPoc) {
+    return (
+      <span className="text-[12px] text-slate-400 dark:text-slate-500 whitespace-nowrap">
+        待直接入库
+      </span>
+    );
+  }
   return (
-    <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">
-      <Clock className="w-3.5 h-3.5 text-violet-500 dark:text-violet-400 shrink-0" />
+    <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-amber-700 dark:text-amber-300 whitespace-nowrap">
+      <Clock className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
       <span>{status}</span>
     </span>
   );
@@ -420,6 +453,122 @@ export function NotifyStatusCell({ notified }: { notified: boolean }) {
     <span className="inline-flex items-center gap-1 text-[12px] font-medium text-rose-600 dark:text-rose-400 whitespace-nowrap">
       <BellRing className="w-3.5 h-3.5 shrink-0" />
       <span>待通知改密</span>
+    </span>
+  );
+}
+
+/** 威胁告警分类（漏洞利用 / 扫描探测，紧凑单行） */
+export function ThreatKindCell({ kind }: { kind: 'exploit' | 'scan' }) {
+  if (kind === 'exploit') {
+    return (
+      <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-violet-700 dark:text-violet-300 whitespace-nowrap">
+        <Zap className="w-3.5 h-3.5 shrink-0 text-violet-500 dark:text-violet-400" />
+        <span>漏洞利用</span>
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-sky-700 dark:text-sky-300 whitespace-nowrap">
+      <Radar className="w-3.5 h-3.5 shrink-0 text-sky-500 dark:text-sky-400" />
+      <span>扫描探测</span>
+    </span>
+  );
+}
+
+/** 威胁告警攻击源（IP:端口 + Agent 在线指示） */
+export function ThreatSourceCell({
+  ip,
+  port,
+  hasAgent,
+  host,
+}: {
+  ip: string;
+  port: number;
+  hasAgent: boolean;
+  host?: string;
+}) {
+  return (
+    <span
+      title={`${ip}:${port}${hasAgent ? ` · Agent 在线 (${host || '已纳管'})` : ' · 未安装 Agent'}`}
+      className="inline-flex items-center gap-1.5 whitespace-nowrap"
+    >
+      <span
+        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+          hasAgent ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'
+        }`}
+      />
+      <span className="font-mono tabular-nums text-[12px] font-medium text-slate-800 dark:text-slate-100">
+        {ip}
+        <span className="text-slate-400 dark:text-slate-500">:{port}</span>
+      </span>
+      <span
+        className={`hidden xl:inline text-[11px] ${
+          hasAgent ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'text-slate-400 dark:text-slate-500'
+        }`}
+      >
+        {hasAgent ? 'Agent' : '无Agent'}
+      </span>
+    </span>
+  );
+}
+
+/** 威胁告警动作与阻断结果（紧凑单行） */
+export function ThreatActionResultCell({
+  ruleAction,
+  actionText,
+  blockResult,
+}: {
+  ruleAction: 'BLOCK' | 'ALERT' | 'PASS';
+  actionText: string;
+  blockResult: string;
+}) {
+  const actionColor =
+    ruleAction === 'BLOCK'
+      ? 'text-rose-600 dark:text-rose-400 font-semibold'
+      : ruleAction === 'ALERT'
+        ? 'text-amber-600 dark:text-amber-400 font-semibold'
+        : 'text-slate-600 dark:text-slate-300 font-medium';
+  const resultColor =
+    blockResult === '阻断失败'
+      ? 'text-rose-600 dark:text-rose-400 font-medium'
+      : blockResult === '阻断成功'
+        ? 'text-emerald-600 dark:text-emerald-400'
+        : 'text-slate-400 dark:text-slate-500';
+
+  return (
+    <span className="inline-flex items-center gap-1 text-[12px] whitespace-nowrap">
+      <span className={actionColor}>{actionText}</span>
+      <span className="text-slate-300 dark:text-slate-600">·</span>
+      <span className={resultColor}>{blockResult}</span>
+    </span>
+  );
+}
+
+/** 威胁告警处置状态（圆点 + 文本，零笨重胶囊） */
+export function ThreatStatusCell({
+  label,
+  tone,
+}: {
+  label: string;
+  tone: 'pending' | 'done' | 'ignored';
+}) {
+  const dotCls =
+    tone === 'pending'
+      ? 'bg-amber-500'
+      : tone === 'done'
+        ? 'bg-emerald-500'
+        : 'bg-slate-400 dark:bg-slate-500';
+  const textCls =
+    tone === 'pending'
+      ? 'text-amber-700 dark:text-amber-300 font-semibold'
+      : tone === 'done'
+        ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+        : 'text-slate-400 dark:text-slate-500';
+
+  return (
+    <span className={`inline-flex items-center gap-1.5 text-[12px] whitespace-nowrap ${textCls}`}>
+      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotCls}`} />
+      <span>{label}</span>
     </span>
   );
 }
