@@ -44,14 +44,11 @@ interface EnrichedDestination {
   port?: number;
   host?: string;
   isSeedHit: boolean;
-  /** 原始记录动作（不受当前单条加白影响） */
-  originalActionLabel: string;
-  /** 最终展示动作类型：仅当前命中条加白后变为 whitelisted，其余保持原样 */
   actionKind: ConnectionActionKind;
   actionLabel: string;
-  categoryLabel: string;
+  baselineLabel: string;
+  hits24h: number;
   timeHint: string;
-  weightPct: number;
 }
 
 interface AnchorPoint {
@@ -69,8 +66,6 @@ interface EgressGraphGeometry {
   destinations: Record<string, AnchorPoint>;
 }
 
-const HIGH_RISK_PORTS = new Set([22, 23, 135, 139, 445, 1433, 3306, 3389, 5432, 6379, 9200, 27017]);
-
 function isPrivateIp(ip: string): boolean {
   return (
     ip.startsWith('10.') ||
@@ -78,6 +73,14 @@ function isPrivateIp(ip: string): boolean {
     /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ||
     ip.startsWith('127.')
   );
+}
+
+function hashSeed(input: string): number {
+  let h = 0;
+  for (let i = 0; i < input.length; i += 1) {
+    h = (h * 31 + input.charCodeAt(i)) >>> 0;
+  }
+  return h;
 }
 
 function cubicBezierAt(t: number, p0: number, p1: number, p2: number, p3: number) {
@@ -90,49 +93,49 @@ const ACTION_VISUAL: Record<
   {
     labelClass: string;
     barClass: string;
-    stroke: string;
+    baselineClass: string;
     cardClass: string;
   }
 > = {
   whitelisted: {
     labelClass: 'text-emerald-600 dark:text-emerald-400',
     barClass: 'bg-emerald-500/90 dark:bg-emerald-400/90',
-    stroke: '#10B981',
+    baselineClass: 'text-emerald-700 dark:text-emerald-300 font-medium',
     cardClass:
-      'border-emerald-400/90 bg-emerald-50/55 shadow-[0_8px_22px_-14px_rgba(16,185,129,0.38)] dark:border-emerald-500/55 dark:bg-emerald-500/[0.11]',
+      'border-emerald-400/90 bg-emerald-50/55 shadow-[0_8px_22px_-14px_rgba(16,185,129,0.36)] dark:border-emerald-500/55 dark:bg-emerald-500/[0.11]',
   },
   blocked: {
     labelClass: 'text-rose-600 dark:text-rose-400',
     barClass: 'bg-rose-500/80 dark:bg-rose-400/80',
-    stroke: '#F43F5E',
+    baselineClass: 'text-rose-600 dark:text-rose-400 font-medium',
     cardClass:
-      'border-slate-200/90 bg-white/88 hover:border-rose-300/80 dark:border-white/10 dark:bg-slate-900/75 dark:hover:border-rose-500/35',
+      'border-rose-300/95 bg-rose-50/35 shadow-[0_8px_20px_-14px_rgba(244,63,94,0.32)] dark:border-rose-500/50 dark:bg-rose-500/[0.09]',
   },
   alert: {
     labelClass: 'text-amber-600 dark:text-amber-400',
     barClass: 'bg-amber-500/80 dark:bg-amber-400/80',
-    stroke: '#F59E0B',
+    baselineClass: 'text-amber-600 dark:text-amber-400 font-medium',
     cardClass:
       'border-slate-200/90 bg-white/88 hover:border-amber-300/80 dark:border-white/10 dark:bg-slate-900/75 dark:hover:border-amber-500/35',
   },
   allowed: {
-    labelClass: 'text-slate-600 dark:text-slate-300',
-    barClass: 'bg-slate-300 dark:bg-slate-600',
-    stroke: '#64748B',
+    labelClass: 'text-teal-600 dark:text-teal-400',
+    barClass: 'bg-teal-500/70 dark:bg-teal-400/70',
+    baselineClass: 'text-slate-500 dark:text-slate-400',
     cardClass:
-      'border-slate-200/90 bg-white/86 hover:border-slate-300 dark:border-white/10 dark:bg-slate-900/70 dark:hover:border-white/25',
+      'border-slate-200/90 bg-white/88 hover:border-slate-300 dark:border-white/10 dark:bg-slate-900/72 dark:hover:border-white/25',
   },
 };
 
 /** 2.5D 等轴测出站源主机立体基座 */
 function SourceServerIsoDiorama({
   tone,
-  whitelistedCount,
+  allowedCount,
   blockedCount,
   uid,
 }: {
   tone: 'emerald' | 'rose' | 'violet';
-  whitelistedCount: number;
+  allowedCount: number;
   blockedCount: number;
   uid: string;
 }) {
@@ -250,7 +253,7 @@ function SourceServerIsoDiorama({
           <line x1="77" y1="84" x2="98" y2="94.5" />
         </g>
         <circle cx="136" cy="77" r="3" fill={palette.accent} stroke="white" strokeWidth="1" />
-        <circle cx="131" cy="65" r="2.2" fill={whitelistedCount > 0 ? '#A7F3D0' : '#E2E8F0'} />
+        <circle cx="131" cy="65" r="2.2" fill={allowedCount > 0 ? '#A7F3D0' : '#E2E8F0'} />
         <circle cx="131" cy="75" r="2.2" fill="#FDE68A" />
         <circle cx="131" cy="85" r="2.2" fill={blockedCount > 0 ? '#FDA4AF' : '#A7F3D0'} />
       </g>
@@ -306,9 +309,10 @@ function SourceServerIsoDiorama({
 }
 
 /**
- * 为该源 IP 近期访问过的每个目的 IP:端口赋予各自独立的历史动作（阻断 / 告警 / 放行）。
- * 当操作员在当前阻断日志中点击「确认加白」时，仅当前命中的这条外联记录变为「已加白放行」，
- * 其余历史外联记录严格保持各自原有的真实动作不变。
+ * 构建源 IP 的真实出站访问关系画像：
+ * - 大部分日常业务外联为「正常放行」（带 24h 访问频次与基线描述），方便与当前异常阻断记录对比研判；
+ * - 仅带明确恶意/探测标识（如 c2-suspect / scanner / probe / unknown）的历史记录标为「策略告警」；
+ * - 本次点击进入的阻断日志记录标为「当前阻断」，加白后仅此条切换为「已加白 · 放行」，其余访问关系完全不变。
  */
 function enrichDestinations(
   peers: AccessPeer[],
@@ -317,16 +321,18 @@ function enrichDestinations(
 ): EnrichedDestination[] {
   const whitelisted = Boolean(blockContext?.whitelisted);
   const seedActionLabel = blockContext?.action || '阻断';
-  const relativeTimes = ['12 分钟前', '28 分钟前', '1 小时前', '2 小时前', '3 小时前'];
+  const relativeTimes = ['3 分钟前', '15 分钟前', '42 分钟前', '1 小时前', '2 小时前'];
 
   return peers.map((peer, idx) => {
     const id = `${peer.ip}-${peer.port ?? 0}-${idx}`;
     const isSeedHit = Boolean(
       seed && peer.ip === seed.dstIp && (!seed.dstPort || peer.port === seed.dstPort)
     );
-    const isSuspectHost = Boolean(peer.host && /c2|suspect|mal|bot|scan/i.test(peer.host));
-    const isExternal = !isPrivateIp(peer.ip);
-    const isHighPort = Boolean(peer.port && HIGH_RISK_PORTS.has(peer.port));
+    const isSuspectHost = Boolean(
+      peer.host && /c2|suspect|mal|bot|scan|probe|unknown/i.test(peer.host)
+    );
+    const isInternal = isPrivateIp(peer.ip);
+    const h = hashSeed(`${peer.ip}:${peer.port ?? 0}`);
 
     if (isSeedHit) {
       if (whitelisted) {
@@ -336,12 +342,11 @@ function enrichDestinations(
           port: peer.port,
           host: peer.host,
           isSeedHit: true,
-          originalActionLabel: seedActionLabel,
           actionKind: 'whitelisted',
           actionLabel: '已加白 · 放行',
-          categoryLabel: `当前日志 · 原动作「${seedActionLabel}」已放行`,
+          baselineLabel: `本次日志已加白 · 原动作「${seedActionLabel}」已解除`,
+          hits24h: 18 + (h % 45),
           timeHint: blockContext?.time || '当前记录',
-          weightPct: 100,
         };
       }
       return {
@@ -350,47 +355,34 @@ function enrichDestinations(
         port: peer.port,
         host: peer.host,
         isSeedHit: true,
-        originalActionLabel: seedActionLabel,
         actionKind: 'blocked',
-        actionLabel: seedActionLabel,
-        categoryLabel: '当前命中日志 · 策略拦截',
+        actionLabel: `当前${seedActionLabel}`,
+        baselineLabel: `本次命中日志 · ${blockContext?.reason || '策略拦截'}`,
+        hits24h: 18 + (h % 45),
         timeHint: blockContext?.time || '当前记录',
-        weightPct: 96,
       };
     }
 
-    // 其余历史出站访问记录：保持自身真实动作，不随当前单条加白改变
-    if (isSuspectHost || (isExternal && isHighPort)) {
+    // 仅明确疑似恶意/异常的同源历史外联标为「策略告警」
+    if (isSuspectHost) {
       return {
         id,
         ip: peer.ip,
         port: peer.port,
         host: peer.host,
         isSeedHit: false,
-        originalActionLabel: '阻断',
-        actionKind: 'blocked',
-        actionLabel: '阻断',
-        categoryLabel: isSuspectHost ? '历史外联 · 疑似异常外联' : '历史外联 · 公网高危端口',
-        timeHint: relativeTimes[idx % relativeTimes.length],
-        weightPct: 78,
-      };
-    }
-
-    if (isExternal || isHighPort) {
-      return {
-        id,
-        ip: peer.ip,
-        port: peer.port,
-        host: peer.host,
-        isSeedHit: false,
-        originalActionLabel: '告警',
         actionKind: 'alert',
-        actionLabel: '告警',
-        categoryLabel: isExternal ? '历史外联 · 公网访问告警' : '历史外联 · 内网高危端口',
+        actionLabel: '策略告警',
+        baselineLabel: '异常外联 · 低频可疑连接',
+        hits24h: 12 + (h % 36),
         timeHint: relativeTimes[idx % relativeTimes.length],
-        weightPct: 58,
       };
     }
+
+    // 其余均属于该源主机的正常业务出站访问关系（正常放行）
+    const hits24h = isInternal
+      ? 4200 + (h % 14500)
+      : 680 + (h % 2800);
 
     return {
       id,
@@ -398,12 +390,11 @@ function enrichDestinations(
       port: peer.port,
       host: peer.host,
       isSeedHit: false,
-      originalActionLabel: '放行',
       actionKind: 'allowed',
-      actionLabel: '放行',
-      categoryLabel: '历史外联 · 内网正常业务',
+      actionLabel: '正常放行',
+      baselineLabel: isInternal ? '高频稳定 · 内网业务调用' : '常规业务 · 外联访问放行',
+      hits24h,
       timeHint: relativeTimes[idx % relativeTimes.length],
-      weightPct: 40,
     };
   });
 }
@@ -429,6 +420,11 @@ function SourceEgress25DStage({
   const rafRef = useRef<number | null>(null);
   const [geometry, setGeometry] = useState<EgressGraphGeometry | null>(null);
 
+  const maxHits = useMemo(
+    () => Math.max(100, ...destinations.map((d) => d.hits24h)),
+    [destinations]
+  );
+
   const counts = useMemo(() => {
     let whitelisted = 0;
     let blocked = 0;
@@ -445,13 +441,11 @@ function SourceEgress25DStage({
 
   const isMany = destinations.length > 5;
   const serverTone: 'emerald' | 'rose' | 'violet' =
-    counts.whitelisted > 0 && counts.blocked === 0
-      ? 'emerald'
-      : counts.whitelisted > 0
-      ? 'violet'
-      : counts.blocked > 0
+    counts.blocked > 0
       ? 'rose'
-      : 'emerald';
+      : counts.whitelisted > 0
+      ? 'emerald'
+      : 'violet';
 
   const measure = useCallback(() => {
     if (viewMode !== '25d') return;
@@ -537,23 +531,23 @@ function SourceEgress25DStage({
 
   return (
     <div className="space-y-2.5" role="group" aria-label={`源 ${srcIp} 近期出站访问关系`}>
-      {/* 顶部工具栏：展示该源近期访问了哪些目的 IP 及各自动作 */}
+      {/* 顶部工具栏 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-          <span className="font-semibold text-slate-900 dark:text-white">近期出站访问关系</span>
+          <span className="font-semibold text-slate-900 dark:text-white">源侧出站访问关系</span>
           <span className="text-slate-400 dark:text-slate-500 tabular-nums">
-            源 <span className="font-mono text-slate-600 dark:text-slate-300">{srcIp}</span> · 共访问 {destinations.length} 个目的
+            <span className="font-mono text-slate-600 dark:text-slate-300">{srcIp}</span> · 近期访问 {destinations.length} 个目的
           </span>
           <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">·</span>
           <div className="inline-flex items-center gap-2 text-[11.5px] tabular-nums">
+            {counts.allowed > 0 && (
+              <span className="font-medium text-teal-600 dark:text-teal-400">
+                正常放行 {counts.allowed}
+              </span>
+            )}
             {counts.whitelisted > 0 && (
               <span className="font-semibold text-emerald-600 dark:text-emerald-400">
                 已加白 {counts.whitelisted}
-              </span>
-            )}
-            {counts.blocked > 0 && (
-              <span className="font-medium text-rose-600 dark:text-rose-400">
-                阻断 {counts.blocked}
               </span>
             )}
             {counts.alert > 0 && (
@@ -561,9 +555,9 @@ function SourceEgress25DStage({
                 告警 {counts.alert}
               </span>
             )}
-            {counts.allowed > 0 && (
-              <span className="font-medium text-slate-500 dark:text-slate-400">
-                放行 {counts.allowed}
+            {counts.blocked > 0 && (
+              <span className="font-semibold text-rose-600 dark:text-rose-400">
+                阻断 {counts.blocked}
               </span>
             )}
           </div>
@@ -624,9 +618,9 @@ function SourceEgress25DStage({
 
           <div
             ref={stageRef}
-            className="relative grid min-h-[236px] items-center gap-5 sm:grid-cols-[minmax(204px,0.86fr)_minmax(0,1.45fr)] sm:gap-12"
+            className="relative grid min-h-[236px] items-center gap-5 sm:grid-cols-[minmax(204px,0.84fr)_minmax(0,1.45fr)] sm:gap-16"
           >
-            {/* 中间 SVG：2.5D 策略检测棱镜面 + 按每条记录独立动作绘制连线 */}
+            {/* 中间 SVG：2.5D 策略检测棱镜面 + 带方向箭头的访问关系连线 */}
             {geometry && geometry.width > 360 && (
               <svg
                 className="pointer-events-none absolute inset-0 hidden size-full overflow-visible sm:block"
@@ -635,8 +629,8 @@ function SourceEgress25DStage({
               >
                 <defs>
                   <linearGradient id={`egressPrismGlass-${uid}`} x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stopColor={prismEdgeColor} stopOpacity="0.20" />
-                    <stop offset="100%" stopColor="#8B5CF6" stopOpacity="0.07" />
+                    <stop offset="0%" stopColor={prismEdgeColor} stopOpacity="0.18" />
+                    <stop offset="100%" stopColor="#8B5CF6" stopOpacity="0.06" />
                   </linearGradient>
                   <filter id={`egressGlow-${uid}`} x="-20%" y="-20%" width="140%" height="140%">
                     <feGaussianBlur stdDeviation="2.8" result="blur" />
@@ -655,12 +649,12 @@ function SourceEgress25DStage({
                   </clipPath>
                 </defs>
 
-                {/* 2.5D 斜切策略检测面 */}
+                {/* 2.5D 斜切策略面 */}
                 {(() => {
                   const firstDest = Object.values(geometry.destinations)[0];
                   const midGapX = firstDest
                     ? geometry.source.x + (firstDest.x - geometry.source.x) * 0.42
-                    : geometry.source.x + 28;
+                    : geometry.source.x + 32;
                   const visibleYs = Object.values(geometry.destinations)
                     .filter((p) => p.visible)
                     .map((p) => p.y);
@@ -675,7 +669,7 @@ function SourceEgress25DStage({
                         points={prismPoints}
                         fill={`url(#egressPrismGlass-${uid})`}
                         stroke={prismEdgeColor}
-                        strokeOpacity="0.42"
+                        strokeOpacity="0.38"
                         strokeWidth="1.2"
                       />
                       <line
@@ -684,31 +678,44 @@ function SourceEgress25DStage({
                         x2={midGapX + 9}
                         y2={maxY - skew}
                         stroke={prismEdgeColor}
-                        strokeOpacity="0.65"
-                        strokeWidth="1.6"
+                        strokeOpacity="0.6"
+                        strokeWidth="1.5"
                       />
                     </g>
                   );
                 })()}
 
-                {/* 源主机 → 各出站目的连线（每条线严格对应自身动作） */}
+                {/* 源主机出口锚点 */}
+                <circle
+                  cx={geometry.source.x}
+                  cy={geometry.source.y}
+                  r="3.8"
+                  fill={prismEdgeColor}
+                  stroke="white"
+                  strokeWidth="1.4"
+                />
+
+                {/* 源主机 → 各出站目的带方向箭头连线 */}
                 <g clipPath={`url(#egressBeamClip-${uid})`}>
-                  {destinations.map((dest) => {
+                  {destinations.map((dest, idx) => {
                     const end = geometry.destinations[dest.id];
                     if (!end || !end.visible) return null;
                     const start = geometry.source;
                     const isHovered = hoveredId === dest.id;
                     const dimmed = hoveredId !== null && !isHovered;
 
-                    const dx = Math.max(44, end.x - start.x);
+                    const arrowTipX = end.x - 1.5;
+                    const arrowBaseX = end.x - 8.5;
+                    const dx = Math.max(44, arrowBaseX - start.x);
                     const c1x = start.x + dx * 0.44;
-                    const c2x = end.x - dx * 0.46;
-                    const pathD = `M ${start.x} ${start.y} C ${c1x} ${start.y}, ${c2x} ${end.y}, ${end.x} ${end.y}`;
-                    const tPrism = 0.42;
-                    const ix = cubicBezierAt(tPrism, start.x, c1x, c2x, end.x);
+                    const c2x = arrowBaseX - dx * 0.44;
+                    const pathD = `M ${start.x} ${start.y} C ${c1x} ${start.y}, ${c2x} ${end.y}, ${arrowBaseX} ${end.y}`;
+                    const arrowPoints = `${arrowTipX},${end.y} ${arrowTipX - 9.5},${end.y - 4.6} ${arrowTipX - 7},${end.y} ${arrowTipX - 9.5},${end.y + 4.6}`;
+                    const tPrism = 0.44;
+                    const ix = cubicBezierAt(tPrism, start.x, c1x, c2x, arrowBaseX);
                     const iy = cubicBezierAt(tPrism, start.y, start.y, end.y, end.y);
 
-                    // 1. 已加白放行（仅当前加白的这一条）：亮绿流光实线 + 棱镜绿盾 ✓ 标
+                    // 1. 当前刚加白的记录：高亮翠绿流光实线 + 方向箭头 + 棱镜绿色 ✓ 盾标
                     if (dest.actionKind === 'whitelisted') {
                       return (
                         <g key={dest.id} opacity={dimmed ? 0.25 : 1} className="transition-opacity duration-150">
@@ -729,7 +736,7 @@ function SourceEgress25DStage({
                             strokeLinecap="round"
                             filter={`url(#egressGlow-${uid})`}
                           />
-                          <circle cx={end.x} cy={end.y} r="3.6" fill="#10B981" stroke="white" strokeWidth="1.2" />
+                          <polygon points={arrowPoints} fill="#10B981" />
                           {!prefersReducedMotion && (
                             <circle r="2.8" fill="#FFFFFF" stroke="#10B981" strokeWidth="1.5">
                               <animateMotion dur="1.7s" repeatCount="indefinite" path={pathD} />
@@ -755,30 +762,30 @@ function SourceEgress25DStage({
                       );
                     }
 
-                    // 2. 阻断记录：红色虚线 + 棱镜红 × 拦截标
+                    // 2. 当前阻断记录：红色虚线 + 方向箭头 + 棱镜红 × 拦截标
                     if (dest.actionKind === 'blocked') {
                       return (
-                        <g key={dest.id} opacity={dimmed ? 0.2 : 0.9} className="transition-opacity duration-150">
+                        <g key={dest.id} opacity={dimmed ? 0.2 : 0.94} className="transition-opacity duration-150">
                           <path
                             d={pathD}
                             fill="none"
                             stroke="#F43F5E"
-                            strokeWidth={isHovered ? 2.3 : dest.isSeedHit ? 2 : 1.45}
-                            strokeOpacity={isHovered ? 0.85 : dest.isSeedHit ? 0.72 : 0.45}
+                            strokeWidth={isHovered ? 2.4 : 2}
+                            strokeOpacity={isHovered ? 0.92 : 0.76}
                             strokeDasharray="4 4"
                           />
-                          <circle cx={end.x} cy={end.y} r="3" className="fill-rose-400/85" />
+                          <polygon points={arrowPoints} fill="#F43F5E" fillOpacity={isHovered ? 1 : 0.88} />
                           <g transform={`translate(${ix}, ${iy})`}>
-                            <circle r="8" fill="#F43F5E" fillOpacity="0.14" />
+                            <circle r="8.5" fill="#F43F5E" fillOpacity="0.15" />
                             <circle
-                              r="6"
+                              r="6.2"
                               className="fill-white stroke-rose-500 dark:fill-slate-900 dark:stroke-rose-400"
-                              strokeWidth="1.25"
+                              strokeWidth="1.3"
                             />
                             <path
                               d="M -2 -2 L 2 2 M 2 -2 L -2 2"
                               stroke="#F43F5E"
-                              strokeWidth="1.35"
+                              strokeWidth="1.4"
                               strokeLinecap="round"
                             />
                           </g>
@@ -786,19 +793,19 @@ function SourceEgress25DStage({
                       );
                     }
 
-                    // 3. 告警记录：琥珀色虚线 + 棱镜 ! 标
+                    // 3. 策略告警记录：琥珀色虚线 + 方向箭头 + 棱镜 ! 标
                     if (dest.actionKind === 'alert') {
                       return (
-                        <g key={dest.id} opacity={dimmed ? 0.2 : 0.85} className="transition-opacity duration-150">
+                        <g key={dest.id} opacity={dimmed ? 0.2 : 0.88} className="transition-opacity duration-150">
                           <path
                             d={pathD}
                             fill="none"
                             stroke="#F59E0B"
-                            strokeWidth={isHovered ? 2.1 : 1.45}
-                            strokeOpacity={isHovered ? 0.85 : 0.55}
+                            strokeWidth={isHovered ? 2.2 : 1.55}
+                            strokeOpacity={isHovered ? 0.9 : 0.65}
                             strokeDasharray="6 3"
                           />
-                          <circle cx={end.x} cy={end.y} r="2.8" className="fill-amber-400/90" />
+                          <polygon points={arrowPoints} fill="#F59E0B" fillOpacity={isHovered ? 1 : 0.85} />
                           <g transform={`translate(${ix}, ${iy})`}>
                             <circle r="7.5" fill="#F59E0B" fillOpacity="0.14" />
                             <circle
@@ -817,18 +824,36 @@ function SourceEgress25DStage({
                       );
                     }
 
-                    // 4. 历史正常放行记录：安静的细实线
+                    // 4. 正常业务放行记录：青绿实线 + 方向箭头 + 轻流光
                     return (
-                      <g key={dest.id} opacity={dimmed ? 0.2 : 0.72} className="transition-opacity duration-150">
+                      <g key={dest.id} opacity={dimmed ? 0.2 : 0.88} className="transition-opacity duration-150">
                         <path
                           d={pathD}
                           fill="none"
-                          stroke="#94A3B8"
-                          strokeWidth={isHovered ? 2.2 : 1.4}
-                          strokeOpacity={isHovered ? 0.9 : 0.65}
+                          stroke="#14B8A6"
+                          strokeWidth={isHovered ? 5 : 3.2}
+                          strokeOpacity={isHovered ? 0.22 : 0.1}
                           strokeLinecap="round"
                         />
-                        <circle cx={end.x} cy={end.y} r="2.8" fill="#94A3B8" stroke="white" strokeWidth="1" />
+                        <path
+                          d={pathD}
+                          fill="none"
+                          stroke="#14B8A6"
+                          strokeWidth={isHovered ? 2.4 : 1.75}
+                          strokeOpacity={isHovered ? 0.95 : 0.72}
+                          strokeLinecap="round"
+                        />
+                        <polygon points={arrowPoints} fill="#14B8A6" fillOpacity={isHovered ? 1 : 0.85} />
+                        {!prefersReducedMotion && idx < 4 && (
+                          <circle r="2" fill="#FFFFFF" stroke="#14B8A6" strokeWidth="1.2">
+                            <animateMotion
+                              dur={`${2.3 + (idx % 3) * 0.4}s`}
+                              begin={`${(idx * 0.35) % 1.4}s`}
+                              repeatCount="indefinite"
+                              path={pathD}
+                            />
+                          </circle>
+                        )}
                       </g>
                     );
                   })}
@@ -843,7 +868,7 @@ function SourceEgress25DStage({
             >
               <SourceServerIsoDiorama
                 tone={serverTone}
-                whitelistedCount={counts.whitelisted}
+                allowedCount={counts.allowed + counts.whitelisted}
                 blockedCount={counts.blocked}
                 uid={uid}
               />
@@ -864,21 +889,21 @@ function SourceEgress25DStage({
                     <ShieldAlert className="size-3.5" aria-hidden="true" />
                   )}
                   <span>
-                    出站源主机 · {blockContext ? blockContext.sensor : '流量观测'}
+                    出站源主机 · {blockContext ? blockContext.sensor : '流量基线'}
                   </span>
                 </div>
                 <p className="font-mono text-xs font-semibold tabular-nums text-slate-900 dark:text-white">
                   {srcIp}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 pt-0.5 text-[11px] tabular-nums">
+                  {counts.allowed > 0 && (
+                    <span className="font-medium text-teal-600 dark:text-teal-400">
+                      放行 {counts.allowed}
+                    </span>
+                  )}
                   {counts.whitelisted > 0 && (
                     <span className="font-semibold text-emerald-600 dark:text-emerald-400">
                       已加白 {counts.whitelisted}
-                    </span>
-                  )}
-                  {counts.blocked > 0 && (
-                    <span className="font-medium text-rose-600 dark:text-rose-400">
-                      阻断 {counts.blocked}
                     </span>
                   )}
                   {counts.alert > 0 && (
@@ -886,16 +911,16 @@ function SourceEgress25DStage({
                       告警 {counts.alert}
                     </span>
                   )}
-                  {counts.allowed > 0 && (
-                    <span className="font-medium text-slate-500 dark:text-slate-400">
-                      放行 {counts.allowed}
+                  {counts.blocked > 0 && (
+                    <span className="font-semibold text-rose-600 dark:text-rose-400">
+                      阻断 {counts.blocked}
                     </span>
                   )}
                 </div>
               </div>
             </div>
 
-            {/* 右侧：该源访问过的全部目的 IP:端口清单（仅展示真实目的端点与各自动作） */}
+            {/* 右侧：该源近期访问过的目的 IP:端口清单（展示正常业务访问 + 告警 + 当前阻断/加白） */}
             <div className="relative z-10 min-w-0">
               <div
                 ref={listRef}
@@ -914,10 +939,10 @@ function SourceEgress25DStage({
                   destinations.map((dest) => {
                     const visual = ACTION_VISUAL[dest.actionKind];
                     const isHovered = hoveredId === dest.id;
-                    const cardEmphasis =
-                      dest.isSeedHit && dest.actionKind === 'blocked'
-                        ? 'border-rose-300/95 bg-rose-50/35 shadow-[0_8px_20px_-14px_rgba(244,63,94,0.34)] dark:border-rose-500/50 dark:bg-rose-500/[0.09]'
-                        : visual.cardClass;
+                    const barWidthPct = Math.max(
+                      12,
+                      Math.round((Math.log10(Math.max(10, dest.hits24h)) / Math.log10(Math.max(100, maxHits))) * 100)
+                    );
 
                     return (
                       <div
@@ -927,9 +952,9 @@ function SourceEgress25DStage({
                         }}
                         onMouseEnter={() => setHoveredId(dest.id)}
                         onMouseLeave={() => setHoveredId((cur) => (cur === dest.id ? null : cur))}
-                        className={`rounded-xl border px-3 py-2.5 transition-all duration-150 ${cardEmphasis} ${
+                        className={`rounded-xl border px-3 py-2.5 transition-all duration-150 ${visual.cardClass} ${
                           isHovered && dest.actionKind !== 'whitelisted'
-                            ? 'ring-1 ring-violet-400/40'
+                            ? 'ring-1 ring-violet-400/35'
                             : ''
                         }`}
                       >
@@ -946,14 +971,19 @@ function SourceEgress25DStage({
                             )}
                           </div>
 
-                          <span
-                            className={`inline-flex items-center gap-1 text-[11.5px] font-semibold whitespace-nowrap ${visual.labelClass}`}
-                          >
-                            {dest.actionKind === 'whitelisted' && (
-                              <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                            )}
-                            <span>{dest.actionLabel}</span>
-                          </span>
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                              {dest.hits24h.toLocaleString('zh-CN')} 次/24h
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-1 text-[11.5px] font-semibold whitespace-nowrap ${visual.labelClass}`}
+                            >
+                              {dest.actionKind === 'whitelisted' && (
+                                <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              )}
+                              <span>{dest.actionLabel}</span>
+                            </span>
+                          </div>
                         </div>
 
                         <div
@@ -962,22 +992,12 @@ function SourceEgress25DStage({
                         >
                           <div
                             className={`h-full rounded-full transition-all duration-300 ${visual.barClass}`}
-                            style={{ width: `${dest.weightPct}%` }}
+                            style={{ width: `${barWidthPct}%` }}
                           />
                         </div>
 
                         <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2 text-[11px]">
-                          <span
-                            className={
-                              dest.actionKind === 'whitelisted'
-                                ? 'font-medium text-emerald-700 dark:text-emerald-300'
-                                : dest.isSeedHit
-                                ? 'font-medium text-rose-600 dark:text-rose-400'
-                                : 'text-slate-500 dark:text-slate-400'
-                            }
-                          >
-                            {dest.categoryLabel}
-                          </span>
+                          <span className={visual.baselineClass}>{dest.baselineLabel}</span>
                           <span className="font-mono text-[10.5px] text-slate-400 dark:text-slate-500 tabular-nums">
                             {dest.timeHint}
                           </span>
@@ -999,26 +1019,26 @@ function SourceEgress25DStage({
             </div>
           ) : (
             <div className="max-h-[280px] overflow-auto workspace-scroll">
-              <table className="w-full min-w-[560px] border-separate border-spacing-0 text-left text-xs">
+              <table className="w-full min-w-[600px] border-separate border-spacing-0 text-left text-xs">
                 <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-sm text-[11px] text-slate-500 dark:bg-slate-900/95 dark:text-slate-400">
                   <tr>
                     <th className="border-b border-slate-200/80 px-3.5 py-2.5 font-medium dark:border-white/[0.08]">
-                      目的 IP
+                      目的 IP : 端口
                     </th>
                     <th className="border-b border-slate-200/80 px-3.5 py-2.5 font-medium dark:border-white/[0.08]">
-                      目的端口
+                      资产标识
                     </th>
                     <th className="border-b border-slate-200/80 px-3.5 py-2.5 font-medium dark:border-white/[0.08]">
-                      资产 / 主机标识
+                      24h 访问频次
                     </th>
                     <th className="border-b border-slate-200/80 px-3.5 py-2.5 font-medium dark:border-white/[0.08]">
-                      记录说明
+                      访问基线说明
                     </th>
                     <th className="border-b border-slate-200/80 px-3.5 py-2.5 font-medium dark:border-white/[0.08]">
-                      时间
+                      最近活跃
                     </th>
                     <th className="border-b border-slate-200/80 px-3.5 py-2.5 text-right font-medium dark:border-white/[0.08]">
-                      执行动作
+                      策略动作
                     </th>
                   </tr>
                 </thead>
@@ -1038,15 +1058,16 @@ function SourceEgress25DStage({
                       >
                         <td className="px-3.5 py-2.5 font-mono font-semibold tabular-nums text-slate-900 dark:text-slate-100">
                           {dest.ip}
-                        </td>
-                        <td className="px-3.5 py-2.5 font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                          {dest.port ?? '—'}
+                          {dest.port ? `:${dest.port}` : ''}
                         </td>
                         <td className="px-3.5 py-2.5 font-mono text-slate-500 dark:text-slate-400">
                           {dest.host || '—'}
                         </td>
+                        <td className="px-3.5 py-2.5 font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                          {dest.hits24h.toLocaleString('zh-CN')} 次
+                        </td>
                         <td className="px-3.5 py-2.5 text-slate-600 dark:text-slate-300">
-                          {dest.categoryLabel}
+                          {dest.baselineLabel}
                         </td>
                         <td className="px-3.5 py-2.5 font-mono text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
                           {dest.timeHint}
@@ -1120,7 +1141,7 @@ export function SourceEgressAnalyzeModal({
       subtitle={
         blockContext
           ? `${policyName ? `${policyName} · ` : ''}${blockContext.sensor} · ${blockContext.action} · ${blockContext.time}`
-          : `${policyName ? `${policyName} · ` : ''}查看该源近期出站访问的目的 IP 与执行动作`
+          : `${policyName ? `${policyName} · ` : ''}查看该源近期出站访问的目的 IP、频次与策略动作`
       }
       footer={
         <div className="w-full flex flex-wrap items-center justify-between gap-3">

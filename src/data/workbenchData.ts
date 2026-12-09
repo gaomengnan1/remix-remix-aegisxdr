@@ -396,6 +396,14 @@ export interface PendingVerifyVuln {
   discoveredAt: string;
   scanner: string;
   status: '待验证' | '验证中' | '已确认' | '误报' | '已入库';
+  /** POC 验证结果：仅在执行验证后填充，验证后不会自动入库，由用户决定入库或忽略误报 */
+  verifyResult?: 'exists' | 'not_exists';
+  /** 最近一次 POC 验证完成时间 */
+  verifiedAt?: string;
+  /** POC 验证结果说明 */
+  verifyNote?: string;
+  /** 演示用预期 POC 验证结论（区分存在与不存在两类结果） */
+  expectedVerifyResult?: 'exists' | 'not_exists';
 }
 
 export interface PolicyBlockLog {
@@ -565,6 +573,7 @@ export const PENDING_VERIFY_VULNS: PendingVerifyVuln[] = [
     discoveredAt: '2026-03-07 08:12',
     scanner: '漏洞扫描任务 #S-8821',
     status: '待验证',
+    expectedVerifyResult: 'exists',
   },
   {
     id: 'pv-2',
@@ -579,7 +588,8 @@ export const PENDING_VERIFY_VULNS: PendingVerifyVuln[] = [
     level: 'key-vuln',
     discoveredAt: '2026-03-07 07:45',
     scanner: 'AGENT 主动探测',
-    status: '验证中',
+    status: '待验证',
+    expectedVerifyResult: 'not_exists',
   },
   {
     id: 'pv-3',
@@ -595,6 +605,7 @@ export const PENDING_VERIFY_VULNS: PendingVerifyVuln[] = [
     discoveredAt: '2026-03-06 22:31',
     scanner: '暴露面巡检',
     status: '待验证',
+    expectedVerifyResult: 'not_exists',
   },
   {
     id: 'pv-4',
@@ -610,6 +621,7 @@ export const PENDING_VERIFY_VULNS: PendingVerifyVuln[] = [
     discoveredAt: '2026-03-06 19:08',
     scanner: '外部情报匹配',
     status: '待验证',
+    expectedVerifyResult: 'exists',
   },
   {
     id: 'pv-5',

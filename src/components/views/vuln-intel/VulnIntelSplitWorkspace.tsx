@@ -463,7 +463,7 @@ export function VulnIntelSplitWorkspace({
                   },
                   {
                     id: 'triage-queue' as const,
-                    label: '待验证漏洞',
+                    label: '待验证列表',
                     count: pendingVerifyCount,
                   },
                 ] as const
