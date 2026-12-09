@@ -1,5 +1,5 @@
 import React from 'react';
-import { MessageSquarePlus, Play } from 'lucide-react';
+import { CheckCircle2, History, Loader2, MessageSquarePlus, MinusCircle, Play } from 'lucide-react';
 import { VulnIntelRecord } from '../../../data/vulnIntel';
 import { AegisButton } from '../../aegis/AegisButton';
 import { AegisSeverityBadge } from '../../aegis/AegisBadge';
@@ -10,6 +10,7 @@ import { StatusPill } from './vulnIntelMeta';
 export interface IntelDetailDrawerProps {
   edition?: RiskUiEdition;
   intel: VulnIntelRecord | null;
+  isVerifying?: boolean;
   onClose: () => void;
   onOpenFeedbackModal: (record: VulnIntelRecord) => void;
   onTriggerSingleFromIntel: (record: VulnIntelRecord) => void;
@@ -18,6 +19,7 @@ export interface IntelDetailDrawerProps {
 export function IntelDetailDrawer({
   edition = 'classic',
   intel,
+  isVerifying = false,
   onClose,
   onOpenFeedbackModal,
   onTriggerSingleFromIntel,
@@ -67,14 +69,19 @@ export function IntelDetailDrawer({
             <AegisButton
               variant="primary"
               size="sm"
-              disabled={intel.lifecycleStatus === 'offline'}
-              leftIcon={<Play className="w-3.5 h-3.5" />}
+              disabled={intel.lifecycleStatus === 'offline' || isVerifying}
+              leftIcon={
+                isVerifying ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Play className="w-3.5 h-3.5" />
+                )
+              }
               onClick={() => {
-                onClose();
                 onTriggerSingleFromIntel(intel);
               }}
             >
-              加入待排查列表
+              {isVerifying ? '验证中...' : '发起验证'}
             </AegisButton>
           </>
         )
@@ -112,6 +119,56 @@ export function IntelDetailDrawer({
           <div className="space-y-1.5">
             <div className="text-[12px] font-semibold text-[var(--c-text-muted)]">修复与缓解建议</div>
             <p className="text-[var(--c-text-secondary)] leading-relaxed">{intel.remediation}</p>
+          </div>
+
+          <div className="space-y-2 pt-3 border-t border-[var(--c-border-light)]">
+            <div className="flex items-center justify-between">
+              <div className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--c-text-muted)]">
+                <History className="w-3.5 h-3.5" />
+                <span>验证记录 ({intel.verificationHistory?.length ?? 0})</span>
+              </div>
+              <span className="text-[11px] text-[var(--c-text-muted)]">
+                每次点击发起验证均记录结果（有 / 没有）
+              </span>
+            </div>
+
+            {!intel.verificationHistory || intel.verificationHistory.length === 0 ? (
+              <div className="p-3 rounded-[10px] border border-dashed border-[var(--c-border-light)] bg-[var(--c-bg-hover)]/35 text-[12px] text-[var(--c-text-muted)]">
+                暂无验证记录，点击下方「发起验证」执行指纹匹配后将在此记录结果。
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {intel.verificationHistory.map((ver) => (
+                  <div
+                    key={ver.id}
+                    className="p-3 rounded-[10px] border border-[var(--c-border-light)] bg-[var(--c-bg-hover)]/45 text-[12px] space-y-1.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        {ver.matched ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-[11.5px] font-semibold">
+                            <CheckCircle2 className="w-3 h-3" />
+                            有（命中 {ver.matchedCount} 台）
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--c-border)] bg-[var(--c-bg-card)] text-[var(--c-text-secondary)] text-[11.5px] font-semibold">
+                            <MinusCircle className="w-3 h-3 text-[var(--c-text-muted)]" />
+                            没有
+                          </span>
+                        )}
+                        <span className="text-[11px] text-[var(--c-text-muted)]">
+                          {ver.triggerSource}
+                        </span>
+                      </div>
+                      <span className="font-mono text-[11px] tabular-nums text-[var(--c-text-muted)]">
+                        {ver.verifiedAt}
+                      </span>
+                    </div>
+                    <p className="text-[var(--c-text-secondary)] leading-relaxed">{ver.summary}</p>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {intel.feedbackHistory.length > 0 && (

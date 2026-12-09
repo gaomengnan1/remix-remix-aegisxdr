@@ -74,13 +74,13 @@ export function VulnIntelModals({
 }: VulnIntelModalsProps) {
   return (
     <>
-      {/* ==================== MODAL 1: 基于条件的排查 ==================== */}
+      {/* ==================== MODAL 1: 按条件发起验证 ==================== */}
       <AegisDialog
         open={condModalOpen}
         onClose={onCloseCondModal}
         width="default"
-        title="基于条件的排查"
-        description="按漏洞名称、CVE 编号、指纹或组件筛选漏洞情报库，命中条目将按序进入「待排查列表」排队执行。"
+        title="按条件发起验证"
+        description="按漏洞名称、CVE 编号、指纹或组件筛选漏洞情报，发起后执行一步指纹匹配；验证完成后若命中资产将进入「待处置漏洞」，未命中则不会产生记录。"
         footer={
           <>
             <AegisButton variant="outline" size="sm" onClick={onCloseCondModal}>
@@ -92,7 +92,7 @@ export function VulnIntelModals({
               disabled={condMatchedIntel.length === 0}
               onClick={onSubmitConditionTriage}
             >
-              下发 {condMatchedIntel.length} 条至待排查列表
+              发起验证 ({condMatchedIntel.length} 条)
             </AegisButton>
           </>
         }
@@ -134,7 +134,7 @@ export function VulnIntelModals({
               type="text"
               value={condFingerprint}
               onChange={(e) => setCondFingerprint(e.target.value)}
-              placeholder="如 ssh-banner / java-jar / nginx"
+              placeholder="如 OpenSSH / Struts2 / nginx"
               className="w-full h-8 px-3 rounded-[10px] border border-[var(--c-border)] bg-[var(--c-bg-card)] text-[12.5px] font-mono text-[var(--c-text)] placeholder:text-[var(--c-text-muted)] focus:outline-none focus:border-[var(--c-primary)]"
             />
           </div>
@@ -172,28 +172,10 @@ export function VulnIntelModals({
             </div>
           </div>
 
-          {autoTriageEnabled ? (
-            <div className="px-3.5 py-2.5 rounded-[10px] border border-[var(--c-success)]/25 bg-[var(--c-success-bg)]/60 flex items-center gap-2 text-[12px] text-[var(--c-success)]">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>当前「自动排查」已开启，下发后将按入队顺序自动排队执行。</span>
-            </div>
-          ) : (
-            <div className="px-3.5 py-2.5 rounded-[10px] border border-[var(--c-warn)]/30 bg-[var(--c-warn-bg)]/60 space-y-2 text-[12px]">
-              <div className="flex items-center gap-2 text-[var(--c-warn)] font-medium">
-                <ShieldAlert className="w-4 h-4 shrink-0" />
-                <span>当前「自动排查」已关闭，建议下发后立即触发排队排查</span>
-              </div>
-              <label className="inline-flex items-center gap-2 text-[var(--c-text-secondary)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={condTriggerNowIfOff}
-                  onChange={(e) => setCondTriggerNowIfOff(e.target.checked)}
-                  className="h-3.5 w-3.5 rounded accent-[var(--c-primary)]"
-                />
-                <span>下发完成后立即按序触发本次队列排查</span>
-              </label>
-            </div>
-          )}
+          <div className="px-3.5 py-2.5 rounded-[10px] border border-[var(--c-border-light)] bg-[var(--c-bg-hover)]/55 flex items-center gap-2 text-[12px] text-[var(--c-text-secondary)]">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-[var(--c-primary-light)]" />
+            <span>将对所选情报执行一步指纹匹配验证：验证完成后若命中受影响资产将进入「待处置漏洞」，未命中则不产生记录。</span>
+          </div>
         </div>
       </AegisDialog>
 

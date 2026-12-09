@@ -48,7 +48,7 @@ export function RiskDiscoveryView({ activeSubId, onNavigate }: RiskDiscoveryView
     <VulnIntelWorkspace
       edition="classic"
       pageTitle="漏洞情报"
-      pageSubtitle="云端增量漏洞情报同步、自动化两步受影响资产比对与盲区补扫闭环"
+      pageSubtitle="云端增量漏洞情报同步、一步指纹匹配与待处置漏洞闭环"
       onNavigateToVulnList={() => onNavigate?.('assets', 'vuln-list')}
       onNavigateToScanTasks={(tab) => {
         setScanTargetTab(tab);
