@@ -11,6 +11,8 @@ import {
 import { INITIAL_SCAN_TASKS, INITIAL_VULNERABILITIES } from '../data/vulnerabilities';
 import { ASSET_VULNS } from '../data/mockSecurityData';
 import { ASSET_LIST_RECORDS, AssetCategory, AssetCriticality, AssetListRecord, AssetSource } from '../data/assetListData';
+import { OBJECT_SUBNETS } from '../data/objectCatalogData';
+import { SubnetCatalogItem } from '../data/scanTaskPresets';
 import {
   BaselineAccessRelation,
   formatBaselineTime,
@@ -126,6 +128,12 @@ interface RiskDiscoveryContextValue {
   // 资产台账与基线学习期（手动开始、手动结束，不设到期日）
   assetList: AssetListRecord[];
   assetSubnets: string[];
+  subnetCatalog: SubnetCatalogItem[];
+  addSubnetCatalogItem: (input: { name: string; cidr: string; zone: string }) => {
+    ok: boolean;
+    error?: string;
+    item?: SubnetCatalogItem;
+  };
   learningPhase: LearningPhase;
   learningStartedAt: string | null;
   learningEndedAt: string | null;
@@ -151,7 +159,7 @@ function buildDedupKey(cveId: string, ip: string, port: string): string {
 }
 
 export function RiskDiscoveryProvider({ children }: { children: React.ReactNode }) {
-  const [riskUiEdition, setRiskUiEdition] = useState<RiskUiEdition>('classic');
+  const [riskUiEdition, setRiskUiEdition] = useState<RiskUiEdition>('refined');
   const [vulnIntelLayoutMode, setVulnIntelLayoutMode] = useState<VulnIntelLayoutMode>('split');
   const [intelList, setIntelList] = useState<VulnIntelRecord[]>(INITIAL_VULN_INTEL);
   const [queueTasks, setQueueTasks] = useState<TriageQueueTask[]>(INITIAL_TRIAGE_QUEUE);
@@ -176,6 +184,14 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
 
   // 学习期与自动范围状态（初始即进入学习期，只有手动结束才结束，不设到期日）
   const [assetList, setAssetList] = useState<AssetListRecord[]>(ASSET_LIST_RECORDS);
+  const [customSubnets, setCustomSubnets] = useState<SubnetCatalogItem[]>(() =>
+    OBJECT_SUBNETS.map((s) => ({
+      id: s.id,
+      name: s.zone ? `${s.zone}网段` : s.name,
+      cidr: s.cidr,
+      zone: s.zone,
+    }))
+  );
   const [learningPhase, setLearningPhase] = useState<LearningPhase>('learning');
   const [learningStartedAt, setLearningStartedAt] = useState<string | null>('2026-12-08 09:00:00');
   const [learningEndedAt, setLearningEndedAt] = useState<string | null>(null);
@@ -196,6 +212,53 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
         a.localeCompare(b, undefined, { numeric: true })
       ),
     [assetList]
+  );
+
+  const subnetCatalog = useMemo<SubnetCatalogItem[]>(() => {
+    const map = new Map<string, SubnetCatalogItem>();
+    customSubnets.forEach((s) => {
+      map.set(s.cidr, s);
+    });
+    assetSubnets.forEach((cidr, idx) => {
+      if (!map.has(cidr)) {
+        const isExt = !isRfc1918Ip(cidr.split('/')[0]);
+        map.set(cidr, {
+          id: `asset-sn-${idx}-${cidr}`,
+          name: isExt ? `公网业务段 (${cidr})` : `资产子网 (${cidr})`,
+          cidr,
+          zone: isExt ? '公网DMZ区' : '内网业务区',
+        });
+      }
+    });
+    return Array.from(map.values());
+  }, [customSubnets, assetSubnets]);
+
+  const addSubnetCatalogItem = useCallback(
+    (input: { name: string; cidr: string; zone: string }) => {
+      const name = input.name.trim();
+      const rawCidr = input.cidr.trim();
+      const zone = input.zone.trim() || '默认安全域';
+      if (!name) {
+        return { ok: false, error: '请输入子网名称' };
+      }
+      const parsed = parseCidrOrIp(rawCidr);
+      if (!parsed || !rawCidr.includes('/') || parsed.prefix < 8 || parsed.prefix > 32) {
+        return { ok: false, error: '请输入合法网段格式（如 10.88.0.0/24）' };
+      }
+      const normalizedCidr = parsed.normalized;
+      if (subnetCatalog.some((s) => s.cidr === normalizedCidr)) {
+        return { ok: false, error: `子网地址 ${normalizedCidr} 已存在` };
+      }
+      const item: SubnetCatalogItem = {
+        id: `sn-custom-${Date.now()}`,
+        name,
+        cidr: normalizedCidr,
+        zone,
+      };
+      setCustomSubnets((prev) => [item, ...prev]);
+      return { ok: true, item };
+    },
+    [subnetCatalog]
   );
 
   const appendLearningEvent = useCallback(
@@ -751,6 +814,8 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
         updateVulnStatus,
         assetList,
         assetSubnets,
+        subnetCatalog,
+        addSubnetCatalogItem,
         learningPhase,
         learningStartedAt,
         learningEndedAt,

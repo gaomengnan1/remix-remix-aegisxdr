@@ -5,7 +5,7 @@ import { ScanScheduleMode, ScanTabType, ScanTaskRecord } from '../../../types/ae
 import { AegisButton } from '../../aegis/AegisButton';
 import { AegisDialog } from '../../aegis/AegisDialog';
 import { AegisDrawer } from '../../aegis/AegisDrawer';
-import { AegisSelect } from '../../aegis/AegisSelect';
+import { CreateScanTaskModal } from './CreateScanTaskModal';
 import {
   deriveTaskStatus,
   SCAN_CATEGORIES,
@@ -27,15 +27,17 @@ export interface ScanTaskModalsProps {
   createTaskType: ScanTabType;
   onCreateTaskTypeChange: (tab: ScanTabType) => void;
   createCategory: ScanCategoryMeta;
-  newTaskName: string;
-  setNewTaskName: (v: string) => void;
-  newTaskTarget: string;
-  setNewTaskTarget: (v: string) => void;
-  newTaskPorts: string;
-  setNewTaskPorts: (v: string) => void;
-  newTaskMode: ScanScheduleMode;
-  setNewTaskMode: (v: ScanScheduleMode) => void;
-  onCreateTask: () => void;
+  onSubmitCreatedTask?: (task: ScanTaskRecord, startImmediately: boolean) => void;
+  // 可选兼容保留旧版受控 props，避免现有外部调用报错
+  newTaskName?: string;
+  setNewTaskName?: (v: string) => void;
+  newTaskTarget?: string;
+  setNewTaskTarget?: (v: string) => void;
+  newTaskPorts?: string;
+  setNewTaskPorts?: (v: string) => void;
+  newTaskMode?: ScanScheduleMode;
+  setNewTaskMode?: (v: ScanScheduleMode) => void;
+  onCreateTask?: () => void;
 
   deleteTarget: ScanTaskRecord | null;
   onCloseDelete: () => void;
@@ -43,7 +45,7 @@ export interface ScanTaskModalsProps {
 }
 
 export function ScanTaskModals({
-  edition = 'classic',
+  edition = 'refined',
   detailTask,
   onCloseDetail,
   activeResultSubId,
@@ -55,15 +57,7 @@ export function ScanTaskModals({
   createTaskType,
   onCreateTaskTypeChange,
   createCategory,
-  newTaskName,
-  setNewTaskName,
-  newTaskTarget,
-  setNewTaskTarget,
-  newTaskPorts,
-  setNewTaskPorts,
-  newTaskMode,
-  setNewTaskMode,
-  onCreateTask,
+  onSubmitCreatedTask,
   deleteTarget,
   onCloseDelete,
   onConfirmDelete,
@@ -132,7 +126,13 @@ export function ScanTaskModals({
           title={detailTask?.name ?? ''}
           subtitle={
             detailTask
-              ? `${detailTask.scheduleMode === 'scheduled' ? '定时扫描' : '手动扫描'} · 创建于 ${detailTask.createdAt}`
+              ? `${
+                  detailTask.scheduleMode === 'periodic'
+                    ? `周期扫描${detailTask.scheduleSummary ? `（${detailTask.scheduleSummary}）` : ''}`
+                    : detailTask.scheduleMode === 'scheduled'
+                      ? `定时扫描${detailTask.scheduleSummary ? `（${detailTask.scheduleSummary}）` : ''}`
+                      : '手动扫描'
+                } · 创建于 ${detailTask.createdAt}`
               : undefined
           }
           headerExtra={
@@ -178,7 +178,13 @@ export function ScanTaskModals({
           title={detailTask?.name ?? ''}
           description={
             detailTask
-              ? `${detailTask.scheduleMode === 'scheduled' ? '定时扫描' : '手动扫描'} · 创建于 ${detailTask.createdAt}`
+              ? `${
+                  detailTask.scheduleMode === 'periodic'
+                    ? '周期扫描'
+                    : detailTask.scheduleMode === 'scheduled'
+                      ? '定时扫描'
+                      : '手动扫描'
+                } · 创建于 ${detailTask.createdAt}`
               : undefined
           }
           footerLeft={detailFooterLeft}
@@ -188,144 +194,15 @@ export function ScanTaskModals({
         </AegisDialog>
       )}
 
-      {/* Create Scan Task Modal */}
-      <AegisDialog
+      {/* Rich Create Scan Task Modal (Asset Scan & Vuln Scan) */}
+      <CreateScanTaskModal
         open={createOpen}
         onClose={onCloseCreate}
-        title="新建扫描任务"
-        description="先选择任务类型，再填写对应扫描配置"
-        footer={
-          <>
-            <AegisButton variant="ghost" size="sm" onClick={onCloseCreate}>
-              取消
-            </AegisButton>
-            <AegisButton
-              variant="primary"
-              size="sm"
-              disabled={newTaskName.trim().length < 2}
-              onClick={onCreateTask}
-            >
-              确认创建
-            </AegisButton>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="block text-[12px] font-medium text-[var(--c-text-secondary)]">
-              任务类型
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              {SCAN_CATEGORIES.map((cat) => {
-                const Icon = cat.icon;
-                const active = createTaskType === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => onCreateTaskTypeChange(cat.id)}
-                    className={`flex items-start gap-2 rounded-xl border px-3 py-2.5 text-left transition-colors cursor-pointer ${
-                      active
-                        ? 'border-[var(--c-primary)] bg-[var(--c-primary-bg)]/70'
-                        : 'border-[var(--c-border)] bg-[var(--c-bg-card)] hover:border-[var(--c-border-strong)]'
-                    }`}
-                  >
-                    <Icon
-                      className={`w-4 h-4 mt-0.5 shrink-0 ${
-                        active ? 'text-[var(--c-primary-light)]' : 'text-[var(--c-text-muted)]'
-                      }`}
-                    />
-                    <span className="min-w-0">
-                      <span
-                        className={`block text-[12.5px] font-medium ${
-                          active ? 'text-[var(--c-primary-light)]' : 'text-[var(--c-text)]'
-                        }`}
-                      >
-                        {cat.label}
-                      </span>
-                      <span className="block mt-0.5 text-[11px] text-[var(--c-text-muted)] leading-snug">
-                        {cat.id === 'asset'
-                          ? '网段存活与端口测绘'
-                          : cat.id === 'vuln'
-                            ? '通用漏洞检出'
-                            : cat.id === 'critical_vuln'
-                              ? '关键漏洞专项'
-                              : '弱口令字典探测'}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-[var(--c-border-light)] bg-[var(--c-bg-hover)]/50 px-3 py-2 text-[11.5px] text-[var(--c-text-muted)]">
-            当前配置：<span className="text-[var(--c-text-secondary)] font-medium">{createCategory.label}</span>
-            {createTaskType === 'asset'
-              ? ' · 侧重存活主机与端口探测'
-              : createTaskType === 'vuln'
-                ? ' · 侧重通用漏洞检出'
-                : createTaskType === 'critical_vuln'
-                  ? ' · 侧重关键漏洞专项'
-                  : ' · 侧重弱口令字典探测'}
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="block text-[12px] font-medium text-[var(--c-text-secondary)]">
-              任务名称（必填）
-            </label>
-            <input
-              type="text"
-              value={newTaskName}
-              onChange={(e) => setNewTaskName(e.target.value)}
-              placeholder={`请输入${createCategory.label}任务名称`}
-              className="w-full h-8 px-3 rounded-[var(--r-md)] border border-[var(--c-border)] hover:border-[var(--c-border-strong)] bg-[var(--c-bg-input)] text-[12px] text-[var(--c-text)] transition-colors duration-150 focus:outline-none focus:border-[var(--c-primary)]"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <label className="block text-[12px] font-medium text-[var(--c-text-secondary)]">
-                扫描目标（支持逗号分隔多个网段/IP）
-              </label>
-              <input
-                type="text"
-                value={newTaskTarget}
-                onChange={(e) => setNewTaskTarget(e.target.value)}
-                className="w-full h-8 px-3 rounded-[var(--r-md)] border border-[var(--c-border)] hover:border-[var(--c-border-strong)] bg-[var(--c-bg-input)] font-mono text-[12px] text-[var(--c-text)] transition-colors duration-150 focus:outline-none focus:border-[var(--c-primary)]"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="block text-[12px] font-medium text-[var(--c-text-secondary)]">
-                目标端口数
-              </label>
-              <input
-                type="number"
-                value={newTaskPorts}
-                onChange={(e) => setNewTaskPorts(e.target.value)}
-                className="w-full h-8 px-3 rounded-[var(--r-md)] border border-[var(--c-border)] hover:border-[var(--c-border-strong)] bg-[var(--c-bg-input)] font-mono text-[12px] text-[var(--c-text)] transition-colors duration-150 focus:outline-none focus:border-[var(--c-primary)]"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="block text-[12px] font-medium text-[var(--c-text-secondary)]">
-              扫描模式
-            </label>
-            <AegisSelect
-              value={newTaskMode}
-              onChange={(v) => setNewTaskMode(v as ScanScheduleMode)}
-              groupLabel="扫描模式"
-              options={[
-                { value: 'manual', label: '手动' },
-                { value: 'scheduled', label: '定时' },
-              ]}
-              className="w-full"
-            />
-          </div>
-        </div>
-      </AegisDialog>
+        createTaskType={createTaskType}
+        onCreateTaskTypeChange={onCreateTaskTypeChange}
+        createCategory={createCategory}
+        onSubmitCreatedTask={onSubmitCreatedTask}
+      />
 
       {/* Delete Confirm Modal */}
       <AegisDialog

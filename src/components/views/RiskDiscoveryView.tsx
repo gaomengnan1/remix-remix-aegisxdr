@@ -1,8 +1,6 @@
 import React from 'react';
 import { useRiskDiscovery } from '../../context/RiskDiscoveryContext';
 import { PrimaryMenuId, SecondaryMenuId } from '../../types/navigation';
-import { PageHeader } from '../common/SecurityPrimitives';
-import { AegisTabs } from '../ui';
 import { VulnIntelWorkspace } from './VulnIntelWorkspace';
 import { ScanTaskWorkspace } from './ScanTaskWorkspace';
 
@@ -12,35 +10,15 @@ interface RiskDiscoveryViewProps {
 }
 
 export function RiskDiscoveryView({ activeSubId, onNavigate }: RiskDiscoveryViewProps) {
-  const { setScanTargetTab, riskUiEdition, setRiskUiEdition } = useRiskDiscovery();
-
-  const editionSwitcher = (
-    <AegisTabs
-      variant="segmented"
-      value={riskUiEdition}
-      onChange={setRiskUiEdition}
-      ariaLabel="切换界面风格版本"
-      items={[
-        { id: 'classic', label: '当前原版' },
-        { id: 'refined', label: '风格优化版' },
-      ]}
-    />
-  );
+  const { setScanTargetTab } = useRiskDiscovery();
 
   if (activeSubId === 'scan-tasks') {
     return (
-      <div className="space-y-5">
-        <PageHeader
-          title="扫描任务"
-          subtitle={
-            riskUiEdition === 'refined'
-              ? '管理资产探测、漏洞扫描、关键漏洞专项与弱口令任务及子任务执行时间线'
-              : ''
-          }
-          actions={editionSwitcher}
-        />
-        <ScanTaskWorkspace edition={riskUiEdition} />
-      </div>
+      <ScanTaskWorkspace
+        edition="refined"
+        pageTitle="扫描任务"
+        pageSubtitle="资产探测、漏洞扫描、关键漏洞与弱口令任务统一调度与执行时间线"
+      />
     );
   }
 

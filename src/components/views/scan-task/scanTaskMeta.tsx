@@ -220,22 +220,30 @@ export function buildVulnResultRows(
   return rows;
 }
 
-export function ScheduleModeText({ mode }: { mode: ScanScheduleMode }) {
-  const isScheduled = mode === 'scheduled';
+export function ScheduleModeText({
+  mode,
+  summary,
+}: {
+  mode: ScanScheduleMode;
+  summary?: string;
+}) {
+  const isManual = mode === 'manual';
+  const label = mode === 'periodic' ? '周期' : mode === 'scheduled' ? '定时' : '手动';
   return (
     <span
+      title={summary}
       className={`inline-flex items-center gap-1.5 text-[12px] whitespace-nowrap ${
-        isScheduled
+        !isManual
           ? 'text-[var(--c-primary-light)] font-medium'
           : 'text-[var(--c-text-secondary)] font-normal'
       }`}
     >
-      {isScheduled ? (
+      {!isManual ? (
         <Clock className="w-3.5 h-3.5 shrink-0 opacity-85" />
       ) : (
         <Hand className="w-3.5 h-3.5 shrink-0 opacity-65" />
       )}
-      <span>{isScheduled ? '定时' : '手动'}</span>
+      <span>{label}</span>
     </span>
   );
 }

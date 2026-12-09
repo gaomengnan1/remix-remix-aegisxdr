@@ -6,7 +6,7 @@ export type PriorityLevel = 'urgent' | 'high' | 'track';
 
 export type ScanTabType = 'asset' | 'vuln' | 'critical_vuln' | 'weakpass';
 
-export type ScanScheduleMode = 'manual' | 'scheduled';
+export type ScanScheduleMode = 'manual' | 'periodic' | 'scheduled';
 
 export type ScanTaskStatus = 'completed' | 'running' | 'failed' | 'idle';
 
@@ -115,11 +115,19 @@ export interface ScanTaskRecord {
   portCount: number;
   targetPorts: number[];
   scheduleMode: ScanScheduleMode;
+  scheduleSummary?: string;
   status: ScanTaskStatus;
   createdAt: string;
   subTasks: ScanSubTaskRecord[];
-  /** 兼容保留可选字段 */
+  /** 资产/漏洞扫描扩展配置字段 */
   engine?: string;
+  hostDiscoveryMethod?: string;
+  portTemplateName?: string;
+  targetType?: 'subnet' | 'asset' | 'custom';
+  paramTemplate?: string;
+  hostProbeMethods?: string[];
+  portScanMethod?: string;
+  dictionaryMode?: string;
   targetCount?: number;
   progress?: number;
   duration?: string;

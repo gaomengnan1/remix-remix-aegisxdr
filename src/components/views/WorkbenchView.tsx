@@ -513,6 +513,41 @@ export function WorkbenchView() {
     setScanCreateOpen(true);
   };
 
+  const handleSubmitCreatedScanTask = (created: ScanTaskRecord, startImmediately: boolean) => {
+    const nowText = formatDateTime();
+    const taskToInsert: ScanTaskRecord = startImmediately
+      ? {
+          ...created,
+          status: 'running',
+          subTasks: [
+            {
+              id: `sub-${Date.now()}`,
+              name: `${created.name}(${nowText})`,
+              progress: 18,
+              status: 'running',
+              ...(created.tab === 'asset'
+                ? { aliveHosts: 0, lastExecutedAt: nowText }
+                : {
+                    vulnCount: 0,
+                    vulnBreakdown: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
+                  }),
+              createdAt: nowText,
+            },
+          ],
+        }
+      : created;
+    setScanTasks((prev) => [taskToInsert, ...prev]);
+    setLastScanAt(nowText.slice(0, 16));
+    setScanCreateOpen(false);
+    pushToast(
+      startImmediately ? 'info' : 'success',
+      startImmediately ? `已创建并启动${createCategory.label}` : `已创建${createCategory.label}`,
+      startImmediately
+        ? `${created.name} · 已启动扫描并更新最近扫描时间`
+        : `${created.name} · 最近扫描时间已更新`
+    );
+  };
+
   const handleCreateScanTask = () => {
     const parsedPorts = Math.max(1, Number(newTaskPorts) || 1010);
     const parsedAssets = newTaskTarget
@@ -534,10 +569,7 @@ export function WorkbenchView() {
       createdAt: nowText,
       subTasks: [],
     };
-    setScanTasks((prev) => [created, ...prev]);
-    setLastScanAt(nowText.slice(0, 16));
-    setScanCreateOpen(false);
-    pushToast('success', `已创建${createCategory.label}`, `${created.name} · 最近扫描时间已更新`);
+    handleSubmitCreatedScanTask(created, false);
   };
 
   const moduleTiles: {
@@ -4232,6 +4264,7 @@ export function WorkbenchView() {
           applyCreateTypeDefaults(tab);
         }}
         createCategory={createCategory}
+        onSubmitCreatedTask={handleSubmitCreatedScanTask}
         newTaskName={newTaskName}
         setNewTaskName={setNewTaskName}
         newTaskTarget={newTaskTarget}

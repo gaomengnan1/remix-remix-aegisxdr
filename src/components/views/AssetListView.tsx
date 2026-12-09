@@ -255,6 +255,40 @@ export function AssetListView() {
     }
   };
 
+  const handleSubmitCreatedScanTask = (created: ScanTaskRecord, startImmediately: boolean) => {
+    const nowText = formatDateTime();
+    const taskToInsert: ScanTaskRecord = startImmediately
+      ? {
+          ...created,
+          status: 'running',
+          subTasks: [
+            {
+              id: `sub-${Date.now()}`,
+              name: `${created.name}(${nowText})`,
+              progress: 18,
+              status: 'running',
+              ...(created.tab === 'asset'
+                ? { aliveHosts: 0, lastExecutedAt: nowText }
+                : {
+                    vulnCount: 0,
+                    vulnBreakdown: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
+                  }),
+              createdAt: nowText,
+            },
+          ],
+        }
+      : created;
+    setScanTasks((prev) => [taskToInsert, ...prev]);
+    setScanCreateOpen(false);
+    pushToast(
+      startImmediately ? 'info' : 'success',
+      startImmediately ? `已创建并启动${createCategory.label}` : `已创建${createCategory.label}`,
+      startImmediately
+        ? `${created.name} · 正在执行探测，可在「扫描任务」查看实时进度`
+        : `${created.name} · 可在「扫描任务」中查看与调度`
+    );
+  };
+
   const handleCreateScanTask = () => {
     const parsedPorts = Math.max(1, Number(newTaskPorts) || 1010);
     const parsedAssets = newTaskTarget
@@ -276,13 +310,7 @@ export function AssetListView() {
       createdAt: nowText,
       subTasks: [],
     };
-    setScanTasks((prev) => [created, ...prev]);
-    setScanCreateOpen(false);
-    pushToast(
-      'success',
-      `已创建${createCategory.label}`,
-      `${created.name} · 可在扫描任务中启动`
-    );
+    handleSubmitCreatedScanTask(created, false);
   };
 
   const resetFilters = () => {
@@ -1025,6 +1053,7 @@ export function AssetListView() {
           applyCreateTypeDefaults(tab);
         }}
         createCategory={createCategory}
+        onSubmitCreatedTask={handleSubmitCreatedScanTask}
         newTaskName={newTaskName}
         setNewTaskName={setNewTaskName}
         newTaskTarget={newTaskTarget}
