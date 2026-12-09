@@ -30,6 +30,7 @@ interface AegisDrawerProps {
   panelClassName?: string;
   title: string;
   subtitle?: string;
+  headerExtra?: React.ReactNode;
   footerLeft?: React.ReactNode;
   footer?: React.ReactNode;
   children: React.ReactNode;
@@ -48,6 +49,7 @@ export function AegisDrawer({
   panelClassName,
   title,
   subtitle,
+  headerExtra,
   footerLeft,
   footer,
   children,
@@ -112,6 +114,7 @@ export function AegisDrawer({
                     {subtitle}
                   </p>
                 )}
+                {headerExtra && <div className="mt-2">{headerExtra}</div>}
               </div>
               <button
                 type="button"

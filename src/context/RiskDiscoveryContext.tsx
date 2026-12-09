@@ -10,7 +10,17 @@ import {
 } from '../data/vulnIntel';
 import { INITIAL_SCAN_TASKS, INITIAL_VULNERABILITIES } from '../data/vulnerabilities';
 import { ASSET_VULNS } from '../data/mockSecurityData';
-import { ASSET_LIST_RECORDS, AssetCategory, AssetCriticality, AssetListRecord, AssetSource } from '../data/assetListData';
+import {
+  ASSET_LIST_RECORDS,
+  AssetCategory,
+  AssetCriticality,
+  AssetListRecord,
+  AssetSource,
+  computeAssetRiskScore,
+  DEFAULT_ZOMBIE_CONFIG,
+  evaluateZombieFields,
+  ZombieConfig,
+} from '../data/assetListData';
 import { OBJECT_SUBNETS } from '../data/objectCatalogData';
 import { SubnetCatalogItem } from '../data/scanTaskPresets';
 import {
@@ -65,6 +75,25 @@ export interface AddAssetResult {
   subnetAdded?: boolean;
 }
 
+export interface UpdateAssetInput {
+  id: string;
+  ip: string;
+  name: string;
+  subnet: string;
+  os: string;
+  osHost?: string;
+  category: AssetCategory;
+  criticality: AssetCriticality;
+  owner: string;
+  agentStatus: AssetListRecord['agentStatus'];
+}
+
+export interface UpdateAssetResult {
+  ok: boolean;
+  error?: string;
+  asset?: AssetListRecord;
+}
+
 export interface PublicSourceMutationResult {
   ok: boolean;
   error?: string;
@@ -82,6 +111,25 @@ export interface ObserveFlowResult {
   outcome: 'learned_confirmed' | 'baseline_hit' | 'anomaly_unconfirmed' | 'out_of_scope' | 'not_started';
   message: string;
   relation?: BaselineAccessRelation;
+}
+
+export type ZombieVerifyConclusion = 'has_traffic' | 'port_alive_only' | 'inconclusive';
+
+export interface ZombieSyncCacheEntry {
+  assetId: string;
+  isZombie: 0 | 1;
+  noAccessZombie: 0 | 1;
+  inactivePortZombie: 0 | 1;
+  needsListSync: boolean;
+  verifiedAt: string;
+  serverSyncedAt?: string;
+  conclusion: ZombieVerifyConclusion;
+}
+
+export interface VerifyZombiePortsResult {
+  ok: boolean;
+  conclusion: ZombieVerifyConclusion;
+  asset?: AssetListRecord;
 }
 
 interface RiskDiscoveryContextValue {
@@ -144,6 +192,17 @@ interface RiskDiscoveryContextValue {
   startLearning: () => void;
   endLearning: () => void;
   addAssetRecord: (input: AddAssetInput) => AddAssetResult;
+  updateAssetRecord: (input: UpdateAssetInput) => UpdateAssetResult;
+  deleteAssetRecord: (id: string) => AssetListRecord | null;
+  // 僵尸资产配置与详情乐观验证同步
+  zombieConfig: ZombieConfig;
+  zombieSyncCache: Record<string, ZombieSyncCacheEntry>;
+  updateZombieConfig: (nextConfig: ZombieConfig) => { zombieCount: number };
+  verifyAssetZombiePorts: (
+    assetId: string,
+    conclusion: ZombieVerifyConclusion
+  ) => VerifyZombiePortsResult;
+  flushZombieListSync: () => number;
   addPublicAccessSource: (value: string, label?: string) => PublicSourceMutationResult;
   updatePublicAccessSource: (id: string, value: string, label?: string) => PublicSourceMutationResult;
   removePublicAccessSource: (id: string) => void;
@@ -203,6 +262,10 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
   );
   const [learningEvents, setLearningEvents] = useState<LearningScopeEvent[]>(
     INITIAL_LEARNING_EVENTS
+  );
+  const [zombieConfig, setZombieConfig] = useState<ZombieConfig>(DEFAULT_ZOMBIE_CONFIG);
+  const [zombieSyncCache, setZombieSyncCache] = useState<Record<string, ZombieSyncCacheEntry>>(
+    {}
   );
 
   // 资产子网始终由资产列表自动同步，不可手动编辑
@@ -318,6 +381,25 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
       const subnetAlreadyExists = assetSubnets.includes(normalizedSubnet);
 
       const nowShort = formatBaselineTime().slice(0, 16);
+      const initialPorts: AssetListRecord['ports'] = [
+        {
+          port: 22,
+          protocol: 'TCP',
+          service: 'ssh',
+          exposure: '内网可达',
+          probeStatus: '存活',
+          noAccessDays: 0,
+          probeFailDays: 0,
+          lastAccessAt: nowShort,
+          lastProbeAt: nowShort,
+        },
+      ];
+      const baseCriticalityScore =
+        input.criticality === '核心' ? 26 : input.criticality === '重要' ? 16 : 8;
+      const agentStatusVal = input.agentStatus ?? '未部署';
+      const agentPenalty = agentStatusVal === '未部署' ? 22 : agentStatusVal === '离线' ? 14 : 0;
+      const initialRiskScore = Math.min(96, Math.max(8, baseCriticalityScore + agentPenalty + 4));
+
       const newAsset: AssetListRecord = {
         id: `AST-${Date.now().toString().slice(-4)}`,
         ip: cleanIp,
@@ -326,13 +408,23 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
         os: input.os.trim() || 'Linux 5.15 LTS',
         osHost: input.osHost?.trim() || 'linux-custom',
         source: input.source ?? 'cmdb',
+        baseRiskScore: initialRiskScore,
+        riskScore: initialRiskScore,
         discoveredAt: nowShort,
         discoveredHoursAgo: 0,
+        updatedAt: nowShort,
+        updatedMinutesAgo: 0,
         category: input.category,
         criticality: input.criticality,
         owner: input.owner.trim() || '安全运营部',
-        agentStatus: input.agentStatus ?? '未部署',
-        ports: [{ port: 22, protocol: 'TCP', service: 'ssh', exposure: '内网可达' }],
+        agentStatus: agentStatusVal,
+        ports: initialPorts,
+        isZombie: 0,
+        noAccessZombie: 0,
+        inactivePortZombie: 0,
+        noAccessDays: 0,
+        probeFailDays: 0,
+        lastAccessAt: nowShort,
       };
 
       // 仅写入资产表，不自动产生访问关系，也不触发历史流量回溯补学
@@ -367,6 +459,307 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
     },
     [assetSubnets, appendLearningEvent]
   );
+
+  const updateAssetRecord = useCallback(
+    (input: UpdateAssetInput): UpdateAssetResult => {
+      const existing = assetList.find((a) => a.id === input.id);
+      if (!existing) {
+        return { ok: false, error: '未找到要编辑的资产记录' };
+      }
+      const parsedIp = parseCidrOrIp(input.ip);
+      if (!parsedIp || parsedIp.prefix !== 32) {
+        return { ok: false, error: '请输入合法的 IPv4 地址（例如 10.24.18.14）' };
+      }
+      const cleanIp = input.ip.trim();
+      const rawSubnet = input.subnet.trim() || inferSubnet24FromIp(cleanIp);
+      const parsedSubnet = parseCidrOrIp(rawSubnet);
+      if (!parsedSubnet) {
+        return { ok: false, error: '安全域（子网）格式不正确，请输入如 10.24.18.0/24' };
+      }
+      const normalizedSubnet = parsedSubnet.normalized.includes('/')
+        ? parsedSubnet.normalized
+        : `${parsedSubnet.normalized}/24`;
+      const cleanName = input.name.trim() || existing.name;
+      const cleanOs = input.os.trim() || existing.os;
+      const cleanOsHost = input.osHost?.trim() || existing.osHost;
+      const cleanOwner = input.owner.trim() || existing.owner;
+      const nowShort = formatBaselineTime().slice(0, 16);
+
+      const nextBaseRiskScore = computeAssetRiskScore({
+        criticality: input.criticality,
+        ports: existing.ports,
+        agentStatus: input.agentStatus,
+        os: cleanOs,
+      });
+
+      const updatedAsset: AssetListRecord = {
+        ...existing,
+        ip: cleanIp,
+        name: cleanName,
+        subnet: normalizedSubnet,
+        os: cleanOs,
+        osHost: cleanOsHost,
+        category: input.category,
+        criticality: input.criticality,
+        owner: cleanOwner,
+        agentStatus: input.agentStatus,
+        baseRiskScore: nextBaseRiskScore,
+        riskScore: existing.inactivePortZombie === 1 ? 0 : nextBaseRiskScore,
+        updatedAt: nowShort,
+        updatedMinutesAgo: 0,
+      };
+
+      setAssetList((prev) => prev.map((a) => (a.id === input.id ? updatedAsset : a)));
+
+      return { ok: true, asset: updatedAsset };
+    },
+    [assetList]
+  );
+
+  const deleteAssetRecord = useCallback(
+    (id: string): AssetListRecord | null => {
+      const target = assetList.find((a) => a.id === id) ?? null;
+      if (!target) return null;
+      setAssetList((prev) => prev.filter((a) => a.id !== id));
+      setZombieSyncCache((prev) => {
+        if (!prev[id]) return prev;
+        const copy = { ...prev };
+        delete copy[id];
+        return copy;
+      });
+      return target;
+    },
+    [assetList]
+  );
+
+  /**
+   * 管理员保存僵尸判定配置后：
+   * - 立刻按新阈值重算当前僵尸标记
+   * - 不清零已有累计天数
+   * - 不重新扫流量，仅用现有累计天数与新阈值比对
+   */
+  const updateZombieConfig = useCallback(
+    (nextConfig: ZombieConfig) => {
+      const sanitized: ZombieConfig = {
+        noAccessThresholdDays: Math.max(1, Math.round(nextConfig.noAccessThresholdDays)),
+        inactivePortThresholdDays: Math.max(3, Math.round(nextConfig.inactivePortThresholdDays)),
+        probeEnabled: nextConfig.probeEnabled,
+      };
+      setZombieConfig(sanitized);
+
+      let zombieCount = 0;
+      setAssetList((prev) =>
+        prev.map((asset) => {
+          const evaluated = evaluateZombieFields(
+            {
+              noAccessDays: asset.noAccessDays,
+              probeFailDays: asset.probeFailDays,
+              baseRiskScore: asset.baseRiskScore,
+            },
+            sanitized
+          );
+          if (evaluated.isZombie === 1) zombieCount += 1;
+          return {
+            ...asset,
+            isZombie: evaluated.isZombie,
+            noAccessZombie: evaluated.noAccessZombie,
+            inactivePortZombie: evaluated.inactivePortZombie,
+            riskScore: evaluated.riskScore,
+          };
+        })
+      );
+
+      // 同步清理或更新已有缓存，保证新阈值与本地结果一致
+      setZombieSyncCache({});
+      return { zombieCount };
+    },
+    []
+  );
+
+  /**
+   * 详情页端口验证 / 存活验证（乐观更新 + 本地缓存 + 延迟服务端校对）
+   * - has_traffic: 发现近期有访问 -> 三个字段全部清 0，恢复风险分与攻击面
+   * - port_alive_only: 仅探通端口但无近期访问 -> 仅清 inactivePortZombie=0，isZombie 按 noAccessZombie 决定
+   * - inconclusive: 验证无结论 -> 三个字段保持不动
+   */
+  const verifyAssetZombiePorts = useCallback(
+    (assetId: string, conclusion: ZombieVerifyConclusion): VerifyZombiePortsResult => {
+      const target = assetList.find((a) => a.id === assetId);
+      if (!target) {
+        return { ok: false, conclusion };
+      }
+
+      const nowFull = formatBaselineTime();
+      const nowShort = nowFull.slice(0, 16);
+
+      const nextNoAccessZombie: 0 | 1 =
+        conclusion === 'has_traffic' ? 0 : target.noAccessZombie;
+      const nextInactivePortZombie: 0 | 1 =
+        conclusion === 'has_traffic' || conclusion === 'port_alive_only'
+          ? 0
+          : target.inactivePortZombie;
+      const nextIsZombie: 0 | 1 =
+        nextNoAccessZombie === 1 || nextInactivePortZombie === 1 ? 1 : 0;
+
+      const nextNoAccessDays = conclusion === 'has_traffic' ? 0 : target.noAccessDays;
+      const nextProbeFailDays =
+        conclusion === 'has_traffic' || conclusion === 'port_alive_only'
+          ? 0
+          : target.probeFailDays;
+      const nextRiskScore = nextInactivePortZombie === 1 ? 0 : target.baseRiskScore;
+
+      const nextPorts = target.ports.map((p) => ({
+        ...p,
+        probeStatus:
+          conclusion === 'has_traffic' || conclusion === 'port_alive_only'
+            ? p.probeStatus === '已收敛'
+              ? ('已收敛' as const)
+              : ('存活' as const)
+            : p.probeStatus,
+        noAccessDays: conclusion === 'has_traffic' ? 0 : p.noAccessDays,
+        probeFailDays:
+          conclusion === 'has_traffic' || conclusion === 'port_alive_only'
+            ? 0
+            : p.probeFailDays,
+        lastAccessAt: conclusion === 'has_traffic' ? nowShort : p.lastAccessAt,
+        lastProbeAt: nowShort,
+      }));
+
+      const optimisticAsset: AssetListRecord = {
+        ...target,
+        isZombie: nextIsZombie,
+        noAccessZombie: nextNoAccessZombie,
+        inactivePortZombie: nextInactivePortZombie,
+        noAccessDays: nextNoAccessDays,
+        probeFailDays: nextProbeFailDays,
+        lastAccessAt: conclusion === 'has_traffic' ? nowShort : target.lastAccessAt,
+        riskScore: nextRiskScore,
+        updatedAt: nowShort,
+        updatedMinutesAgo: 0,
+        ports: nextPorts,
+      };
+
+      // 1. 立刻乐观更新本地资产状态
+      setAssetList((prev) => prev.map((a) => (a.id === assetId ? optimisticAsset : a)));
+
+      // 2. 写入本地缓存，并打上「列表需要同步」标记
+      const cacheEntry: ZombieSyncCacheEntry = {
+        assetId,
+        isZombie: nextIsZombie,
+        noAccessZombie: nextNoAccessZombie,
+        inactivePortZombie: nextInactivePortZombie,
+        needsListSync: true,
+        verifiedAt: nowFull,
+        conclusion,
+      };
+      setZombieSyncCache((prev) => ({
+        ...prev,
+        [assetId]: cacheEntry,
+      }));
+
+      // 3. 模拟短暂延迟后的服务端拉取校对：本地已证明的「有访问 / 已存活」优先（原因取交集，取消以缓存为准）
+      window.setTimeout(() => {
+        const syncedAt = formatBaselineTime();
+        setZombieSyncCache((prev) => {
+          const currentCache = prev[assetId];
+          if (!currentCache) return prev;
+          return {
+            ...prev,
+            [assetId]: {
+              ...currentCache,
+              serverSyncedAt: syncedAt,
+            },
+          };
+        });
+
+        setAssetList((prev) =>
+          prev.map((asset) => {
+            if (asset.id !== assetId) return asset;
+            // 模拟接口短暂返回延迟前的旧值（由 target 代表旧服务端快照）
+            const serverSnapshot = target;
+            if (cacheEntry.isZombie === 0) {
+              return {
+                ...asset,
+                isZombie: 0,
+                noAccessZombie: 0,
+                inactivePortZombie: 0,
+                riskScore: asset.baseRiskScore,
+              };
+            }
+            const mergedNoAccess: 0 | 1 =
+              serverSnapshot.noAccessZombie === 1 && cacheEntry.noAccessZombie === 1 ? 1 : 0;
+            const mergedInactivePort: 0 | 1 =
+              serverSnapshot.inactivePortZombie === 1 && cacheEntry.inactivePortZombie === 1
+                ? 1
+                : 0;
+            const mergedIsZombie: 0 | 1 =
+              mergedNoAccess === 1 || mergedInactivePort === 1 ? 1 : 0;
+            return {
+              ...asset,
+              isZombie: mergedIsZombie,
+              noAccessZombie: mergedNoAccess,
+              inactivePortZombie: mergedInactivePort,
+              riskScore: mergedInactivePort === 1 ? 0 : asset.baseRiskScore,
+            };
+          })
+        );
+      }, 360);
+
+      return { ok: true, conclusion, asset: optimisticAsset };
+    },
+    [assetList]
+  );
+
+  /**
+   * 返回列表时用本地缓存校正主列表与僵尸面板（原因取交集，取消以缓存为准），并清除 needsListSync 标记
+   */
+  const flushZombieListSync = useCallback((): number => {
+    const pendingEntries = Object.values(zombieSyncCache).filter((entry) => entry.needsListSync);
+    if (pendingEntries.length === 0) return 0;
+
+    const entryMap = new Map(pendingEntries.map((e) => [e.assetId, e]));
+    setAssetList((prev) =>
+      prev.map((asset) => {
+        const cache = entryMap.get(asset.id);
+        if (!cache) return asset;
+        if (cache.isZombie === 0) {
+          return {
+            ...asset,
+            isZombie: 0,
+            noAccessZombie: 0,
+            inactivePortZombie: 0,
+            riskScore: asset.baseRiskScore,
+          };
+        }
+        const mergedNoAccess: 0 | 1 =
+          asset.noAccessZombie === 1 && cache.noAccessZombie === 1 ? 1 : 0;
+        const mergedInactivePort: 0 | 1 =
+          asset.inactivePortZombie === 1 && cache.inactivePortZombie === 1 ? 1 : 0;
+        const mergedIsZombie: 0 | 1 =
+          mergedNoAccess === 1 || mergedInactivePort === 1 ? 1 : 0;
+        return {
+          ...asset,
+          isZombie: mergedIsZombie,
+          noAccessZombie: mergedNoAccess,
+          inactivePortZombie: mergedInactivePort,
+          riskScore: mergedInactivePort === 1 ? 0 : asset.baseRiskScore,
+        };
+      })
+    );
+
+    setZombieSyncCache((prev) => {
+      const next = { ...prev };
+      pendingEntries.forEach((entry) => {
+        next[entry.assetId] = {
+          ...entry,
+          needsListSync: false,
+        };
+      });
+      return next;
+    });
+
+    return pendingEntries.length;
+  }, [zombieSyncCache]);
 
   const addPublicAccessSource = useCallback(
     (value: string, label = ''): PublicSourceMutationResult => {
@@ -826,6 +1219,13 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
         startLearning,
         endLearning,
         addAssetRecord,
+        updateAssetRecord,
+        deleteAssetRecord,
+        zombieConfig,
+        zombieSyncCache,
+        updateZombieConfig,
+        verifyAssetZombiePorts,
+        flushZombieListSync,
         addPublicAccessSource,
         updatePublicAccessSource,
         removePublicAccessSource,

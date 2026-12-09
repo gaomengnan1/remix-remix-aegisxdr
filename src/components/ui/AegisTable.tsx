@@ -64,6 +64,13 @@ interface AegisTableProps<T> {
   sortOrder?: 'asc' | 'desc';
   onSort?: (key: string) => void;
   emptyText?: string;
+  /** 占满父级剩余高度并在表内滚动（表头吸顶），用于一屏自适应页面 */
+  fillHeight?: boolean;
+  /** 可选自定义行样式（如僵尸资产视觉区分） */
+  rowClassName?: (row: T) => string;
+  /** 可选行操作按钮中性色降权（避免和风险主色抢注意力） */
+  rowActionsNeutral?: (row: T) => boolean;
+  tableClassName?: string;
   className?: string;
 }
 
@@ -131,11 +138,13 @@ function TableSortIcon({
 interface TableRowActionsCellProps<T> {
   row: T;
   actions: AegisTableRowAction<T>[];
+  neutral?: boolean;
 }
 
 function TableRowActionsCell<T>({
   row,
   actions,
+  neutral = false,
 }: TableRowActionsCellProps<T>) {
   const prefersReducedMotion = useReducedMotion();
   const [open, setOpen] = useState(false);
@@ -211,12 +220,13 @@ function TableRowActionsCell<T>({
         onKeyDown={(e) => e.stopPropagation()}
       >
         {visibleActions.map((act) => {
-          const toneClass =
-            act.tone === 'primary'
-              ? 'bg-violet-600/[0.09] dark:bg-violet-500/[0.15] text-violet-700 dark:text-violet-300 border border-violet-500/20 dark:border-violet-400/25 hover:bg-violet-600/[0.15] dark:hover:bg-violet-500/[0.24] hover:border-violet-500/35'
-              : act.tone === 'danger'
-              ? 'bg-rose-500/[0.04] dark:bg-rose-500/[0.06] border border-rose-200/90 dark:border-rose-500/25 text-rose-600 dark:text-rose-400 hover:bg-rose-500/[0.10] dark:hover:bg-rose-500/[0.14] hover:border-rose-300 dark:hover:border-rose-400/40'
-              : 'bg-white/80 dark:bg-white/[0.04] border border-slate-200/90 dark:border-white/[0.10] text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-white/[0.09] hover:border-slate-300 dark:hover:border-white/20';
+          const toneClass = neutral
+            ? 'bg-slate-100/80 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.09] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.08] hover:text-slate-800 dark:hover:text-white'
+            : act.tone === 'primary'
+            ? 'bg-violet-600/[0.09] dark:bg-violet-500/[0.15] text-violet-700 dark:text-violet-300 border border-violet-500/20 dark:border-violet-400/25 hover:bg-violet-600/[0.15] dark:hover:bg-violet-500/[0.24] hover:border-violet-500/35'
+            : act.tone === 'danger'
+            ? 'bg-rose-500/[0.04] dark:bg-rose-500/[0.06] border border-rose-200/90 dark:border-rose-500/25 text-rose-600 dark:text-rose-400 hover:bg-rose-500/[0.10] dark:hover:bg-rose-500/[0.14] hover:border-rose-300 dark:hover:border-rose-400/40'
+            : 'bg-white/80 dark:bg-white/[0.04] border border-slate-200/90 dark:border-white/[0.10] text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-white/[0.09] hover:border-slate-300 dark:hover:border-white/20';
 
           return (
             <button
@@ -255,6 +265,8 @@ function TableRowActionsCell<T>({
         className={`inline-flex items-center justify-center h-[26px] w-[26px] rounded-lg border text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:border-violet-500 ${
           open
             ? 'border-violet-400/70 bg-violet-500/12 text-violet-700 dark:text-violet-300'
+            : neutral
+            ? 'border-slate-200/80 dark:border-white/[0.08] bg-slate-100/80 dark:bg-white/[0.03] text-slate-500 dark:text-slate-400 hover:border-slate-300 dark:hover:border-white/15 hover:text-slate-700 dark:hover:text-slate-200'
             : 'border-slate-200/90 dark:border-white/[0.10] bg-white/80 dark:bg-white/[0.04] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/20 hover:text-slate-900 dark:hover:text-white'
         }`}
       >
@@ -377,6 +389,10 @@ export function AegisTable<T>({
   sortOrder,
   onSort,
   emptyText = '暂无数据',
+  fillHeight = false,
+  rowClassName,
+  rowActionsNeutral,
+  tableClassName = '',
   className = '',
 }: AegisTableProps<T>) {
   const prefersReducedMotion = useReducedMotion();
@@ -400,12 +416,13 @@ export function AegisTable<T>({
           <TableRowActionsCell
             row={row}
             actions={resolved}
+            neutral={rowActionsNeutral?.(row) ?? false}
           />
         );
       },
     };
     return [...columns, actionColumn];
-  }, [columns, rowActions, rowActionsHeader]);
+  }, [columns, rowActions, rowActionsHeader, rowActionsNeutral]);
 
   const allSelected = data.length > 0 && data.every((r) => selectedKeys.includes(rowKey(r)));
   const someSelected = data.some((r) => selectedKeys.includes(rowKey(r))) && !allSelected;
@@ -418,6 +435,7 @@ export function AegisTable<T>({
     isHeader?: boolean;
     isSelected?: boolean;
     isFocused?: boolean;
+    isNeutral?: boolean;
   }) => {
     if (opts.isHeader) {
       if (isGlassLike) {
@@ -435,6 +453,9 @@ export function AegisTable<T>({
     }
     if (opts.isFocused && isGlassLike) {
       return 'bg-violet-50/80 dark:bg-[#1E2440]/96 backdrop-blur-md';
+    }
+    if (opts.isNeutral && isGlassLike) {
+      return 'bg-slate-100/92 dark:bg-[#1a2438]/94 backdrop-blur-md group-hover/row:bg-slate-200/75 dark:group-hover/row:bg-[#1e2940]/96';
     }
     if (isGlassLike) {
       return 'bg-white/94 dark:bg-[#172136]/96 backdrop-blur-md group-hover/row:bg-slate-50/95 dark:group-hover/row:bg-[#1a2438]/96';
@@ -609,7 +630,11 @@ export function AegisTable<T>({
   const theadRowClass = isGlassLike
     ? `${
         isGlassFixed ? (compact ? 'h-9 ' : 'h-10 ') : ''
-      }border-b border-slate-200/80 dark:border-white/[0.07] bg-slate-100/55 dark:bg-white/[0.035] text-xs font-medium tracking-[0.015em] text-slate-500 dark:text-slate-400 select-none`
+      }border-b border-slate-200/80 dark:border-white/[0.07] ${
+        fillHeight
+          ? 'bg-slate-100/95 dark:bg-[#1a2438]/96 backdrop-blur-md'
+          : 'bg-slate-100/55 dark:bg-white/[0.035]'
+      } text-xs font-medium tracking-[0.015em] text-slate-500 dark:text-slate-400 select-none`
     : variant === 'bordered'
     ? 'border-b border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-800/75 text-xs font-semibold text-slate-600 dark:text-slate-300'
     : 'border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#090E1A] text-xs font-mono text-slate-500 dark:text-slate-400';
@@ -660,10 +685,18 @@ export function AegisTable<T>({
   };
 
   return (
-    <div className={`${wrapperClass} ${className}`}>
-      <div className="overflow-x-auto workspace-scroll">
-        <table className="w-full text-left border-collapse">
-          <thead>
+    <div
+      className={`${wrapperClass} ${
+        fillHeight ? 'flex min-h-0 flex-1 flex-col' : ''
+      } ${className}`}
+    >
+      <div
+        className={`workspace-scroll ${
+          fillHeight ? 'min-h-0 flex-1 overflow-auto' : 'overflow-x-auto'
+        }`}
+      >
+        <table className={`w-full text-left border-collapse ${tableClassName}`}>
+          <thead className={fillHeight ? 'sticky top-0 z-10' : undefined}>
             <tr className={theadRowClass}>
               {isExpandable && <th className={`${headerPadding} w-10`} />}
               {selectable && (
@@ -766,7 +799,9 @@ export function AegisTable<T>({
                         onRowClick?.(row);
                       }
                     }}
-                    className={`group/row ${rowClass(idx, isSelected, isFocused)}`}
+                    className={`group/row ${rowClass(idx, isSelected, isFocused)} ${
+                      rowClassName?.(row) ?? ''
+                    }`}
                   >
                     {isExpandable && (
                       <td className={`${cellPadding} w-10`}>
@@ -830,7 +865,11 @@ export function AegisTable<T>({
                             col.columnClassName || ''
                           } ${
                             isActionCol
-                              ? actionStickyBg({ isSelected, isFocused })
+                              ? actionStickyBg({
+                                  isSelected,
+                                  isFocused,
+                                  isNeutral: rowActionsNeutral?.(row) ?? false,
+                                })
                               : ''
                           } text-slate-700 dark:text-slate-300 tabular-nums`}
                         >

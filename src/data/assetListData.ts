@@ -14,7 +14,32 @@ export interface AssetPortRecord {
   protocol: 'TCP' | 'UDP';
   service: string;
   exposure: '公网暴露' | '内网可达' | '仅本地';
+  /** 端口探活状态（僵尸面板「端口」弹窗懒加载详情） */
+  probeStatus: '存活' | '失活' | '已收敛';
+  /** 连续无访问天数 */
+  noAccessDays: number;
+  /** 连续探活失败天数 */
+  probeFailDays: number;
+  /** 最后访问时间 */
+  lastAccessAt: string;
+  /** 最近探活时间 */
+  lastProbeAt: string;
 }
+
+export interface ZombieConfig {
+  /** 连续无访问天数阈值（触发「无访问流量」，建议 >= 7 天） */
+  noAccessThresholdDays: number;
+  /** 连续探活失败天数阈值（触发「无活跃端口」，建议 >= 7 天，最低不宜低于 3） */
+  inactivePortThresholdDays: number;
+  /** 探活开关：关时失败天数冻结；开时不通继续累加，通了清零 */
+  probeEnabled: boolean;
+}
+
+export const DEFAULT_ZOMBIE_CONFIG: ZombieConfig = {
+  noAccessThresholdDays: 14,
+  inactivePortThresholdDays: 14,
+  probeEnabled: true,
+};
 
 export interface AssetListRecord {
   id: string;
@@ -26,19 +51,39 @@ export interface AssetListRecord {
   subnet: string;
   /** 操作系统 */
   os: string;
-  /** os_host 主机指纹 */
+  /** 操作系统指纹标识（原 os_host） */
   osHost: string;
   /** 来源 */
   source: AssetSource;
+  /** 基础风险评分（不受无活跃端口清零影响，用于解除时恢复） */
+  baseRiskScore: number;
+  /** 综合风险评分（0-100；带「无活跃端口」时清零为 0） */
+  riskScore: number;
   /** 发现时间（展示文本） */
   discoveredAt: string;
   /** 距今小时数，用于时间快筛 */
   discoveredHoursAgo: number;
+  /** 最近更新时间（展示文本） */
+  updatedAt: string;
+  /** 距今更新分钟数 */
+  updatedMinutesAgo: number;
   category: AssetCategory;
   criticality: AssetCriticality;
   owner: string;
   agentStatus: '在线' | '离线' | '未部署';
   ports: AssetPortRecord[];
+  /** 是否僵尸资产（后端按阈值算好：0 / 1） */
+  isZombie: 0 | 1;
+  /** 原因一：无访问流量（0 / 1） */
+  noAccessZombie: 0 | 1;
+  /** 原因二：无活跃端口（0 / 1；带这个才清风险分、移出攻击面） */
+  inactivePortZombie: 0 | 1;
+  /** 全部端口连续无访问天数（后端累计值） */
+  noAccessDays: number;
+  /** 全部端口连续探活失败天数（后端累计值） */
+  probeFailDays: number;
+  /** 最近一次有效访问时间 */
+  lastAccessAt: string;
 }
 
 export const SOURCE_LABEL: Record<AssetSource, string> = {
@@ -83,7 +128,9 @@ export const CATEGORY_LABEL: Record<AssetCategory, string> = {
   中间件: '中间件',
 };
 
-const PORT_POOL: AssetPortRecord[] = [
+type PortTemplate = Pick<AssetPortRecord, 'port' | 'protocol' | 'service' | 'exposure'>;
+
+const PORT_POOL: PortTemplate[] = [
   { port: 22, protocol: 'TCP', service: 'ssh', exposure: '仅本地' },
   { port: 80, protocol: 'TCP', service: 'http', exposure: '公网暴露' },
   { port: 443, protocol: 'TCP', service: 'https', exposure: '公网暴露' },
@@ -169,38 +216,255 @@ const ASSET_SEEDS: AssetSeed[] = [
   { name: 'jenkins-master-01', ip: '10.24.90.51', subnet: '10.24.90.0/24', os: 'Ubuntu 22.04 LTS', osHost: 'linux-ubuntu-2204', source: 'agent', category: '主机', criticality: '重要', owner: '研发效能组', agentStatus: '在线', portCount: 4, hoursAgo: 206 },
 ];
 
-const DISCOVERY_BASE = new Date('2026-12-04T10:30:00');
+const DISCOVERY_BASE = new Date('2026-12-08T18:30:00');
+const UPDATE_BASE = new Date('2026-12-09T01:30:00');
 
-function formatDiscoveredAt(hoursAgo: number): string {
-  const d = new Date(DISCOVERY_BASE.getTime() - hoursAgo * 3600 * 1000);
+function formatDateTimeShort(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(
     d.getHours()
   )}:${pad(d.getMinutes())}`;
 }
 
-function buildPorts(seed: AssetSeed, index: number): AssetPortRecord[] {
-  const count = Math.min(seed.portCount, PORT_POOL.length);
-  const start = index % Math.max(1, PORT_POOL.length - count);
-  return PORT_POOL.slice(start, start + count).map((p) => ({ ...p }));
+function formatDiscoveredAt(hoursAgo: number): string {
+  return formatDateTimeShort(new Date(DISCOVERY_BASE.getTime() - hoursAgo * 3600 * 1000));
 }
 
-export const ASSET_LIST_RECORDS: AssetListRecord[] = ASSET_SEEDS.map((seed, index) => ({
-  id: `AST-${String(index + 1).padStart(3, '0')}`,
-  ip: seed.ip,
-  name: seed.name,
-  subnet: seed.subnet,
-  os: seed.os,
-  osHost: seed.osHost,
-  source: seed.source,
-  discoveredAt: formatDiscoveredAt(seed.hoursAgo),
-  discoveredHoursAgo: seed.hoursAgo,
-  category: seed.category,
-  criticality: seed.criticality,
-  owner: seed.owner,
-  agentStatus: seed.agentStatus,
-  ports: buildPorts(seed, index),
-}));
+function computeSeedUpdated(seed: AssetSeed, index: number): {
+  updatedAt: string;
+  updatedMinutesAgo: number;
+} {
+  const discoveredMs = DISCOVERY_BASE.getTime() - seed.hoursAgo * 3600 * 1000;
+  const maxMinutesAgo = Math.max(
+    10,
+    Math.floor((UPDATE_BASE.getTime() - discoveredMs) / (60 * 1000))
+  );
+  const rawMinutesAgo =
+    seed.agentStatus === '在线'
+      ? 12 + ((index * 37) % 240)
+      : seed.agentStatus === '离线'
+      ? 60 * (8 + ((index * 5) % 48))
+      : 60 * (4 + ((index * 7) % 72));
+  const updatedMinutesAgo = Math.min(rawMinutesAgo, maxMinutesAgo);
+  const updatedDate = new Date(UPDATE_BASE.getTime() - updatedMinutesAgo * 60 * 1000);
+  return {
+    updatedAt: formatDateTimeShort(updatedDate),
+    updatedMinutesAgo,
+  };
+}
+
+export function computeAssetRiskScore(params: {
+  criticality: AssetCriticality;
+  ports: Array<Pick<AssetPortRecord, 'exposure'>>;
+  agentStatus: AssetListRecord['agentStatus'];
+  os: string;
+}): number {
+  let score = params.criticality === '核心' ? 26 : params.criticality === '重要' ? 16 : 8;
+  const publicCount = params.ports.filter((p) => p.exposure === '公网暴露').length;
+  score += Math.min(34, publicCount * 15);
+  score += Math.min(16, params.ports.length * 2);
+  if (params.agentStatus === '未部署') score += 22;
+  else if (params.agentStatus === '离线') score += 14;
+  if (/CentOS 6|CentOS 7|Ubuntu 18|Windows Server 2019|FortiOS|iDRAC/i.test(params.os)) {
+    score += 12;
+  }
+  return Math.max(8, Math.min(96, score));
+}
+
+function computeSeedRiskScore(seed: AssetSeed, ports: AssetPortRecord[]): number {
+  return computeAssetRiskScore({
+    criticality: seed.criticality,
+    ports,
+    agentStatus: seed.agentStatus,
+    os: seed.os,
+  });
+}
+
+/** 统一僵尸原因文案列表 */
+export function getZombieReasonLabels(
+  asset: Pick<AssetListRecord, 'isZombie' | 'noAccessZombie' | 'inactivePortZombie'>
+): Array<'无访问流量' | '无活跃端口'> {
+  if (asset.isZombie !== 1) return [];
+  const reasons: Array<'无访问流量' | '无活跃端口'> = [];
+  if (asset.noAccessZombie === 1) reasons.push('无访问流量');
+  if (asset.inactivePortZombie === 1) reasons.push('无活跃端口');
+  return reasons;
+}
+
+export function formatZombieReasons(
+  asset: Pick<AssetListRecord, 'isZombie' | 'noAccessZombie' | 'inactivePortZombie'>,
+  separator = ' · '
+): string {
+  return getZombieReasonLabels(asset).join(separator);
+}
+
+/** 后端判定逻辑：根据已有累计天数与配置阈值重算三个字段及风险分（不清零累计天数） */
+export function evaluateZombieFields(
+  params: {
+    noAccessDays: number;
+    probeFailDays: number;
+    baseRiskScore: number;
+  },
+  config: ZombieConfig
+): {
+  isZombie: 0 | 1;
+  noAccessZombie: 0 | 1;
+  inactivePortZombie: 0 | 1;
+  riskScore: number;
+} {
+  const noAccessZombie: 0 | 1 =
+    params.noAccessDays >= config.noAccessThresholdDays ? 1 : 0;
+  const inactivePortZombie: 0 | 1 =
+    params.probeFailDays >= config.inactivePortThresholdDays ? 1 : 0;
+  const isZombie: 0 | 1 = noAccessZombie === 1 || inactivePortZombie === 1 ? 1 : 0;
+  const riskScore = inactivePortZombie === 1 ? 0 : params.baseRiskScore;
+  return {
+    isZombie,
+    noAccessZombie,
+    inactivePortZombie,
+    riskScore,
+  };
+}
+
+export function getAssetRiskMeta(score: number): {
+  level: '高风险' | '中风险' | '低风险';
+  textClass: string;
+  barClass: string;
+  subtleBgClass: string;
+} {
+  if (score >= 70) {
+    return {
+      level: '高风险',
+      textClass: 'text-rose-600 dark:text-rose-400',
+      barClass: 'bg-rose-500',
+      subtleBgClass: 'bg-rose-500/10 text-rose-700 dark:text-rose-300',
+    };
+  }
+  if (score >= 40) {
+    return {
+      level: '中风险',
+      textClass: 'text-amber-600 dark:text-amber-400',
+      barClass: 'bg-amber-500',
+      subtleBgClass: 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
+    };
+  }
+  return {
+    level: '低风险',
+    textClass: 'text-emerald-600 dark:text-emerald-400',
+    barClass: 'bg-emerald-500',
+    subtleBgClass: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+  };
+}
+
+interface ZombieSeedProfile {
+  noAccessDays: number;
+  probeFailDays: number;
+}
+
+const ZOMBIE_PROFILE_BY_NAME: Record<string, ZombieSeedProfile> = {
+  // 仅无访问流量（仍算风险分，仍在攻击面）
+  'ci-runner-legacy-04': { noAccessDays: 19, probeFailDays: 0 },
+  'test-env-app-07': { noAccessDays: 23, probeFailDays: 2 },
+  'test-env-db-03': { noAccessDays: 16, probeFailDays: 0 },
+  'office-nas-sh': { noAccessDays: 21, probeFailDays: 4 },
+  // 仅无活跃端口（风险分清零，移出攻击面）
+  'mgmt-bmc-12': { noAccessDays: 5, probeFailDays: 18 },
+  'office-printer-01': { noAccessDays: 3, probeFailDays: 16 },
+  // 双原因（按无活跃端口处理：清风险分、移出攻击面）
+  'ci-runner-legacy-05': { noAccessDays: 27, probeFailDays: 22 },
+  'legacy-erp-app-01': { noAccessDays: 34, probeFailDays: 19 },
+  'legacy-erp-db-01': { noAccessDays: 31, probeFailDays: 17 },
+  // 临界观察样本（调低阈值至 7~10 天时立即触发）
+  'redis-cache-prod-04': { noAccessDays: 10, probeFailDays: 0 },
+  'mgmt-nas-01': { noAccessDays: 11, probeFailDays: 9 },
+  'ai-infer-03': { noAccessDays: 8, probeFailDays: 8 },
+};
+
+function formatDaysAgoDateTime(daysAgo: number, hourOffset = 0): string {
+  const target = new Date(
+    UPDATE_BASE.getTime() - daysAgo * 24 * 3600 * 1000 - hourOffset * 3600 * 1000
+  );
+  return formatDateTimeShort(target);
+}
+
+function buildPorts(
+  seed: AssetSeed,
+  index: number,
+  profile: ZombieSeedProfile
+): AssetPortRecord[] {
+  const count = Math.min(seed.portCount, PORT_POOL.length);
+  const start = index % Math.max(1, PORT_POOL.length - count);
+  const lastProbeAt = formatDateTimeShort(
+    new Date(UPDATE_BASE.getTime() - ((index * 13) % 50) * 60 * 1000)
+  );
+  return PORT_POOL.slice(start, start + count).map((p, pIdx) => {
+    const portNoAccessDays =
+      profile.noAccessDays > 0
+        ? profile.noAccessDays + (pIdx % 3)
+        : (index + pIdx) % 4;
+    const portFailDays =
+      profile.probeFailDays > 0 ? profile.probeFailDays + (pIdx % 2) : 0;
+    const probeStatus: AssetPortRecord['probeStatus'] =
+      portFailDays > 0
+        ? '失活'
+        : p.exposure === '仅本地' && seed.agentStatus === '在线'
+        ? '已收敛'
+        : '存活';
+    return {
+      ...p,
+      probeStatus,
+      noAccessDays: portNoAccessDays,
+      probeFailDays: portFailDays,
+      lastAccessAt: formatDaysAgoDateTime(portNoAccessDays, pIdx * 2),
+      lastProbeAt,
+    };
+  });
+}
+
+export const ASSET_LIST_RECORDS: AssetListRecord[] = ASSET_SEEDS.map((seed, index) => {
+  const profile = ZOMBIE_PROFILE_BY_NAME[seed.name] ?? {
+    noAccessDays: index % 5,
+    probeFailDays: 0,
+  };
+  const ports = buildPorts(seed, index, profile);
+  const { updatedAt, updatedMinutesAgo } = computeSeedUpdated(seed, index);
+  const baseRiskScore = computeSeedRiskScore(seed, ports);
+  const evaluated = evaluateZombieFields(
+    {
+      noAccessDays: profile.noAccessDays,
+      probeFailDays: profile.probeFailDays,
+      baseRiskScore,
+    },
+    DEFAULT_ZOMBIE_CONFIG
+  );
+
+  return {
+    id: `AST-${String(index + 1).padStart(3, '0')}`,
+    ip: seed.ip,
+    name: seed.name,
+    subnet: seed.subnet,
+    os: seed.os,
+    osHost: seed.osHost,
+    source: seed.source,
+    baseRiskScore,
+    riskScore: evaluated.riskScore,
+    discoveredAt: formatDiscoveredAt(seed.hoursAgo),
+    discoveredHoursAgo: seed.hoursAgo,
+    updatedAt,
+    updatedMinutesAgo,
+    category: seed.category,
+    criticality: seed.criticality,
+    owner: seed.owner,
+    agentStatus: seed.agentStatus,
+    ports,
+    isZombie: evaluated.isZombie,
+    noAccessZombie: evaluated.noAccessZombie,
+    inactivePortZombie: evaluated.inactivePortZombie,
+    noAccessDays: profile.noAccessDays,
+    probeFailDays: profile.probeFailDays,
+    lastAccessAt: formatDaysAgoDateTime(profile.noAccessDays, index % 6),
+  };
+});
 
 export const ASSET_SUBNETS = Array.from(
   new Set(ASSET_LIST_RECORDS.map((r) => r.subnet))
