@@ -199,7 +199,7 @@ function evaluateBackendDispositionRule(ctx: DispositionRequestContext): Backend
         `执行动作：${ctx.blockAction || '阻断'} · 探针：${ctx.sensor || 'NDR'}`,
       ],
       steps: [
-        `核对右侧 3D 出站访问图谱，确认访问目的 ${ctx.dstIp ?? '-'}:${ctx.dstPort ?? '-'} 是否属于授权业务端口`,
+        `核对上方 2.5D 出站访问关系图谱，确认访问目的 ${ctx.dstIp ?? '-'}:${ctx.dstPort ?? '-'} 是否属于授权业务端口`,
         `若属业务误拦，前往「策略列表」微调策略顺序或补充精细五元组放行规则`,
       ],
       autoPolicyPreview: `POLICY_AUDIT SRC=${ctx.srcIp} POLICY="${ctx.policyName || '-'}" STATUS=WHITELISTED`,
@@ -238,8 +238,8 @@ function evaluateBackendDispositionRule(ctx: DispositionRequestContext): Backend
       `出站目的数量较少（${ctx.destinationsCount ?? 1} 个），需结合目的业务属性判别误报或越权访问`,
     ],
     steps: [
-      `核查左侧出站访问目的列表与 3D 拓扑，确认 ${ctx.dstIp ?? '-'}:${ctx.dstPort ?? '-'} 是否为合法业务依赖`,
-      `如确认属正常业务被误拦，可一键将 ${ctx.srcIp} 加入白名单或在策略中放行对应五元组`,
+      `核查上方 2.5D 出站访问关系图谱与目的列表，确认 ${ctx.dstIp ?? '-'}:${ctx.dstPort ?? '-'} 是否为合法业务依赖`,
+      `如确认属正常业务被误拦，可在当前弹窗底部一键将 ${ctx.srcIp} 加入白名单或在策略中放行对应五元组`,
       `如属越权访问，保持阻断并通知资产负责人整改调用链路`,
     ],
     autoPolicyPreview: `POLICY_REVIEW SRC=${ctx.srcIp} -> DST=${ctx.dstIp ?? '-'}:${ctx.dstPort ?? '-'}`,

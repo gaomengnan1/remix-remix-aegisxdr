@@ -321,27 +321,15 @@ function PolicyLogsSection({
     [copiedKey, whitelistSet]
   );
 
-  const getRowActions = (row: PolicyBlockLog): AegisTableRowAction<PolicyBlockLog>[] => {
-    const whitelisted = whitelistSet.has(row.srcIp);
-    return [
-      {
-        id: 'analyze',
-        label: '外联分析',
-        tone: 'primary',
-        icon: <Telescope className="w-3 h-3" />,
-        onClick: (r) => setAnalyzeRow(r),
-      },
-      {
-        id: 'whitelist',
-        label: whitelisted ? '已加白' : '加白',
-        tone: 'default',
-        icon: <ShieldCheck className="w-3 h-3" />,
-        disabled: whitelisted,
-        onClick: (r) =>
-          addWhitelistIp(r.srcIp, `策略阻断加白 · ${r.policyName}`, '监控加白'),
-      },
-    ];
-  };
+  const getRowActions = (): AegisTableRowAction<PolicyBlockLog>[] => [
+    {
+      id: 'analyze',
+      label: '分析处置',
+      tone: 'primary',
+      icon: <Telescope className="w-3 h-3" />,
+      onClick: (r) => setAnalyzeRow(r),
+    },
+  ];
 
   return (
     <div className="space-y-4">
@@ -726,6 +714,7 @@ function PolicyLogsSection({
                   setSortActive(false);
                 }
               }}
+              onRowClick={(r) => setAnalyzeRow(r)}
               rowActions={getRowActions}
               className="[&_th]:px-3 [&_td]:px-3 [&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4"
             />
@@ -876,6 +865,7 @@ function NdrLogsSection({
           const text = `${row.srcIp}:${row.srcPort}`;
           const copyId = `ndr-src-${row.id}`;
           const isCopied = copiedKey === copyId;
+          const whitelisted = whitelistSet.has(row.srcIp);
           return (
             <div className="min-w-0 whitespace-nowrap group/ip">
               <div className="flex items-center gap-1.5 leading-5">
@@ -895,8 +885,18 @@ function NdrLogsSection({
                   {isCopied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                 </button>
               </div>
-              <div className="mt-0.5 font-mono text-[11px] text-slate-400 dark:text-slate-500 tabular-nums leading-4">
-                源端口 :{row.srcPort}
+              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] leading-4">
+                <span className="font-mono text-slate-400 dark:text-slate-500 tabular-nums">
+                  源端口 :{row.srcPort}
+                </span>
+                {whitelisted && (
+                  <>
+                    <span className="text-slate-300 dark:text-slate-600">·</span>
+                    <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                      已加白
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           );
@@ -968,30 +968,18 @@ function NdrLogsSection({
         ),
       },
     ],
-    [copiedKey]
+    [copiedKey, whitelistSet]
   );
 
-  const getRowActions = (row: LiveBlockRecord): AegisTableRowAction<LiveBlockRecord>[] => {
-    const whitelisted = whitelistSet.has(row.srcIp);
-    return [
-      {
-        id: 'analyze',
-        label: '外联分析',
-        tone: 'primary',
-        icon: <Telescope className="w-3 h-3" />,
-        onClick: (r) => setAnalyzeRow(r),
-      },
-      {
-        id: 'whitelist',
-        label: whitelisted ? '已加白' : '加白',
-        tone: 'default',
-        icon: <ShieldCheck className="w-3 h-3" />,
-        disabled: whitelisted,
-        onClick: (r) =>
-          addWhitelistIp(r.srcIp, `NDR 实时阻断加白 · ${r.reason}`, '监控加白'),
-      },
-    ];
-  };
+  const getRowActions = (): AegisTableRowAction<LiveBlockRecord>[] => [
+    {
+      id: 'analyze',
+      label: '分析处置',
+      tone: 'primary',
+      icon: <Telescope className="w-3 h-3" />,
+      onClick: (r) => setAnalyzeRow(r),
+    },
+  ];
 
   return (
     <div className="space-y-4">
@@ -1306,6 +1294,7 @@ function NdrLogsSection({
                   setSortActive(false);
                 }
               }}
+              onRowClick={(r) => setAnalyzeRow(r)}
               rowActions={getRowActions}
               className="[&_th]:px-3 [&_td]:px-3 [&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4"
             />
@@ -1377,7 +1366,7 @@ export function BlockLogsView({ activeSubId, onTabNavigate }: BlockLogsViewProps
             阻断日志
           </h1>
           <span className="text-xs text-slate-500 dark:text-slate-400">
-            策略命中阻断与 NDR 实时五元组阻断审计 · 支持源 IP 外联研判与一键加白
+            策略命中阻断与 NDR 实时五元组阻断审计 · 点击行或「分析处置」查看 2.5D 外联关系与研判加白
           </span>
         </div>
 
