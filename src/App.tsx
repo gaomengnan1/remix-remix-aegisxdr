@@ -16,6 +16,7 @@ import { RiskDiscoveryView } from './components/views/RiskDiscoveryView';
 import { RiskGovernanceView } from './components/views/RiskGovernanceView';
 import { WorkbenchView } from './components/views/WorkbenchView';
 import { AegisToastProvider } from './components/aegis/AegisToast';
+import { IncidentProvider } from './context/IncidentContext';
 import { RiskDiscoveryProvider, useRiskDiscovery } from './context/RiskDiscoveryContext';
 import { ThreatEngineProvider } from './context/ThreatEngineContext';
 import { MENU_STRUCTURE, PrimaryMenuId, SecondaryMenuId } from './types/navigation';
@@ -28,7 +29,9 @@ export default function App() {
     <RiskDiscoveryProvider>
       <AegisToastProvider>
         <ThreatEngineProvider>
-          <AppShell />
+          <IncidentProvider>
+            <AppShell />
+          </IncidentProvider>
         </ThreatEngineProvider>
       </AegisToastProvider>
     </RiskDiscoveryProvider>
@@ -140,7 +143,7 @@ function AppShell() {
           />
         );
       case 'incident':
-        return <IncidentView />;
+        return <IncidentView onNavigate={handleNavigate} />;
       case 'config':
         return (
           <ConfigView
