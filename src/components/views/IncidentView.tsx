@@ -589,7 +589,7 @@ export function IncidentView({ onNavigate }: IncidentViewProps = {}) {
     };
 
     return (
-      <div className="space-y-5">
+      <div className="flex-1 min-h-0 overflow-y-auto workspace-scroll space-y-5 pb-2">
         <PageHeader
           title="事件管理"
           subtitle="多维风险协同处置工作台 · 串联规则阻断、端口收敛、改密催办与复测归档闭环"
@@ -1829,9 +1829,9 @@ export function IncidentView({ onNavigate }: IncidentViewProps = {}) {
   // RENDER: MASTER LIST
   // =========================================================================
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col flex-1 min-h-0 gap-4 overflow-hidden">
       {/* 极简页头：与两高一弱 / 攻击面统一 */}
-      <div className="flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-slate-800">
+      <div className="flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white font-display">
             事件管理
@@ -1855,16 +1855,6 @@ export function IncidentView({ onNavigate }: IncidentViewProps = {}) {
           >
             {kpiCollapsed ? '展开概览' : '收起概览'}
           </AegisButton>
-          {onNavigate && (
-            <AegisButton
-              variant="default"
-              size="table"
-              leftIcon={<ExternalLink className="w-3.5 h-3.5" />}
-              onClick={() => onNavigate('risk-governance', 'two-high-one-weak')}
-            >
-              去两高一弱选机派单
-            </AegisButton>
-          )}
           <AegisButton
             variant="primary"
             size="table"
@@ -1880,7 +1870,7 @@ export function IncidentView({ onNavigate }: IncidentViewProps = {}) {
       {kpiCollapsed ? (
         <section
           aria-label="事件管理概览收起摘要"
-          className="rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
+          className="shrink-0 rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
         >
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
             <button
@@ -1996,7 +1986,7 @@ export function IncidentView({ onNavigate }: IncidentViewProps = {}) {
       ) : (
         <section
           aria-label="事件管理工单与风险项概览"
-          className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
+          className="shrink-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
         >
           <div
             role="button"
@@ -2204,10 +2194,11 @@ export function IncidentView({ onNavigate }: IncidentViewProps = {}) {
         </section>
       )}
 
-      {/* 事件跟踪台账（全宽） */}
-      <section className="rounded-2xl bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] overflow-hidden flex flex-col">
+      {/* 事件跟踪台账：占满剩余视口，表格区内滚动，分页与其他页面统一 */}
+      <section className="flex-1 min-h-0 flex flex-col gap-3 overflow-hidden">
+        <div className="flex-1 min-h-0 rounded-2xl bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] overflow-hidden flex flex-col">
           {/* 顶部过滤栏 */}
-          <div className="px-5 py-3.5 border-b border-slate-200/75 dark:border-white/[0.07] space-y-3">
+          <div className="shrink-0 px-5 py-3.5 border-b border-slate-200/75 dark:border-white/[0.07] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <ClipboardList className="w-4 h-4 text-violet-600 dark:text-violet-400" />
@@ -2323,9 +2314,9 @@ export function IncidentView({ onNavigate }: IncidentViewProps = {}) {
             </div>
           </div>
 
-          {/* 表格区 */}
+          {/* 表格区：自适应撑满，仅在内容超出时区域内滚动 */}
           {pagedTickets.length === 0 ? (
-            <div className="p-12">
+            <div className="flex-1 min-h-0 flex items-center justify-center p-12">
               <AegisEmptyState
                 variant="inline"
                 title="暂无符合条件的事件工单"
@@ -2340,7 +2331,7 @@ export function IncidentView({ onNavigate }: IncidentViewProps = {}) {
               />
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="flex-1 min-h-0 overflow-auto workspace-scroll">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200/75 dark:border-white/[0.07] bg-slate-50/70 dark:bg-white/[0.02] text-[11px] font-medium text-slate-500 dark:text-slate-400">
@@ -2514,26 +2505,26 @@ export function IncidentView({ onNavigate }: IncidentViewProps = {}) {
               </table>
             </div>
           )}
+        </div>
 
-          {/* 底部分页 */}
-          {filteredTickets.length > 0 && (
-            <div className="px-5 py-3 border-t border-slate-200/75 dark:border-white/[0.07]">
-              <AegisPagination
-                variant="compact"
-                currentPage={safeListPage}
-                totalPages={listTotalPages}
-                totalItems={filteredTickets.length}
-                pageSize={listPageSize}
-                pageSizeOptions={[10, 20, 50]}
-                onPageChange={setListPage}
-                onPageSizeChange={(s) => {
-                  setListPageSize(s);
-                  setListPage(1);
-                }}
-              />
-            </div>
-          )}
-        </section>
+        {filteredTickets.length > 0 && (
+          <div className="shrink-0">
+            <AegisPagination
+              variant="capsule-bar"
+              currentPage={safeListPage}
+              totalPages={listTotalPages}
+              totalItems={filteredTickets.length}
+              pageSize={listPageSize}
+              pageSizeOptions={[10, 20, 50, 100]}
+              onPageChange={setListPage}
+              onPageSizeChange={(s) => {
+                setListPageSize(s);
+                setListPage(1);
+              }}
+            />
+          </div>
+        )}
+      </section>
 
       {/* MODAL: 新建整机两高一弱综合工单 */}
       <AegisModal
