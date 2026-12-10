@@ -2,9 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
-  ChevronDown,
   ChevronRight,
-  ChevronUp,
   Copy,
   Globe,
   Network,
@@ -141,9 +139,6 @@ export function AttackSurfaceView() {
     buildSeedPolicies(buildInitialAttackSurfaceItems())
   );
   const policiesRef = useRef(policies);
-
-  // 默认收起顶部 4 指标概览，保持首屏列表主次清晰
-  const [kpiCollapsed, setKpiCollapsed] = useState(true);
 
   // 处置状态、快捷维度联动筛选、Agent 筛选、搜索与排序（默认漏洞数最高在前，同数按关键漏洞数排序）
   const [focusFilter, setFocusFilter] = useState<SurfaceFocusFilter>('all');
@@ -558,31 +553,14 @@ export function AttackSurfaceView() {
             按 IP + 端口聚合漏洞、关键漏洞、弱口令与暴露状态 · 点击任意端口查看详情并执行微隔离收敛
           </span>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <AegisButton
-            variant="ghost"
-            size="table"
-            leftIcon={
-              kpiCollapsed ? (
-                <ChevronDown className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronUp className="w-3.5 h-3.5" />
-              )
-            }
-            onClick={() => setKpiCollapsed((prev) => !prev)}
-          >
-            {kpiCollapsed ? '展开概览' : '收起概览'}
-          </AegisButton>
-        </div>
       </div>
 
-      {/* 顶部 4 指标概览：默认收起为单行摘要条，可一键展开四张独立指标卡 */}
-      {kpiCollapsed ? (
-        <section
-          aria-label="攻击面概览收起摘要"
-          className="rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
-        >
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+      {/* 顶部单行指标摘要条 */}
+      <section
+        aria-label="攻击面概览摘要"
+        className="rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
+      >
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
             <button
               type="button"
               onClick={() => {
@@ -667,219 +645,8 @@ export function AttackSurfaceView() {
                 {kpiStats.convergedTotal}
               </strong>
             </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setKpiCollapsed(false)}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 transition-colors shrink-0"
-          >
-            <span>展开指标卡</span>
-            <ChevronDown className="w-3.5 h-3.5" />
-          </button>
-        </section>
-      ) : (
-        <section
-          aria-label="攻击面聚合与收敛概览"
-          className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
-        >
-          {/* 指标 1：待收敛攻击面 */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setDisposition('pending');
-              setFocusFilter('all');
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setDisposition('pending');
-                setFocusFilter('all');
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              disposition === 'pending' && (focusFilter === 'all' || focusFilter === 'exposed')
-                ? 'border-rose-300/90 dark:border-rose-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <Globe className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                <span>待收敛攻击面</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">IP:端口聚合</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {kpiStats.pendingTotal}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">个端口</span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setDisposition('pending');
-                  setFocusFilter('exposed');
-                }}
-                className="text-rose-600 dark:text-rose-400 font-medium hover:underline underline-offset-2"
-              >
-                公网暴露 {kpiStats.pendingExposed}
-              </button>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <span>内网可达 {kpiStats.pendingInternal}</span>
-            </div>
-          </div>
-
-          {/* 指标 2：高危端口 */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setDisposition('pending');
-              setFocusFilter('high-port');
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setDisposition('pending');
-                setFocusFilter('high-port');
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              disposition === 'pending' && focusFilter === 'high-port'
-                ? 'border-violet-300/90 dark:border-violet-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <Network className="w-3.5 h-3.5 text-violet-500 shrink-0" />
-                <span>高危端口</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">待收敛</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {kpiStats.pendingHighPort}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">个</span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <span className="text-rose-600 dark:text-rose-400 font-medium">
-                公网高危 {kpiStats.pendingHighPortPublic}
-              </span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <span>横向高危 {kpiStats.pendingHighPort - kpiStats.pendingHighPortPublic}</span>
-            </div>
-          </div>
-
-          {/* 指标 3：含漏洞 / 弱口令 */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setDisposition('pending');
-              setFocusFilter('key-vuln');
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setDisposition('pending');
-                setFocusFilter('key-vuln');
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              disposition === 'pending' && (focusFilter === 'key-vuln' || focusFilter === 'weak-pwd')
-                ? 'border-amber-300/90 dark:border-amber-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <ShieldAlert className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                <span>含漏洞 / 弱口令</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">端口关联风险</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {kpiStats.pendingWithVulnOrWeak}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">个端口</span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setDisposition('pending');
-                  setFocusFilter('key-vuln');
-                }}
-                className="text-rose-600 dark:text-rose-400 font-medium hover:underline underline-offset-2"
-              >
-                关键漏洞 {kpiStats.pendingWithKeyVuln}
-              </button>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setDisposition('pending');
-                  setFocusFilter('weak-pwd');
-                }}
-                className="text-amber-600 dark:text-amber-400 font-medium hover:underline underline-offset-2"
-              >
-                弱口令 {kpiStats.pendingWithWeakPwd}
-              </button>
-            </div>
-          </div>
-
-          {/* 指标 4：累计已收敛 */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() =>
-              setDisposition((prev) => (prev === 'converged' ? 'pending' : 'converged'))
-            }
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setDisposition((prev) => (prev === 'converged' ? 'pending' : 'converged'));
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              disposition === 'converged'
-                ? 'border-emerald-300/90 dark:border-emerald-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span>累计已收敛</span>
-              </span>
-              <span className="text-[11px] text-emerald-600 dark:text-emerald-400">
-                {disposition === 'converged' ? '正在查看已收敛' : '点击查看已收敛'}
-              </span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums leading-none">
-                {kpiStats.convergedTotal}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">个端口闭环</span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <span>Agent 微隔离 {kpiStats.convergedAgent}</span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <span>旁路策略 {kpiStats.convergedBypass}</span>
-            </div>
-          </div>
-        </section>
-      )}
+        </div>
+      </section>
 
       {/* 主列表区：单排精简工具栏 + 主次分明的 IP:端口聚合列表 */}
       <section aria-label="攻击面 IP 端口聚合治理列表" className="space-y-3">

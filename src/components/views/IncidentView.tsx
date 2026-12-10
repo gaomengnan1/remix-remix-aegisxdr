@@ -6,7 +6,6 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
   ClipboardList,
   Copy,
   Flame,
@@ -255,7 +254,6 @@ export function IncidentView() {
   const [listPage, setListPage] = useState(1);
   const [listPageSize, setListPageSize] = useState(10);
   const [copiedIp, setCopiedIp] = useState<string | null>(null);
-  const [kpiCollapsed, setKpiCollapsed] = useState(true);
 
   // Detail workbench state
   const [riskGroup, setRiskGroup] = useState<'all' | RiskGroup>('all');
@@ -1631,20 +1629,6 @@ export function IncidentView() {
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <AegisButton
-            variant="ghost"
-            size="table"
-            leftIcon={
-              kpiCollapsed ? (
-                <ChevronDown className="size-3.5" />
-              ) : (
-                <ChevronUp className="size-3.5" />
-              )
-            }
-            onClick={() => setKpiCollapsed((prev) => !prev)}
-          >
-            {kpiCollapsed ? '展开概览' : '收起概览'}
-          </AegisButton>
-          <AegisButton
             variant="primary"
             size="table"
             leftIcon={<Plus className="size-3.5" />}
@@ -1655,13 +1639,12 @@ export function IncidentView() {
         </div>
       </div>
 
-      {/* 顶部 4 指标概览（参考两高一弱页面样式，支持收起为单行摘要条） */}
-      {kpiCollapsed ? (
-        <section
-          aria-label="事件管理概览收起摘要"
-          className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-200/90 bg-white/92 px-4 py-2.5 backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#161F33]/88"
-        >
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+      {/* 顶部单行指标摘要条 */}
+      <section
+        aria-label="事件管理概览摘要"
+        className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-slate-200/90 bg-white/92 px-4 py-2.5 backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#161F33]/88"
+      >
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
             <button
               type="button"
               onClick={() => {
@@ -1747,207 +1730,8 @@ export function IncidentView() {
                 (漏洞 {listKpi.openVulns} · 端口 {listKpi.openPorts} · 弱口令 {listKpi.openWeak})
               </span>
             </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setKpiCollapsed(false)}
-            className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-slate-500 transition-colors hover:text-violet-600 dark:text-slate-400 dark:hover:text-violet-300"
-          >
-            <span>展开指标卡</span>
-            <ChevronDown className="size-3.5" />
-          </button>
-        </section>
-      ) : (
-        <section
-          aria-label="事件管理工单概览"
-          className="grid shrink-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
-        >
-          {/* 指标 1: 待处理工单 */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setStatusFilter((prev) => (prev === 'pending' ? 'all' : 'pending'));
-              setListPage(1);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setStatusFilter((prev) => (prev === 'pending' ? 'all' : 'pending'));
-                setListPage(1);
-              }
-            }}
-            className={`cursor-pointer rounded-2xl border bg-white/92 px-4 py-3.5 text-left backdrop-blur-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 dark:bg-[#161F33]/88 ${
-              statusFilter === 'pending'
-                ? 'border-amber-300/90 shadow-sm dark:border-amber-500/45'
-                : 'border-slate-200/90 hover:border-slate-300 dark:border-white/[0.08] dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <ClipboardList className="size-3.5 shrink-0 text-amber-500" />
-                <span>待处理工单</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">需优先研判</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold tabular-nums leading-none text-slate-900 dark:text-white">
-                {listKpi.pendingCount}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">单</span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <span>待治风险 {listKpi.openItems} 项</span>
-            </div>
-          </div>
-
-          {/* 指标 2: 处置与催办中 */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setStatusFilter((prev) => (prev === 'active' ? 'all' : 'active'));
-              setListPage(1);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setStatusFilter((prev) => (prev === 'active' ? 'all' : 'active'));
-                setListPage(1);
-              }
-            }}
-            className={`cursor-pointer rounded-2xl border bg-white/92 px-4 py-3.5 text-left backdrop-blur-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 dark:bg-[#161F33]/88 ${
-              statusFilter === 'active' ||
-              statusFilter === 'in-progress' ||
-              statusFilter === 'notified'
-                ? 'border-violet-300/90 shadow-sm dark:border-violet-500/45'
-                : 'border-slate-200/90 hover:border-slate-300 dark:border-white/[0.08] dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <ShieldAlert className="size-3.5 shrink-0 text-violet-500" />
-                <span>处置与催办中</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">进行中</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold tabular-nums leading-none text-slate-900 dark:text-white">
-                {listKpi.activeCount}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">单</span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setStatusFilter('in-progress');
-                  setListPage(1);
-                }}
-                className="font-medium text-violet-600 hover:underline underline-offset-2 dark:text-violet-400"
-              >
-                处置中 {listKpi.inProgressCount}
-              </button>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setStatusFilter('notified');
-                  setListPage(1);
-                }}
-                className="transition-colors hover:text-sky-600 dark:hover:text-sky-400"
-              >
-                已通知 {listKpi.notifiedCount}
-              </button>
-            </div>
-          </div>
-
-          {/* 指标 3: 风险项待治 */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setStatusFilter('all');
-              setListPage(1);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setStatusFilter('all');
-                setListPage(1);
-              }
-            }}
-            className={`cursor-pointer rounded-2xl border bg-white/92 px-4 py-3.5 text-left backdrop-blur-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 dark:bg-[#161F33]/88 ${
-              statusFilter === 'all'
-                ? 'border-rose-300/90 shadow-sm dark:border-rose-500/45'
-                : 'border-slate-200/90 hover:border-slate-300 dark:border-white/[0.08] dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <Flame className="size-3.5 shrink-0 text-rose-500" />
-                <span>待治风险项</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">跨工单汇总</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold tabular-nums leading-none text-slate-900 dark:text-white">
-                {listKpi.openItems}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">项</span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <span>漏洞 {listKpi.openVulns}</span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <span>端口 {listKpi.openPorts}</span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <span>弱口令 {listKpi.openWeak}</span>
-            </div>
-          </div>
-
-          {/* 指标 4: 累计已归档 */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setStatusFilter((prev) => (prev === 'completed' ? 'all' : 'completed'));
-              setListPage(1);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setStatusFilter((prev) => (prev === 'completed' ? 'all' : 'completed'));
-                setListPage(1);
-              }
-            }}
-            className={`cursor-pointer rounded-2xl border bg-white/92 px-4 py-3.5 text-left backdrop-blur-xl transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 dark:bg-[#161F33]/88 ${
-              statusFilter === 'completed'
-                ? 'border-emerald-300/90 shadow-sm dark:border-emerald-500/45'
-                : 'border-slate-200/90 hover:border-slate-300 dark:border-white/[0.08] dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <CheckCircle2 className="size-3.5 shrink-0 text-emerald-500" />
-                <span>已归档工单</span>
-              </span>
-              <span className="text-[11px] text-emerald-600 dark:text-emerald-400">点击查看</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold tabular-nums leading-none text-emerald-600 dark:text-emerald-400">
-                {listKpi.completedCount}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">单</span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <span>全部工单 {tickets.length} 单</span>
-            </div>
-          </div>
-        </section>
-      )}
+        </div>
+      </section>
 
       {/* 表格区：自适应撑满剩余视口高度，内容超出时区域内滚动 */}
       <section className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1">

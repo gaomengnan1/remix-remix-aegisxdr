@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Clock3,
   Copy,
   Download,
@@ -351,7 +349,6 @@ export function VulnListView() {
   const [selectionMode, setSelectionMode] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [kpiCollapsed, setKpiCollapsed] = useState(true);
 
   const [detailId, setDetailId] = useState<string | null>(null);
   const [investigateId, setInvestigateId] = useState<string | null>(null);
@@ -734,20 +731,6 @@ export function VulnListView() {
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <AegisButton
-            variant="ghost"
-            size="table"
-            leftIcon={
-              kpiCollapsed ? (
-                <ChevronDown className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronUp className="w-3.5 h-3.5" />
-              )
-            }
-            onClick={() => setKpiCollapsed((prev) => !prev)}
-          >
-            {kpiCollapsed ? '展开概览' : '收起概览'}
-          </AegisButton>
           {selectedIds.length > 0 ? (
             <div ref={batchStatusRef} className="relative inline-flex">
               <AegisButton
@@ -864,13 +847,12 @@ export function VulnListView() {
         </div>
       </div>
 
-      {/* 顶部指标概览：与资产列表统一，支持收起为摘要条 */}
-      {kpiCollapsed ? (
-        <section
-          aria-label="漏洞列表概览收起摘要"
-          className="shrink-0 rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
-        >
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+      {/* 顶部单行指标摘要条 */}
+      <section
+        aria-label="漏洞列表概览摘要"
+        className="shrink-0 rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
+      >
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
             <button
               type="button"
               onClick={resetFilters}
@@ -952,187 +934,8 @@ export function VulnListView() {
                 {kpiStats.closed}
               </strong>
             </button>
-          </div>
-          <button
-            type="button"
-            onClick={() => setKpiCollapsed(false)}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 transition-colors shrink-0"
-          >
-            <span>展开指标卡</span>
-            <ChevronDown className="w-3.5 h-3.5" />
-          </button>
-        </section>
-      ) : (
-        <section
-          aria-label="漏洞全局统计概览"
-          className="shrink-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
-        >
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={resetFilters}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                resetFilters();
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              activeFilterCount === 0
-                ? 'border-violet-300/90 dark:border-violet-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <ShieldAlert className="w-3.5 h-3.5 text-violet-500 shrink-0" />
-                <span>漏洞总数</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">全量台账</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {kpiStats.total}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">条</span>
-            </div>
-            <div className="mt-2.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              忽略 {kpiStats.ignored} · 待验证纳入未修复
-            </div>
-          </div>
-
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setStatusFilter((prev) => (prev === 'unfixed' ? 'all' : 'unfixed'));
-              setPage(1);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setStatusFilter((prev) => (prev === 'unfixed' ? 'all' : 'unfixed'));
-                setPage(1);
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              statusFilter === 'unfixed'
-                ? 'border-rose-300/90 dark:border-rose-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <XCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                <span>待处置</span>
-              </span>
-              <span className="text-[11px] text-rose-500/80 dark:text-rose-400/80">未修复</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-rose-600 dark:text-rose-400 tabular-nums leading-none">
-                {kpiStats.unfixed}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">条</span>
-            </div>
-            <div className="mt-2.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              占全量{' '}
-              {kpiStats.total > 0 ? Math.round((kpiStats.unfixed / kpiStats.total) * 100) : 0}%
-            </div>
-          </div>
-
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setLevelFilter((prev) => (prev === 'key-vuln' ? 'all' : 'key-vuln'));
-              setPage(1);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setLevelFilter((prev) => (prev === 'key-vuln' ? 'all' : 'key-vuln'));
-                setPage(1);
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              levelFilter === 'key-vuln'
-                ? 'border-rose-300/90 dark:border-rose-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <Flame className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                <span>高危信号</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">关键+紧急+高危</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {kpiStats.severe}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">条</span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <span className="text-rose-600 dark:text-rose-400 font-medium">
-                关键 {kpiStats.keySignal}
-              </span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
-                ·
-              </span>
-              <span>紧急 {kpiStats.urgent}</span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
-                ·
-              </span>
-              <span>高危 {kpiStats.high}</span>
-            </div>
-          </div>
-
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setStatusFilter((prev) => (prev === 'fixed' ? 'all' : 'fixed'));
-              setPage(1);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setStatusFilter((prev) => (prev === 'fixed' ? 'all' : 'fixed'));
-                setPage(1);
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              statusFilter === 'fixed'
-                ? 'border-emerald-300/90 dark:border-emerald-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span>已闭环</span>
-              </span>
-              <span className="text-[11px] text-emerald-600/80 dark:text-emerald-400/80">
-                修复+收敛
-              </span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums leading-none">
-                {kpiStats.closed}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">条</span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <span>已修复 {kpiStats.fixed}</span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
-                ·
-              </span>
-              <span>已收敛 {kpiStats.contained}</span>
-            </div>
-          </div>
-        </section>
-      )}
+        </div>
+      </section>
 
       {/* 筛选工具栏：固定合适宽度，避免筛选项被拉伸成大空白 */}
       <div className="shrink-0 rounded-2xl backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] bg-white/85 dark:bg-[#161F33]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] overflow-hidden">
