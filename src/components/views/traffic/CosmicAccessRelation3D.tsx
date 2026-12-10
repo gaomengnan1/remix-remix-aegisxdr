@@ -69,6 +69,7 @@ interface ProjectedLabel {
   ip?: string;
   title: string;
   badgeText?: string;
+  badgeTone?: 'amber' | 'teal' | 'rose';
   dotColor: string;
   borderColor: string;
   glowShadow?: string;
@@ -145,7 +146,6 @@ function getGlowTexture(): THREE.CanvasTexture {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
   cachedGlowTex = new THREE.CanvasTexture(canvas);
-  cachedGlowTex.colorSpace = THREE.SRGBColorSpace;
   cachedGlowTex.needsUpdate = true;
   return cachedGlowTex;
 }
@@ -167,7 +167,6 @@ function getParticleTexture(): THREE.CanvasTexture {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
   cachedParticleTex = new THREE.CanvasTexture(canvas);
-  cachedParticleTex.colorSpace = THREE.SRGBColorSpace;
   cachedParticleTex.needsUpdate = true;
   return cachedParticleTex;
 }
@@ -207,26 +206,37 @@ function createVolumetricNebulaLayer(
   const phases = new Float32Array(count);
 
   const isWarm = baseColor.r >= baseColor.b;
-  const isRoseRed = baseColor.r > 0.72 && baseColor.g < 0.48;
+  const isTeal = baseColor.g > baseColor.r && baseColor.g >= baseColor.b * 0.85;
+  const isRoseRed = isLight
+    ? baseColor.r > 0.72 && baseColor.g < 0.48
+    : baseColor.r > 0.85 && baseColor.g < 0.55;
   const hotCoreTint = isLight
     ? isRoseRed
       ? new THREE.Color(0xfb7185)
+      : isTeal
+      ? new THREE.Color(0x14b8a6)
       : isWarm
       ? new THREE.Color(0xf59e0b)
       : new THREE.Color(0x6366f1)
     : isRoseRed
     ? new THREE.Color(0xfff1f2)
+    : isTeal
+    ? new THREE.Color(0xccfbf1)
     : isWarm
     ? new THREE.Color(0xfffbeb)
     : new THREE.Color(0xeef2ff);
   const deepEdgeTint = isLight
     ? isRoseRed
       ? new THREE.Color(0xbe123c)
+      : isTeal
+      ? new THREE.Color(0x0f766e)
       : isWarm
       ? new THREE.Color(0xb45309)
       : new THREE.Color(0x3730a3)
     : isRoseRed
     ? new THREE.Color(0xe11d48)
+    : isTeal
+    ? new THREE.Color(0x0d9488)
     : isWarm
     ? new THREE.Color(0xd97706)
     : new THREE.Color(0x6366f1);
@@ -237,7 +247,7 @@ function createVolumetricNebulaLayer(
     const phi = Math.acos(u);
 
     const rNorm =
-      mode === 'volume' ? Math.pow(rng(), 0.62) : 0.78 + Math.pow(rng(), 0.85) * 0.6;
+      mode === 'volume' ? Math.pow(rng(), 0.62) : 0.68 + Math.pow(rng(), 0.85) * 0.38;
     const r = radius * rNorm;
     pos[i * 3] = Math.sin(phi) * Math.cos(theta) * r;
     pos[i * 3 + 1] = Math.cos(phi) * r;
@@ -488,29 +498,46 @@ function buildVolumetricIpNode(opts: {
   const nodeGroup = new THREE.Group();
   const semanticColor = new THREE.Color(orbHex);
   const ringColor = new THREE.Color(ringHex ?? orbHex);
-  const ipEntityRadius = 1.24 * coreScale;
+  const ipEntityRadius = 1.02 * coreScale;
   const isWarmAsset = semanticColor.r >= semanticColor.b;
+  const isTealAsset = semanticColor.g > semanticColor.r && semanticColor.g >= semanticColor.b * 0.85;
   const spriteBlending = isLight ? THREE.NormalBlending : THREE.AdditiveBlending;
 
   const midCoreTint = isLight
     ? semanticColor
         .clone()
-        .lerp(new THREE.Color(isWarmAsset ? 0xfbbf24 : 0x818cf8), 0.22)
+        .lerp(
+          new THREE.Color(isTealAsset ? 0x2dd4bf : isWarmAsset ? 0xfbbf24 : 0x818cf8),
+          0.22
+        )
     : semanticColor
         .clone()
-        .lerp(new THREE.Color(isWarmAsset ? 0xfef3c7 : 0xe0e7ff), 0.54);
+        .lerp(
+          new THREE.Color(isTealAsset ? 0xccfbf1 : isWarmAsset ? 0xfef3c7 : 0xe0e7ff),
+          0.54
+        );
   const heartTint = isLight
     ? semanticColor.clone().lerp(new THREE.Color(0xffffff), 0.58)
     : semanticColor
         .clone()
-        .lerp(new THREE.Color(isWarmAsset ? 0xfffbeb : 0xf5f7ff), 0.78);
+        .lerp(
+          new THREE.Color(isTealAsset ? 0xf0fdfa : isWarmAsset ? 0xfffbeb : 0xf5f7ff),
+          0.78
+        );
 
   const dimTargets: Array<(f: number) => void> = [];
   const shaderMats: THREE.ShaderMaterial[] = [];
   const rotators: Array<{ obj: THREE.Object3D; speedY: number }> = [];
 
-  // Layer 1A: Wide atmospheric radial nebula aura
-  const outerBaseOp = isLight ? (isFocus ? 0.24 : 0.16) : isFocus ? 0.76 : 0.6;
+  // 与 ThreeViewCanvas3D.tsx 保持一致的 3 层发光权重：中心 baseOpacity = 1.0，外围 peer baseOpacity = 0.8
+  const baseOpacity = isFocus ? 1.0 : 0.8;
+
+  // Layer 1A: Wide atmospheric radial nebula aura（收敛外圈光晕半径，避免第 3 层过大发散）
+  const outerBaseOp = isLight
+    ? isFocus
+      ? 0.24
+      : 0.16
+    : Math.min(1, baseOpacity * (isFocus ? 0.74 : 0.58));
   const outerMat = new THREE.SpriteMaterial({
     map: glowTex,
     color: semanticColor,
@@ -520,7 +547,7 @@ function buildVolumetricIpNode(opts: {
     blending: spriteBlending,
   });
   const outerGlow = new THREE.Sprite(outerMat);
-  const outerScale = (isLight ? 3.25 : 3.55) * coreScale;
+  const outerScale = (isLight ? 2.45 : 2.65) * coreScale;
   outerGlow.scale.set(outerScale, outerScale, 1);
   nodeGroup.add(outerGlow);
   dimTargets.push((f) => {
@@ -528,7 +555,11 @@ function buildVolumetricIpNode(opts: {
   });
 
   // Layer 1B: Luminous soft energy core (non-solid)
-  const midBaseOp = isLight ? (isFocus ? 0.58 : 0.44) : isFocus ? 0.96 : 0.84;
+  const midBaseOp = isLight
+    ? isFocus
+      ? 0.58
+      : 0.44
+    : Math.min(1, baseOpacity * (isFocus ? 0.96 : 0.84));
   const midMat = new THREE.SpriteMaterial({
     map: glowTex,
     color: midCoreTint,
@@ -538,7 +569,7 @@ function buildVolumetricIpNode(opts: {
     blending: spriteBlending,
   });
   const midCore = new THREE.Sprite(midMat);
-  const midScale = (isLight ? 1.56 : 1.72) * coreScale;
+  const midScale = (isLight ? 1.44 : 1.56) * coreScale;
   midCore.scale.set(midScale, midScale, 1);
   nodeGroup.add(midCore);
   dimTargets.push((f) => {
@@ -546,7 +577,11 @@ function buildVolumetricIpNode(opts: {
   });
 
   // Layer 1C: Tight soft radiant focal heart (never a solid white ball)
-  const heartBaseOp = isLight ? (isFocus ? 0.92 : 0.82) : isFocus ? 1.0 : 0.92;
+  const heartBaseOp = isLight
+    ? isFocus
+      ? 0.92
+      : 0.82
+    : Math.min(1, baseOpacity * (isFocus ? 1.0 : 0.92));
   const heartMat = new THREE.SpriteMaterial({
     map: glowTex,
     color: heartTint,
@@ -556,7 +591,7 @@ function buildVolumetricIpNode(opts: {
     blending: spriteBlending,
   });
   const starCore = new THREE.Sprite(heartMat);
-  const heartScale = (isLight ? 0.68 : 0.78) * coreScale;
+  const heartScale = (isLight ? 0.66 : 0.74) * coreScale;
   starCore.scale.set(heartScale, heartScale, 1);
   nodeGroup.add(starCore);
   dimTargets.push((f) => {
@@ -564,13 +599,17 @@ function buildVolumetricIpNode(opts: {
   });
 
   // Layer 2: Dense 3D spherical interior particle volume
-  const volBaseOp = isLight ? (isFocus ? 0.9 : 0.84) : isFocus ? 1.0 : 0.98;
+  const volBaseOp = isLight
+    ? isFocus
+      ? 0.9
+      : 0.84
+    : Math.min(1, baseOpacity * (isFocus ? 1.0 : 0.98));
   const ipVol = createVolumetricNebulaLayer(
     seed + 4000,
     ipEntityRadius,
     isFocus ? 360 : 250,
     semanticColor,
-    isFocus ? 0.32 : 0.28,
+    isFocus ? 0.3 : 0.26,
     volBaseOp,
     pixelRatio,
     'volume',
@@ -578,19 +617,22 @@ function buildVolumetricIpNode(opts: {
   );
   nodeGroup.add(ipVol.points);
   shaderMats.push(ipVol.material);
-  rotators.push({ obj: ipVol.points, speedY: 0.032 * (index % 2 === 0 ? 1 : -1) });
   dimTargets.push((f) => {
     ipVol.material.uniforms.uOpacity.value = volBaseOp * f;
   });
 
-  // Layer 3: Outer drifting bokeh halo pearls
-  const haloBaseOp = isLight ? (isFocus ? 0.78 : 0.7) : isFocus ? 1.0 : 0.92;
+  // Layer 3: Tight outer drifting bokeh halo pearls（仅最外层粒子环做优雅微转）
+  const haloBaseOp = isLight
+    ? isFocus
+      ? 0.76
+      : 0.68
+    : Math.min(1, baseOpacity * (isFocus ? 0.96 : 0.86));
   const ipHalo = createVolumetricNebulaLayer(
     seed + 4700,
     ipEntityRadius,
-    isFocus ? 74 : 50,
+    isFocus ? 64 : 44,
     semanticColor,
-    isFocus ? 0.37 : 0.33,
+    isFocus ? 0.31 : 0.27,
     haloBaseOp,
     pixelRatio,
     'halo',
@@ -598,7 +640,7 @@ function buildVolumetricIpNode(opts: {
   );
   nodeGroup.add(ipHalo.points);
   shaderMats.push(ipHalo.material);
-  rotators.push({ obj: ipHalo.points, speedY: -0.022 * (index % 2 === 0 ? 1 : -1) });
+  rotators.push({ obj: ipHalo.points, speedY: 0.16 * (index % 2 === 0 ? 1 : -1) });
   dimTargets.push((f) => {
     ipHalo.material.uniforms.uOpacity.value = haloBaseOp * f;
   });
@@ -706,6 +748,7 @@ export const CosmicAccessRelation3D = forwardRef<
     x: number;
     y: number;
     title: string;
+    roleTag: string;
     subtitle: string;
     extra?: string;
     accentColor: string;
@@ -726,16 +769,18 @@ export const CosmicAccessRelation3D = forwardRef<
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const graphGroupRef = useRef<THREE.Group | null>(null);
+  const guideRingRef = useRef<THREE.Line | null>(null);
   const guideRingMatRef = useRef<THREE.LineDashedMaterial | null>(null);
   const pixelRatioRef = useRef<number>(1);
-  const defaultCameraPosRef = useRef<THREE.Vector3>(new THREE.Vector3(0, 9.5, 22));
+  const defaultCameraPosRef = useRef<THREE.Vector3>(new THREE.Vector3(0, 14.45, 24.38));
+  const defaultCameraTargetRef = useRef<THREE.Vector3>(new THREE.Vector3(0, 0, 3.02));
   const cameraTargetAnimRef = useRef<{
     pos: THREE.Vector3;
     target: THREE.Vector3;
     active: boolean;
   }>({
-    pos: new THREE.Vector3(0, 9.5, 22),
-    target: new THREE.Vector3(0, 0, 0),
+    pos: new THREE.Vector3(0, 14.45, 24.38),
+    target: new THREE.Vector3(0, 0, 3.02),
     active: false,
   });
 
@@ -789,14 +834,14 @@ export const CosmicAccessRelation3D = forwardRef<
       fitView: () => {
         cameraTargetAnimRef.current = {
           pos: defaultCameraPosRef.current.clone(),
-          target: new THREE.Vector3(0, 0, 0),
+          target: defaultCameraTargetRef.current.clone(),
           active: true,
         };
       },
       resetView: () => {
         cameraTargetAnimRef.current = {
           pos: defaultCameraPosRef.current.clone(),
-          target: new THREE.Vector3(0, 0, 0),
+          target: defaultCameraTargetRef.current.clone(),
           active: true,
         };
       },
@@ -912,15 +957,30 @@ export const CosmicAccessRelation3D = forwardRef<
               const tagX = bx + 20 + titleW + 7;
               const tagH = 18;
               const tagY = y - tagH / 2;
+              const tone = label.badgeTone ?? 'amber';
               drawRoundedRect(ctx, tagX, tagY, badgeW, tagH, 9);
-              ctx.fillStyle = exportLight ? '#FEF3C7' : 'rgba(245,158,11,0.22)';
+              if (tone === 'rose') {
+                ctx.fillStyle = exportLight ? '#FFE4E6' : 'rgba(244,63,94,0.22)';
+                ctx.strokeStyle = exportLight ? '#FDA4AF' : 'rgba(251,113,133,0.45)';
+              } else if (tone === 'teal') {
+                ctx.fillStyle = exportLight ? '#CCFBF1' : 'rgba(20,184,166,0.22)';
+                ctx.strokeStyle = exportLight ? '#5EEAD4' : 'rgba(45,212,191,0.45)';
+              } else {
+                ctx.fillStyle = exportLight ? '#FEF3C7' : 'rgba(245,158,11,0.22)';
+                ctx.strokeStyle = exportLight ? '#FDE68A' : 'rgba(251,191,36,0.42)';
+              }
               ctx.fill();
-              ctx.strokeStyle = exportLight ? '#FDE68A' : 'rgba(251,191,36,0.42)';
               ctx.lineWidth = 1;
               ctx.stroke();
 
               ctx.font = '600 10.5px "DM Sans", "JetBrains Mono", sans-serif';
-              ctx.fillStyle = exportLight ? '#B45309' : '#FCD34D';
+              if (tone === 'rose') {
+                ctx.fillStyle = exportLight ? '#BE123C' : '#FDA4AF';
+              } else if (tone === 'teal') {
+                ctx.fillStyle = exportLight ? '#0F766E' : '#5EEAD4';
+              } else {
+                ctx.fillStyle = exportLight ? '#B45309' : '#FCD34D';
+              }
               ctx.textAlign = 'center';
               ctx.fillText(label.badgeText, tagX + badgeW / 2, y + 0.5);
             }
@@ -980,7 +1040,7 @@ export const CosmicAccessRelation3D = forwardRef<
     const width = Math.max(container.clientWidth, 320);
     const height = Math.max(container.clientHeight, 320);
     const camera = new THREE.PerspectiveCamera(46, width / height, 0.2, 600);
-    camera.position.set(0, 9.5, 22);
+    camera.position.set(0, 14.45, 24.38);
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({
@@ -992,7 +1052,6 @@ export const CosmicAccessRelation3D = forwardRef<
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = initLight ? 1.04 : 1.24;
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
     rendererRef.current = renderer;
 
     canvasMount.innerHTML = '';
@@ -1000,11 +1059,12 @@ export const CosmicAccessRelation3D = forwardRef<
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = !isSoftwareGl;
-    controls.dampingFactor = 0.065;
-    controls.minDistance = 8;
-    controls.maxDistance = 72;
+    controls.dampingFactor = 0.075;
+    controls.minDistance = 4.2;
+    controls.maxDistance = 90;
     controls.maxPolarAngle = Math.PI * 0.485;
-    controls.target.set(0, 0, 0);
+    controls.autoRotate = false;
+    controls.target.set(0, 0, 3.02);
     controlsRef.current = controls;
 
     const handleControlStart = () => {
@@ -1014,15 +1074,16 @@ export const CosmicAccessRelation3D = forwardRef<
 
     // 单一轻雅外围虚线轨道参考环（纯净背景，无杂散背景点）
     const guideRing = createDashedCircle(
-      11.6,
-      128,
+      11.2,
+      84,
       initLight ? 0x94a3b8 : 0x64748b,
-      initLight ? 0.34 : 0.16,
-      0.52,
-      0.42
+      initLight ? 0.32 : 0.12,
+      0.44,
+      0.44
     );
-    guideRing.position.y = -0.86;
+    guideRing.position.y = -0.85;
     scene.add(guideRing);
+    guideRingRef.current = guideRing;
     guideRingMatRef.current = guideRing.material as THREE.LineDashedMaterial;
 
     const graphGroup = new THREE.Group();
@@ -1064,8 +1125,16 @@ export const CosmicAccessRelation3D = forwardRef<
           const asset = assetByIpRef.current.get(meta.ip);
           const peer = meta.peer;
           let extra: string | undefined;
+          let roleTag =
+            modeRef.current === 'who_visited_it' ? '当前中心目的资产' : '当前中心源资产';
           if (peer) {
+            const isRisk = peer.worstVerdict !== '正常';
             if (modeRef.current === 'who_visited_it') {
+              roleTag = isRisk
+                ? `异常源 · ${peer.worstVerdict}`
+                : peer.ports.length > 1
+                ? '正常源 · 多端口聚合'
+                : '正常源 · 单端口';
               extra =
                 peer.ports.length > 1
                   ? `访问了 ${peer.ports.length} 个端口 · 点击查看汇总`
@@ -1073,6 +1142,7 @@ export const CosmicAccessRelation3D = forwardRef<
                   ? `目的端口 ${peer.ports[0]} · 点击查看详情`
                   : '点击查看访问详情';
             } else {
+              roleTag = isRisk ? `异常目的 · ${peer.worstVerdict}` : '正常互联目的';
               extra = `最近发现 ${peer.lastSeen} · 点击查看互联汇总`;
             }
           } else {
@@ -1082,9 +1152,10 @@ export const CosmicAccessRelation3D = forwardRef<
             x: local.x,
             y: local.y,
             title: meta.ip,
+            roleTag,
             subtitle: asset ? asset.hostname : '外部 / 未纳管 IP',
             extra,
-            accentColor: meta.accentColor ?? '#FBBF24',
+            accentColor: meta.accentColor ?? '#F59E0B',
           });
           return;
         }
@@ -1095,6 +1166,7 @@ export const CosmicAccessRelation3D = forwardRef<
             x: local.x,
             y: local.y,
             title: `${p.srcIp} → ${p.dstIp}`,
+            roleTag: p.worstVerdict === '正常' ? '正常访问连线' : `风险连线 · ${p.worstVerdict}`,
             subtitle:
               modeRef.current === 'who_visited_it'
                 ? p.ports.length > 1
@@ -1104,7 +1176,7 @@ export const CosmicAccessRelation3D = forwardRef<
                   : '聚合访问关系'
                 : 'IP 级互联访问关系',
             extra: `首次 ${p.firstSeen.slice(0, 10)} · 最近 ${p.lastSeen.slice(0, 10)}`,
-            accentColor: meta.accentColor ?? '#34D399',
+            accentColor: meta.accentColor ?? '#4F46E5',
           });
           return;
         }
@@ -1338,7 +1410,7 @@ export const CosmicAccessRelation3D = forwardRef<
     renderer.toneMappingExposure = light ? 1.04 : 1.24;
     if (guideMat) {
       guideMat.color.setHex(light ? 0x94a3b8 : 0x64748b);
-      guideMat.opacity = light ? 0.34 : 0.16;
+      guideMat.opacity = light ? 0.32 : 0.12;
       guideMat.needsUpdate = true;
     }
   }, [themeMode]);
@@ -1426,40 +1498,44 @@ export const CosmicAccessRelation3D = forwardRef<
       priority: 100,
     });
 
-    // 电影级低仰角环绕布局
+    // 透视补偿垂直居中构图（适度拉近约一档放大比例，饱满且上下不裁切）
     const peerCount = peers.length;
-    const orbitRadius = peerCount <= 4 ? 8.6 : peerCount <= 8 ? 10.6 : 12.6;
-    const camZ = peerCount <= 4 ? 19.5 : peerCount <= 8 ? 22.8 : 26.2;
-    defaultCameraPosRef.current.set(0, camZ * 0.42, camZ);
+    const orbitRadius = peerCount <= 4 ? 8.8 : peerCount <= 8 ? 11.2 : 13.4;
+    const targetZ = orbitRadius * 0.27;
+    const camDist = peerCount <= 4 ? 20.6 : peerCount <= 8 ? 25.8 : 30.8;
+    defaultCameraTargetRef.current.set(0, 0, targetZ);
+    defaultCameraPosRef.current.set(0, camDist * 0.56, targetZ + camDist * 0.828);
+    if (guideRingRef.current) {
+      guideRingRef.current.scale.setScalar(orbitRadius / 11.2);
+    }
 
     peers.forEach((peer, index) => {
       const angle = (index / peerCount) * Math.PI * 2 - Math.PI / 2;
-      const radialJitter = peerCount > 5 ? (index % 2 === 0 ? -0.85 : 0.95) : 0;
+      const radialJitter = peerCount > 5 ? (index % 2 === 0 ? -0.6 : 0.65) : 0;
       const r = orbitRadius + radialJitter;
-      const yLift = index % 2 === 0 ? 0.35 : -0.25;
+      const yLift = 0.16 * Math.sin(index * 1.9);
       const peerPos = new THREE.Vector3(Math.cos(angle) * r, yLift, Math.sin(angle) * r);
 
+      // 互斥四色语义体系（绝不混用、一目了然）：
+      // 1. 琥珀金：仅中心查询资产使用
+      // 2. 珊瑚红：异常 / 扫描风险资产（连线与流光同步标红）
+      // 3. 青碧色：正常访问 · 多端口聚合（仅「谁访问了它」）
+      // 4. 靛蓝色：正常访问 · 单端口 / 正常互联目的
+      const isRiskPeer = peer.worstVerdict !== '正常';
+      const isMultiPortNormal = !isRiskPeer && isWhoVisitedIt && peer.ports.length > 1;
       const peerColorHex = isLight
-        ? peer.worstVerdict === '异常外连'
+        ? isRiskPeer
           ? '#E11D48'
-          : peer.worstVerdict === '扫描探测'
-          ? '#D97706'
-          : isWhoVisitedIt && peer.ports.length > 1
-          ? '#DB2777'
-          : index % 2 === 0
-          ? '#4F46E5'
-          : '#7C3AED'
-        : peer.worstVerdict === '异常外连'
+          : isMultiPortNormal
+          ? '#0D9488'
+          : '#4F46E5'
+        : isRiskPeer
         ? '#FB7185'
-        : peer.worstVerdict === '扫描探测'
-        ? '#F59E0B'
-        : isWhoVisitedIt && peer.ports.length > 1
-        ? '#F472B6'
-        : index % 2 === 0
-        ? '#818CF8'
-        : '#A78BFA';
+        : isMultiPortNormal
+        ? '#2DD4BF'
+        : '#818CF8';
 
-      const peerScale = isWhoVisitedIt && peer.ports.length > 1 ? 1.12 : 1.02;
+      const peerScale = 1.14;
       const peerNode = buildVolumetricIpNode({
         seed: hashString(peer.peerIp),
         index: index + 1,
@@ -1491,16 +1567,26 @@ export const CosmicAccessRelation3D = forwardRef<
       graphGroup.add(hitMesh);
       pickTargetsRef.current.push(hitMesh);
 
-      const radialOut = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
-      const labelPos = peerPos
-        .clone()
-        .addScaledVector(radialOut, 1.15)
-        .add(new THREE.Vector3(0, 1.48, 0));
+      const sinA = Math.sin(angle);
+      const cosA = Math.cos(angle);
+      const labelPos = peerPos.clone().add(
+        new THREE.Vector3(
+          cosA * 1.15,
+          sinA > 0.45 ? 1.62 : 1.48,
+          sinA > 0 ? -sinA * 0.55 : sinA * 0.95
+        )
+      );
 
-      const multiPortBadge =
-        isWhoVisitedIt && peer.ports.length > 1
-          ? `${peer.ports.length} 端口`
-          : undefined;
+      const multiPortBadge = isRiskPeer
+        ? peer.worstVerdict
+        : isWhoVisitedIt && peer.ports.length > 1
+        ? `${peer.ports.length} 端口`
+        : undefined;
+      const badgeTone: ProjectedLabel['badgeTone'] = isRiskPeer
+        ? 'rose'
+        : isMultiPortNormal
+        ? 'teal'
+        : 'amber';
 
       labels.push({
         id: `peer:${peer.peerIp}`,
@@ -1509,9 +1595,16 @@ export const CosmicAccessRelation3D = forwardRef<
         ip: peer.peerIp,
         title: peer.peerIp,
         badgeText: multiPortBadge,
+        badgeTone,
         dotColor: peerColorHex,
-        borderColor: isLight ? 'rgba(15,23,42,0.12)' : 'rgba(148,163,184,0.34)',
-        priority: 60 + (multiPortBadge ? 8 : 0),
+        borderColor: isRiskPeer
+          ? isLight
+            ? 'rgba(225,29,72,0.38)'
+            : 'rgba(251,113,133,0.48)'
+          : isLight
+          ? 'rgba(15,23,42,0.12)'
+          : 'rgba(148,163,184,0.34)',
+        priority: 60 + (isRiskPeer ? 12 : multiPortBadge ? 8 : 0),
       });
 
       const startPt = isWhoVisitedIt ? peerPos : centerPos;
@@ -1519,26 +1612,26 @@ export const CosmicAccessRelation3D = forwardRef<
       const curve = buildArc(startPt, endPt, 0.16);
 
       const lineColorNum = isLight
-        ? peer.worstVerdict === '异常外连'
+        ? isRiskPeer
           ? 0xe11d48
-          : peer.worstVerdict === '扫描探测'
-          ? 0xd97706
+          : isMultiPortNormal
+          ? 0x14b8a6
           : 0x94a3b8
-        : peer.worstVerdict === '异常外连'
+        : isRiskPeer
         ? 0xfb7185
-        : peer.worstVerdict === '扫描探测'
-        ? 0xfbbf24
+        : isMultiPortNormal
+        ? 0x2dd4bf
         : 0x94a3b8;
 
       const linePts = curve.getPoints(44);
       const lineGeo = new THREE.BufferGeometry().setFromPoints(linePts);
       const baseLineOp = isLight
-        ? peer.worstVerdict === '正常'
-          ? 0.56
-          : 0.74
-        : peer.worstVerdict === '正常'
-        ? 0.44
-        : 0.64;
+        ? isRiskPeer
+          ? 0.76
+          : 0.56
+        : isRiskPeer
+        ? 0.7
+        : 0.44;
       const lineMat = new THREE.LineBasicMaterial({
         color: lineColorNum,
         transparent: true,
@@ -1560,18 +1653,18 @@ export const CosmicAccessRelation3D = forwardRef<
       graphGroup.add(tubeHit);
       pickTargetsRef.current.push(tubeHit);
 
-      // 3 颗彗星尾迹流光点（清晰表达访问方向，无尖锐锥形箭头遮挡）
+      // 3 颗彗星尾迹流光点（颜色与节点语义保持一致，清晰表达访问方向）
       const dotMats: Array<{ mat: THREE.SpriteMaterial; baseOp: number }> = [];
       const pulseColor = isLight
-        ? peer.worstVerdict === '异常外连'
+        ? isRiskPeer
           ? 0xe11d48
-          : peer.worstVerdict === '扫描探测'
-          ? 0xd97706
+          : isMultiPortNormal
+          ? 0x0d9488
           : 0x4f46e5
-        : peer.worstVerdict === '异常外连'
+        : isRiskPeer
         ? 0xfda4af
-        : peer.worstVerdict === '扫描探测'
-        ? 0xfde68a
+        : isMultiPortNormal
+        ? 0x5eead4
         : 0xe2e8f0;
       const baseProgress = (index * 0.19) % 1;
       const speed = 0.14 + (index % 3) * 0.022;
@@ -1659,9 +1752,19 @@ export const CosmicAccessRelation3D = forwardRef<
         const pillShadow =
           lbl.glowShadow ??
           (isLight ? '0 3px 12px rgba(15,23,42,0.08)' : '0 4px 14px rgba(0,0,0,0.5)');
-        const badgeStyle = isLight
-          ? 'background:#FEF3C7;color:#B45309;border:1px solid #FDE68A;'
-          : 'background:rgba(245,158,11,0.2);color:#FCD34D;border:1px solid rgba(251,191,36,0.38);';
+        const tone = lbl.badgeTone ?? 'amber';
+        const badgeStyle =
+          tone === 'rose'
+            ? isLight
+              ? 'background:#FFE4E6;color:#BE123C;border:1px solid #FECDD3;'
+              : 'background:rgba(244,63,94,0.22);color:#FDA4AF;border:1px solid rgba(251,113,133,0.45);'
+            : tone === 'teal'
+            ? isLight
+              ? 'background:#CCFBF1;color:#0F766E;border:1px solid #99F6E4;'
+              : 'background:rgba(45,212,191,0.18);color:#5EEAD4;border:1px solid rgba(45,212,191,0.42);'
+            : isLight
+            ? 'background:#FEF3C7;color:#B45309;border:1px solid #FDE68A;'
+            : 'background:rgba(245,158,11,0.2);color:#FCD34D;border:1px solid rgba(251,191,36,0.38);';
 
         div.innerHTML = `<div style="display:inline-flex;align-items:center;gap:6px;padding:3.5px 10px;border-radius:999px;background:${pillBg};border:${
           isCenter ? '1.5px' : '1px'
@@ -1699,7 +1802,7 @@ export const CosmicAccessRelation3D = forwardRef<
 
     cameraTargetAnimRef.current = {
       pos: defaultCameraPosRef.current.clone(),
-      target: new THREE.Vector3(0, 0, 0),
+      target: defaultCameraTargetRef.current.clone(),
       active: true,
     };
 
@@ -1725,24 +1828,30 @@ export const CosmicAccessRelation3D = forwardRef<
 
       {hoveredInfo && (
         <div
-          className={`pointer-events-none absolute z-30 rounded-xl border px-3 py-2 shadow-xl max-w-[260px] ${
+          className={`pointer-events-none absolute z-30 rounded-xl border px-3 py-2 shadow-xl max-w-[290px] ${
             isLightTheme
               ? 'border-slate-200 bg-white text-slate-900'
               : 'border-slate-700/80 bg-[#0C1224] text-slate-100'
           }`}
           style={{
-            left: Math.min(hoveredInfo.x + 14, (containerRef.current?.clientWidth ?? 800) - 270),
+            left: Math.min(hoveredInfo.x + 14, (containerRef.current?.clientWidth ?? 800) - 300),
             top: Math.max(12, hoveredInfo.y - 12),
           }}
         >
           <div className="flex items-center gap-1.5">
             <span
-              className="h-2 w-2 rounded-full shrink-0"
+              className="h-2.5 w-2.5 rounded-full shrink-0"
               style={{ backgroundColor: hoveredInfo.accentColor }}
             />
-            <span className="font-mono text-[12px] font-semibold tabular-nums truncate">
+            <span className="font-mono text-[12px] font-semibold tabular-nums">
               {hoveredInfo.title}
             </span>
+          </div>
+          <div
+            className="mt-1 text-[11px] font-medium"
+            style={{ color: hoveredInfo.accentColor }}
+          >
+            {hoveredInfo.roleTag}
           </div>
           <div
             className={`mt-0.5 text-[11px] truncate ${
@@ -1754,7 +1863,7 @@ export const CosmicAccessRelation3D = forwardRef<
           {hoveredInfo.extra && (
             <div
               className={`mt-1 text-[10.5px] ${
-                isLightTheme ? 'text-amber-700 font-medium' : 'text-amber-300'
+                isLightTheme ? 'text-slate-500' : 'text-slate-400'
               }`}
             >
               {hoveredInfo.extra}

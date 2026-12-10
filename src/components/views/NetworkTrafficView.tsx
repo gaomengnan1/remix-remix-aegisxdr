@@ -1027,53 +1027,6 @@ export function NetworkTrafficView() {
             )}
           </form>
 
-          {/* 3 项紧凑统计指标条（查询命中后展示） */}
-          {hasGraphData && (
-            <div className="shrink-0 grid grid-cols-3 gap-2.5">
-              <div className="rounded-[var(--r-lg)] border border-[var(--c-border)] bg-[var(--c-bg-card)] px-4 py-2.5 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className={`h-2 w-2 rounded-full shrink-0 ${
-                      activeMode === 'who_visited_it' ? 'bg-blue-500' : 'bg-sky-500'
-                    }`}
-                  />
-                  <span className="text-[12px] text-[var(--c-text-secondary)] truncate">
-                    {activeMode === 'who_visited_it' ? '源 IP 数' : '目的 IP 数'}
-                  </span>
-                </div>
-                <span className="font-mono text-[20px] font-semibold tabular-nums text-[var(--c-text)]">
-                  {aggregated.peers.length}
-                </span>
-              </div>
-
-              <div className="rounded-[var(--r-lg)] border border-[var(--c-border)] bg-[var(--c-bg-card)] px-4 py-2.5 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="h-2 w-2 rounded-full bg-violet-500 shrink-0" />
-                  <span className="text-[12px] text-[var(--c-text-secondary)] truncate">
-                    {activeMode === 'who_visited_it' ? '访问关系' : '互联关系'}
-                  </span>
-                </div>
-                <span className="font-mono text-[20px] font-semibold tabular-nums text-[var(--c-text)]">
-                  {aggregated.totalRelationCount}
-                </span>
-              </div>
-
-              <div className="rounded-[var(--r-lg)] border border-[var(--c-border)] bg-[var(--c-bg-card)] px-4 py-2.5 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="h-2 w-2 rounded-full bg-amber-500 shrink-0" />
-                  <span className="text-[12px] text-[var(--c-text-secondary)] truncate">
-                    {activeMode === 'who_visited_it' ? '涉及目的端口' : '匹配记录数'}
-                  </span>
-                </div>
-                <span className="font-mono text-[20px] font-semibold tabular-nums text-[var(--c-text)]">
-                  {activeMode === 'who_visited_it'
-                    ? aggregated.centerPorts.length
-                    : aggregated.matchedFlows.length}
-                </span>
-              </div>
-            </div>
-          )}
-
           {/* 主视口：全宽 3D 粒子关系图 + 右侧按需滑出语义化汇总抽屉 */}
           <div className="flex-1 min-h-[420px] rounded-[var(--r-xl)] border border-[var(--c-border)] bg-[var(--c-bg-card)] overflow-hidden flex flex-col">
             {/* 画布顶部简洁图例与缩放工具条 */}
@@ -1100,33 +1053,38 @@ export function NetworkTrafficView() {
                 {activeMode === 'who_visited_it' ? (
                   <>
                     <span className="inline-flex items-center gap-1.5 font-medium text-[var(--c-text)]">
-                      <span className="h-2.5 w-2.5 rounded-full bg-amber-400 shrink-0" />
-                      中心目的资产
+                      <span className="h-2.5 w-2.5 rounded-full bg-amber-500 shrink-0" />
+                      中心目的资产（当前查询）
                     </span>
                     <span className="inline-flex items-center gap-1.5 font-medium text-[var(--c-text)]">
-                      <span className="h-2.5 w-2.5 rounded-full bg-indigo-400 shrink-0" />
-                      源资产（单端口）
+                      <span className="h-2.5 w-2.5 rounded-full bg-indigo-500 shrink-0" />
+                      正常源（单端口）
                     </span>
                     <span className="inline-flex items-center gap-1.5 font-medium text-[var(--c-text)]">
-                      <span className="h-2.5 w-2.5 rounded-full bg-pink-400 shrink-0" />
-                      源资产（多端口聚合）
+                      <span className="h-2.5 w-2.5 rounded-full bg-teal-500 shrink-0" />
+                      正常源（多端口聚合）
                     </span>
-                    <span className="text-[var(--c-text-muted)]">
-                      单端口标注在连线 · 点击节点右侧看汇总
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[var(--c-text)]">
+                      <span className="h-2.5 w-2.5 rounded-full bg-rose-500 shrink-0" />
+                      异常 / 扫描源（连线标红）
                     </span>
                   </>
                 ) : (
                   <>
                     <span className="inline-flex items-center gap-1.5 font-medium text-[var(--c-text)]">
-                      <span className="h-2.5 w-2.5 rounded-full bg-amber-400 shrink-0" />
-                      中心源资产
+                      <span className="h-2.5 w-2.5 rounded-full bg-amber-500 shrink-0" />
+                      中心源资产（当前查询）
                     </span>
                     <span className="inline-flex items-center gap-1.5 font-medium text-[var(--c-text)]">
-                      <span className="h-2.5 w-2.5 rounded-full bg-indigo-400 shrink-0" />
-                      互联目的资产
+                      <span className="h-2.5 w-2.5 rounded-full bg-indigo-500 shrink-0" />
+                      正常互联目的
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[var(--c-text)]">
+                      <span className="h-2.5 w-2.5 rounded-full bg-rose-500 shrink-0" />
+                      异常 / 扫描目的（连线标红）
                     </span>
                     <span className="text-[var(--c-text-muted)]">
-                      纯 IP 级互联聚合 · 不展示端口
+                      纯 IP 级互联 · 不标端口
                     </span>
                   </>
                 )}
@@ -1353,17 +1311,76 @@ export function NetworkTrafficView() {
                   </div>
                 )}
 
-                {/* 左下角轻量化操作提示 */}
+                {/* 底部左右角轻量化信息条（零额外垂直占位，最大化 3D 画布视野） */}
                 {hasGraphData && (
-                  <div
-                    className={`pointer-events-none absolute bottom-3 left-3.5 z-20 rounded-lg border px-2.5 py-1 text-[11px] ${
-                      themeMode === 'light'
-                        ? 'border-slate-200/90 bg-white/92 text-slate-500 shadow-xs'
-                        : 'border-slate-700/75 bg-[#0C1024]/92 text-slate-400'
-                    }`}
-                  >
-                    点击节点或连线查看右侧访问汇总 · 双击外围节点反向钻取 · 拖拽旋转 / 滚轮缩放
-                  </div>
+                  <>
+                    <div
+                      className={`pointer-events-none absolute bottom-3 left-3.5 z-20 rounded-lg border px-2.5 py-1 text-[11px] ${
+                        themeMode === 'light'
+                          ? 'border-slate-200/90 bg-white/92 text-slate-500 shadow-xs'
+                          : 'border-slate-700/75 bg-[#0C1024]/92 text-slate-400'
+                      }`}
+                    >
+                      点击节点或连线查看右侧访问汇总 · 双击外围节点反向钻取 · 拖拽旋转 / 滚轮缩放
+                    </div>
+
+                    <div
+                      className={`pointer-events-none absolute bottom-3 right-3.5 z-20 inline-flex items-center gap-2.5 rounded-lg border px-3 py-1 text-[11.5px] ${
+                        themeMode === 'light'
+                          ? 'border-slate-200/90 bg-white/92 text-slate-600 shadow-xs'
+                          : 'border-slate-700/75 bg-[#0C1024]/92 text-slate-300'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="text-[11px] opacity-80">
+                          {activeMode === 'who_visited_it' ? '源 IP' : '目的 IP'}
+                        </span>
+                        <span
+                          className={`font-mono font-semibold tabular-nums ${
+                            themeMode === 'light' ? 'text-slate-900' : 'text-white'
+                          }`}
+                        >
+                          {aggregated.peers.length}
+                        </span>
+                      </span>
+                      <span
+                        className={`h-3 w-px ${
+                          themeMode === 'light' ? 'bg-slate-200' : 'bg-slate-700/80'
+                        }`}
+                      />
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="text-[11px] opacity-80">
+                          {activeMode === 'who_visited_it' ? '访问关系' : '互联关系'}
+                        </span>
+                        <span
+                          className={`font-mono font-semibold tabular-nums ${
+                            themeMode === 'light' ? 'text-slate-900' : 'text-white'
+                          }`}
+                        >
+                          {aggregated.totalRelationCount}
+                        </span>
+                      </span>
+                      <span
+                        className={`h-3 w-px ${
+                          themeMode === 'light' ? 'bg-slate-200' : 'bg-slate-700/80'
+                        }`}
+                      />
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="text-[11px] opacity-80">
+                          {activeMode === 'who_visited_it' ? '涉及端口' : '匹配记录'}
+                        </span>
+                        <span
+                          className={`font-mono font-semibold tabular-nums ${
+                            themeMode === 'light' ? 'text-slate-900' : 'text-white'
+                          }`}
+                        >
+                          {activeMode === 'who_visited_it'
+                            ? aggregated.centerPorts.length
+                            : aggregated.matchedFlows.length}
+                        </span>
+                      </span>
+                    </div>
+                  </>
                 )}
               </div>
 
