@@ -5,6 +5,7 @@ import { AegisEmptyState } from '../aegis/AegisEmptyState';
 import {
   AegisButton,
   AegisModal,
+  AegisPagination,
   AegisRadioGroup,
   AegisTable,
   AegisTableColumn,
@@ -13,14 +14,14 @@ import {
   AegisToastViewport,
 } from '../ui';
 import { useRiskDiscovery } from '../../context/RiskDiscoveryContext';
-import {
-  OBJECT_CATEGORIES,
-  OBJECT_DOMAINS,
-  OBJECT_HIGH_RISK_PORTS,
-  OBJECT_OWNERS,
-} from '../../data/objectCatalogData';
 import type { SubnetCatalogItem, SubnetNetworkType } from '../../data/scanTaskPresets';
 import { SecondaryMenuId } from '../../types/navigation';
+import {
+  AssetCategoryPage,
+  AssetOwnerPage,
+  DomainResourcePage,
+  HighRiskPortPage,
+} from './objects/ObjectCatalogPages';
 import { DetectionRulesView } from './threat/DetectionRulesView';
 
 interface ObjectsViewProps {
@@ -57,37 +58,6 @@ function SearchInput({
           <X className="w-3.5 h-3.5" />
         </button>
       ) : null}
-    </div>
-  );
-}
-
-function ActionCell({
-  onEdit,
-  onDelete,
-}: {
-  onEdit?: () => void;
-  onDelete?: () => void;
-}) {
-  return (
-    <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
-      <AegisButton
-        variant="default"
-        size="table"
-        leftIcon={<Pencil className="w-3 h-3 shrink-0" />}
-        onClick={onEdit}
-        className="whitespace-nowrap"
-      >
-        编辑
-      </AegisButton>
-      <AegisButton
-        variant="outline"
-        size="table"
-        leftIcon={<Trash2 className="w-3 h-3 shrink-0" />}
-        onClick={onDelete}
-        className="whitespace-nowrap text-rose-600 dark:text-rose-400 border-rose-200/90 dark:border-rose-500/30 hover:border-rose-300 dark:hover:border-rose-400/50 hover:bg-rose-50/80 dark:hover:bg-rose-500/10"
-      >
-        删除
-      </AegisButton>
     </div>
   );
 }
@@ -146,40 +116,6 @@ function FormTextInput({
   );
 }
 
-function TableShell({
-  children,
-  empty,
-  colSpan,
-}: {
-  children: React.ReactNode;
-  empty: boolean;
-  colSpan: number;
-}) {
-  return (
-    <div className="rounded-[var(--r-lg)] border border-[var(--c-border)] bg-[var(--c-bg-card)] overflow-hidden shadow-[0_8px_24px_-18px_rgba(15,23,42,0.35)]">
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse min-w-[760px]">
-          {children}
-          {empty ? (
-            <tbody>
-              <tr>
-                <td colSpan={colSpan} className="p-0">
-                  <AegisEmptyState
-                    variant="no-results"
-                    size="md"
-                    title="暂无匹配数据"
-                    description="可调整搜索关键词后重试。"
-                  />
-                </td>
-              </tr>
-            </tbody>
-          ) : null}
-        </table>
-      </div>
-    </div>
-  );
-}
-
 function AssetSubnetPage() {
   const {
     managedSubnets,
@@ -221,6 +157,22 @@ function AssetSubnetPage() {
       return true;
     });
   }, [managedSubnets, nameQ, zoneQ]);
+
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const filterKey = `${nameQ}::${zoneQ}`;
+
+  useEffect(() => {
+    setPage(1);
+  }, [filterKey, pageSize]);
+
+  const totalItems = rows.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize) || 1);
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const pagedRows = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return rows.slice(start, start + pageSize);
+  }, [rows, safePage, pageSize]);
 
   useEffect(() => {
     if (!modalOpen) return;
@@ -404,32 +356,50 @@ function AssetSubnetPage() {
             />
           </div>
         ) : (
-          <AegisTable
-            variant="glass"
-            rowLines={2}
-            fillHeight
-            className="min-w-0"
-            tableClassName="w-full min-w-[760px]"
-            rowKey={(r) => r.id}
-            data={rows}
-            columns={columns}
-            emptyText="暂无匹配数据"
-            rowActions={[
-              {
-                id: 'edit',
-                label: '编辑',
-                icon: <Pencil className="w-3 h-3" />,
-                onClick: (row) => openEdit(row),
-              },
-              {
-                id: 'delete',
-                label: '删除',
-                tone: 'danger',
-                icon: <Trash2 className="w-3 h-3" />,
-                onClick: (row) => handleDelete(row),
-              },
-            ]}
-          />
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+            <div className="min-h-0 min-w-0 flex-1 flex flex-col">
+              <AegisTable
+                variant="glass"
+                rowLines={2}
+                fillHeight
+                className="min-w-0"
+                tableClassName="w-full min-w-[760px]"
+                rowKey={(r) => r.id}
+                data={pagedRows}
+                columns={columns}
+                emptyText="暂无匹配数据"
+                rowActions={[
+                  {
+                    id: 'edit',
+                    label: '编辑',
+                    icon: <Pencil className="w-3 h-3" />,
+                    onClick: (row) => openEdit(row),
+                  },
+                  {
+                    id: 'delete',
+                    label: '删除',
+                    tone: 'danger',
+                    icon: <Trash2 className="w-3 h-3" />,
+                    onClick: (row) => handleDelete(row),
+                  },
+                ]}
+              />
+            </div>
+            <div className="shrink-0">
+              <AegisPagination
+                variant="capsule-bar"
+                currentPage={safePage}
+                totalPages={totalPages}
+                totalItems={totalItems}
+                pageSize={pageSize}
+                onPageChange={setPage}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }}
+              />
+            </div>
+          </div>
         )}
       </div>
 
@@ -541,265 +511,6 @@ function AssetSubnetPage() {
   );
 }
 
-function DomainResourcePage() {
-  const [q, setQ] = useState('');
-  const rows = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    if (!s) return OBJECT_DOMAINS;
-    return OBJECT_DOMAINS.filter((r) =>
-      `${r.domain} ${r.resolveIp} ${r.bizSystem} ${r.owner}`.toLowerCase().includes(s)
-    );
-  }, [q]);
-
-  return (
-    <div className="space-y-4 min-h-0 flex-1 overflow-y-auto workspace-scroll">
-      <PageHeader title="域名资源" subtitle="业务域名、解析地址与归属环境管理" />
-      <div className="flex flex-wrap items-center gap-2.5">
-        <SearchInput value={q} onChange={setQ} placeholder="搜索域名 / IP / 系统..." className="w-[260px]" />
-        <p className="ml-auto text-[12px] text-[var(--c-text-muted)]">
-          共 <span className="font-mono tabular-nums text-[var(--c-text)]">{rows.length}</span> 条
-        </p>
-      </div>
-      <TableShell empty={rows.length === 0} colSpan={6}>
-        <thead>
-          <tr className="border-b border-[var(--c-border)] bg-[var(--c-table-head)] text-[12px] font-medium text-[var(--c-text-muted)]">
-            <th className="px-4 py-3 min-w-[180px]">域名</th>
-            <th className="px-3 py-3 min-w-[120px]">解析 IP</th>
-            <th className="px-3 py-3 min-w-[120px]">业务系统</th>
-            <th className="px-3 py-3 w-[80px]">环境</th>
-            <th className="px-3 py-3 w-[100px]">负责人</th>
-            <th className="px-4 py-3 w-[120px] text-right">操作</th>
-          </tr>
-        </thead>
-        {rows.length > 0 ? (
-          <tbody className="divide-y divide-[var(--c-border-light)] text-[13px]">
-            {rows.map((row) => (
-              <tr key={row.id} className="hover:bg-[var(--c-bg-hover)]/60 transition-colors">
-                <td className="px-4 py-3.5 align-middle font-mono text-[12.5px] text-[var(--c-text)]">
-                  {row.domain}
-                </td>
-                <td className="px-3 py-3.5 align-middle font-mono text-[12.5px] tabular-nums text-[var(--c-text)]">
-                  {row.resolveIp}
-                </td>
-                <td className="px-3 py-3.5 align-middle text-[var(--c-text)]">{row.bizSystem}</td>
-                <td className="px-3 py-3.5 align-middle">
-                  <span className="text-[12px] text-[var(--c-text-muted)]">{row.env}</span>
-                </td>
-                <td className="px-3 py-3.5 align-middle text-[var(--c-text)]">{row.owner}</td>
-                <td className="px-4 py-3.5 align-middle text-right">
-                  <ActionCell />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        ) : null}
-      </TableShell>
-    </div>
-  );
-}
-
-function HighRiskPortPage() {
-  const [q, setQ] = useState('');
-  const rows = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    if (!s) return OBJECT_HIGH_RISK_PORTS;
-    return OBJECT_HIGH_RISK_PORTS.filter((r) =>
-      `${r.port} ${r.service} ${r.reason} ${r.riskLevel}`.toLowerCase().includes(s)
-    );
-  }, [q]);
-
-  const levelTone: Record<string, string> = {
-    紧急: 'bg-rose-50 text-rose-700 dark:bg-rose-500/12 dark:text-rose-300',
-    高危: 'bg-orange-50 text-orange-700 dark:bg-orange-500/12 dark:text-orange-300',
-    中危: 'bg-amber-50 text-amber-700 dark:bg-amber-500/12 dark:text-amber-300',
-  };
-
-  return (
-    <div className="space-y-4 min-h-0 flex-1 overflow-y-auto workspace-scroll">
-      <PageHeader title="高风险端口配置" subtitle="高危端口清单、风险等级与启用状态" />
-      <div className="flex flex-wrap items-center gap-2.5">
-        <SearchInput value={q} onChange={setQ} placeholder="搜索端口 / 服务 / 原因..." className="w-[260px]" />
-        <p className="ml-auto text-[12px] text-[var(--c-text-muted)]">
-          共 <span className="font-mono tabular-nums text-[var(--c-text)]">{rows.length}</span> 条
-        </p>
-      </div>
-      <TableShell empty={rows.length === 0} colSpan={7}>
-        <thead>
-          <tr className="border-b border-[var(--c-border)] bg-[var(--c-table-head)] text-[12px] font-medium text-[var(--c-text-muted)]">
-            <th className="px-4 py-3 w-[88px]">端口</th>
-            <th className="px-3 py-3 w-[80px]">协议</th>
-            <th className="px-3 py-3 min-w-[100px]">服务</th>
-            <th className="px-3 py-3 w-[88px]">风险等级</th>
-            <th className="px-3 py-3 min-w-[200px]">原因</th>
-            <th className="px-3 py-3 w-[80px]">状态</th>
-            <th className="px-4 py-3 w-[120px] text-right">操作</th>
-          </tr>
-        </thead>
-        {rows.length > 0 ? (
-          <tbody className="divide-y divide-[var(--c-border-light)] text-[13px]">
-            {rows.map((row) => (
-              <tr key={row.id} className="hover:bg-[var(--c-bg-hover)]/60 transition-colors">
-                <td className="px-4 py-3.5 align-middle font-mono tabular-nums text-[var(--c-text)]">
-                  {row.port}
-                </td>
-                <td className="px-3 py-3.5 align-middle font-mono text-[12px] text-[var(--c-text-muted)]">
-                  {row.protocol}
-                </td>
-                <td className="px-3 py-3.5 align-middle text-[var(--c-text)]">{row.service}</td>
-                <td className="px-3 py-3.5 align-middle">
-                  <span className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${levelTone[row.riskLevel]}`}>
-                    {row.riskLevel}
-                  </span>
-                </td>
-                <td className="px-3 py-3.5 align-middle text-[12px] text-[var(--c-text-muted)]">
-                  {row.reason}
-                </td>
-                <td className="px-3 py-3.5 align-middle">
-                  <span
-                    className={`text-[12px] font-medium ${
-                      row.enabled
-                        ? 'text-emerald-700 dark:text-emerald-300'
-                        : 'text-slate-400'
-                    }`}
-                  >
-                    {row.enabled ? '启用' : '停用'}
-                  </span>
-                </td>
-                <td className="px-4 py-3.5 align-middle text-right">
-                  <ActionCell />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        ) : null}
-      </TableShell>
-    </div>
-  );
-}
-
-function AssetCategoryPage() {
-  const [q, setQ] = useState('');
-  const rows = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    if (!s) return OBJECT_CATEGORIES;
-    return OBJECT_CATEGORIES.filter(
-      (r) =>
-        r.field.toLowerCase().includes(s) ||
-        r.values.some((v) => v.toLowerCase().includes(s))
-    );
-  }, [q]);
-
-  return (
-    <div className="space-y-4 min-h-0 flex-1 overflow-y-auto workspace-scroll">
-      <PageHeader title="资产分类" subtitle="资产字段字典与取值范围（资产字典）" />
-      <div className="flex flex-wrap items-center gap-2.5">
-        <SearchInput value={q} onChange={setQ} placeholder="搜索字段 / 取值..." />
-        <p className="ml-auto text-[12px] text-[var(--c-text-muted)]">
-          共 <span className="font-mono tabular-nums text-[var(--c-text)]">{rows.length}</span> 条
-        </p>
-      </div>
-      <TableShell empty={rows.length === 0} colSpan={3}>
-        <thead>
-          <tr className="border-b border-[var(--c-border)] bg-[var(--c-table-head)] text-[12px] font-medium text-[var(--c-text-muted)]">
-            <th className="px-4 py-3 w-[140px]">资产字段</th>
-            <th className="px-3 py-3 min-w-[360px]">字段取值范围</th>
-            <th className="px-4 py-3 w-[100px] text-right">操作</th>
-          </tr>
-        </thead>
-        {rows.length > 0 ? (
-          <tbody className="divide-y divide-[var(--c-border-light)] text-[13px]">
-            {rows.map((row) => (
-              <tr key={row.id} className="hover:bg-[var(--c-bg-hover)]/60 transition-colors">
-                <td className="px-4 py-3.5 align-middle font-medium text-[var(--c-text)]">
-                  {row.field}
-                </td>
-                <td className="px-3 py-3.5 align-middle">
-                  <div className="flex flex-wrap gap-1.5">
-                    {row.values.map((v) => (
-                      <span
-                        key={v}
-                        className="inline-flex rounded-md px-2 py-0.5 text-[11px] font-medium bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-slate-300"
-                      >
-                        {v}
-                      </span>
-                    ))}
-                  </div>
-                </td>
-                <td className="px-4 py-3.5 align-middle text-right">
-                  <button
-                    type="button"
-                    className="inline-flex items-center gap-1 text-[12px] text-[var(--c-primary)] hover:underline cursor-pointer"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                    编辑
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        ) : null}
-      </TableShell>
-    </div>
-  );
-}
-
-function AssetOwnerPage() {
-  const [q, setQ] = useState('');
-  const rows = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    if (!s) return OBJECT_OWNERS;
-    return OBJECT_OWNERS.filter((r) =>
-      `${r.name} ${r.department} ${r.email}`.toLowerCase().includes(s)
-    );
-  }, [q]);
-
-  return (
-    <div className="space-y-4 min-h-0 flex-1 overflow-y-auto workspace-scroll">
-      <PageHeader title="资产负责人" subtitle="责任人、部门、联系方式与管辖资产数" />
-      <div className="flex flex-wrap items-center gap-2.5">
-        <SearchInput value={q} onChange={setQ} placeholder="搜索姓名 / 部门 / 邮箱..." className="w-[260px]" />
-        <p className="ml-auto text-[12px] text-[var(--c-text-muted)]">
-          共 <span className="font-mono tabular-nums text-[var(--c-text)]">{rows.length}</span> 条
-        </p>
-      </div>
-      <TableShell empty={rows.length === 0} colSpan={6}>
-        <thead>
-          <tr className="border-b border-[var(--c-border)] bg-[var(--c-table-head)] text-[12px] font-medium text-[var(--c-text-muted)]">
-            <th className="px-4 py-3 w-[100px]">姓名</th>
-            <th className="px-3 py-3 min-w-[120px]">部门</th>
-            <th className="px-3 py-3 min-w-[160px]">邮箱</th>
-            <th className="px-3 py-3 w-[120px]">电话</th>
-            <th className="px-3 py-3 w-[100px] text-right">管辖资产</th>
-            <th className="px-4 py-3 w-[120px] text-right">操作</th>
-          </tr>
-        </thead>
-        {rows.length > 0 ? (
-          <tbody className="divide-y divide-[var(--c-border-light)] text-[13px]">
-            {rows.map((row) => (
-              <tr key={row.id} className="hover:bg-[var(--c-bg-hover)]/60 transition-colors">
-                <td className="px-4 py-3.5 align-middle text-[var(--c-text)] font-medium">{row.name}</td>
-                <td className="px-3 py-3.5 align-middle text-[var(--c-text)]">{row.department}</td>
-                <td className="px-3 py-3.5 align-middle font-mono text-[12px] text-[var(--c-text-muted)]">
-                  {row.email}
-                </td>
-                <td className="px-3 py-3.5 align-middle font-mono text-[12px] text-[var(--c-text-muted)]">
-                  {row.phone}
-                </td>
-                <td className="px-3 py-3.5 align-middle text-right font-mono tabular-nums text-[var(--c-text)]">
-                  {row.assetCount}
-                </td>
-                <td className="px-4 py-3.5 align-middle text-right">
-                  <ActionCell />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        ) : null}
-      </TableShell>
-    </div>
-  );
-}
-
 export function ObjectsView({ activeSubId }: ObjectsViewProps) {
   let page: React.ReactNode;
   switch (activeSubId) {
@@ -817,7 +528,7 @@ export function ObjectsView({ activeSubId }: ObjectsViewProps) {
       break;
     case 'detection-rules':
       page = (
-        <div className="min-h-0 flex-1 overflow-y-auto workspace-scroll">
+        <div className="min-h-0 flex-1 flex flex-col lg:overflow-hidden">
           <DetectionRulesView />
         </div>
       );

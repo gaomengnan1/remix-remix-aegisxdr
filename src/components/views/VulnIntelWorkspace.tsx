@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Download,
   FileText,
+  MessageSquareText,
   RefreshCw,
   Settings2,
 } from 'lucide-react';
@@ -32,9 +32,6 @@ import {
 import { RiskUiEdition, useRiskDiscovery } from '../../context/RiskDiscoveryContext';
 import { PageHeader } from '../common/SecurityPrimitives';
 import { AegisButton } from '../aegis/AegisButton';
-import { AegisTabs } from '../aegis/AegisTabs';
-import { AegisButton as HostAegisButton } from '../ui/AegisButton';
-import { AegisTabs as HostAegisTabs } from '../ui/AegisTabs';
 import { AegisUploadFile } from '../aegis/AegisUpload';
 import { useAegisToast } from '../aegis/AegisToast';
 import {
@@ -44,14 +41,17 @@ import {
   formatNow,
   WorkspaceTabId,
 } from './vuln-intel/vulnIntelMeta';
-import { IntelLibraryTab } from './vuln-intel/IntelLibraryTab';
-import { PendingVerifyVulnsTab } from './vuln-intel/PendingVerifyVulnsTab';
 import { SyncSettingsDrawer } from './vuln-intel/SyncSettingsDrawer';
 import { IntelDetailDrawer } from './vuln-intel/IntelDetailDrawer';
 import { TaskDetailDrawer } from './vuln-intel/TaskDetailDrawer';
 import { SpecManualDrawer } from './vuln-intel/SpecManualDrawer';
 import { VulnIntelModals } from './vuln-intel/VulnIntelModals';
 import { VulnIntelSplitWorkspace } from './vuln-intel/VulnIntelSplitWorkspace';
+import {
+  VendorFeedbackPanel,
+  VendorFeedbackPrefill,
+} from './vuln-intel/VendorFeedbackPanel';
+import { useThreatEngine } from '../../context/ThreatEngineContext';
 
 export interface VulnIntelWorkspaceProps {
   edition?: RiskUiEdition;
@@ -76,11 +76,31 @@ export function VulnIntelWorkspace({
   onNavigateToVulnList,
   onNavigateToScanTasks,
 }: VulnIntelWorkspaceProps = {}) {
-  const isRefined = edition === 'refined';
   const { pushToast } = useAegisToast();
+  const { vendorFeedbacks } = useThreatEngine();
+  const [vendorFeedbackOpen, setVendorFeedbackOpen] = useState(false);
+  const [vendorFeedbackPrefill, setVendorFeedbackPrefill] =
+    useState<VendorFeedbackPrefill | null>(null);
+  const supplementedFeedbackCount = useMemo(
+    () => vendorFeedbacks.filter((f) => f.status === 'supplemented').length,
+    [vendorFeedbacks]
+  );
+
+  const openVendorFeedbackFromPending = useCallback((row: PendingVerifyVuln) => {
+    const display =
+      row.title?.trim() ||
+      row.cve ||
+      `${row.assetName || '未知资产'} 疑似漏洞`;
+    setVendorFeedbackPrefill({
+      vulnName: display,
+      cve: row.cve || '待补充编号',
+      scope: `${row.assetIp}:${row.assetPort} · ${row.fingerprint || '未知指纹'} ${row.version || ''}`.trim(),
+      description: `待处置漏洞无可用 POC，无法完成定向验证。申请厂商补充检测规则 / POC。来源扫描器：${row.scanner}；发现时间：${row.discoveredAt}。`,
+    });
+    setVendorFeedbackOpen(true);
+  }, []);
+
   const {
-    vulnIntelLayoutMode,
-    setVulnIntelLayoutMode,
     intelList,
     setIntelList,
     queueTasks,
@@ -142,10 +162,7 @@ export function VulnIntelWorkspace({
   );
   const [selectedIntelIds, setSelectedIntelIds] = useState<string[]>([]);
   const [intelPage, setIntelPage] = useState(1);
-  const [intelPageSizeClassic, setIntelPageSizeClassic] = useState(20);
-  const [intelPageSizeRefined, setIntelPageSizeRefined] = useState(9);
-  const intelPageSize = isRefined ? intelPageSizeRefined : intelPageSizeClassic;
-  const setIntelPageSize = isRefined ? setIntelPageSizeRefined : setIntelPageSizeClassic;
+  const [intelPageSize, setIntelPageSize] = useState(20);
 
   // ==================== Tab 2: 待排查列表 Filters & View Mode ====================
   const [queueViewMode, setQueueViewMode] = useState<'kanban' | 'table'>('kanban');
@@ -1172,11 +1189,6 @@ export function VulnIntelWorkspace({
       return mQ && mSev && mLife;
     });
   }, [intelList, intelKeyword, intelSeverity, intelLifecycleFilter]);
-
-  const pagedIntel = useMemo(() => {
-    const start = (intelPage - 1) * intelPageSize;
-    return filteredIntel.slice(start, start + intelPageSize);
-  }, [filteredIntel, intelPage, intelPageSize]);
 
   const condMatchedIntel = useMemo(() => {
     const kw = condKeyword.trim().toLowerCase();
@@ -2243,33 +2255,6 @@ export function VulnIntelWorkspace({
     });
   };
 
-  const handleDownloadVueBundle = async () => {
-    try {
-      const res = await fetch('/downloads/vue-vuln-intel.zip');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'vue-vuln-intel.zip';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      pushToast({
-        tone: 'success',
-        title: 'Vue 3 完整代码包已开始下载',
-        description: '文件：vue-vuln-intel.zip（含 37 个组件、样式令牌与 README 接入说明）。',
-      });
-    } catch {
-      pushToast({
-        tone: 'danger',
-        title: '下载失败，请稍后重试',
-        description: '未能获取到 /downloads/vue-vuln-intel.zip 压缩包。',
-      });
-    }
-  };
-
   const handleBatchEnqueue = () => {
     const picked = intelList.filter((i) => selectedIntelIds.includes(i.id));
     if (picked.length === 0) return;
@@ -2277,42 +2262,20 @@ export function VulnIntelWorkspace({
     executeFingerprintVerification(picked, '批量发起', true);
   };
 
-  const layoutModeSwitcher = (
-    <div
-      role="tablist"
-      aria-label="切换漏洞情报页面布局版本"
-      className="inline-flex items-center p-0.5 rounded-[10px] bg-slate-100/90 dark:bg-slate-900/75 border border-slate-200/80 dark:border-white/[0.08] shrink-0"
-    >
-      {(
-        [
-          { id: 'legacy' as const, label: '旧版本' },
-          { id: 'split' as const, label: '新版样式' },
-        ] as const
-      ).map((item) => {
-        const active = vulnIntelLayoutMode === item.id;
-        return (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            onClick={() => setVulnIntelLayoutMode(item.id)}
-            className={`h-7 px-2.5 rounded-[8px] text-[12px] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 ${
-              active
-                ? 'bg-white dark:bg-[#1E293B] text-violet-700 dark:text-violet-300 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/25 dark:ring-violet-400/35'
-                : 'text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-slate-100'
-            }`}
-          >
-            {item.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-
   const headerActionButtons = (
     <div className="flex flex-wrap items-center gap-2">
-      {layoutModeSwitcher}
+      <AegisButton
+        variant={supplementedFeedbackCount > 0 ? 'secondary' : 'outline'}
+        size="sm"
+        leftIcon={
+          <MessageSquareText className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
+        }
+        onClick={() => setVendorFeedbackOpen(true)}
+      >
+        {supplementedFeedbackCount > 0
+          ? `厂商反馈 · ${supplementedFeedbackCount} 待导入`
+          : `厂商反馈 · ${vendorFeedbacks.length}`}
+      </AegisButton>
 
       <button
         type="button"
@@ -2361,162 +2324,6 @@ export function VulnIntelWorkspace({
       >
         二期需求与口径
       </AegisButton>
-    </div>
-  );
-
-  const workspaceCard = (
-    <div
-      className={
-        isRefined
-          ? 'flex-1 min-h-0 flex flex-col overflow-hidden rounded-2xl bg-white/88 dark:bg-[#172136]/82 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_12px_32px_-16px_rgba(15,23,42,0.10)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.09),0_14px_36px_-18px_rgba(0,0,0,0.68)] p-4 gap-3'
-          : 'flex-1 min-h-0 flex flex-col overflow-hidden rounded-2xl bg-white/92 dark:bg-[#172136]/80 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] p-4 shadow-sm gap-3'
-      }
-    >
-      {/* ==================== 1. Unified Tabs + Compact Sync & Spec Utility Bar ==================== */}
-      {isRefined ? (
-        <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 dark:border-white/[0.08]">
-          <HostAegisTabs
-            variant="underline"
-            className="border-b-0"
-            value={activeTab}
-            onChange={(id) => setActiveTab(id as WorkspaceTabId)}
-            ariaLabel="漏洞情报工作区标签"
-            items={[
-              {
-                id: 'intel-db',
-                label: '漏洞情报库',
-              },
-              {
-                id: 'triage-queue',
-                label: '待处置漏洞',
-                count: pendingVerifyVulns.filter(
-                  (v) => v.status === '待验证' || v.status === '验证中'
-                ).length,
-              },
-            ]}
-          />
-
-          {!pageTitle && (
-            <div className="flex flex-wrap items-center gap-2 pb-2">
-              <button
-                type="button"
-                onClick={openSyncDrawer}
-                title="点击查看增量游标、定时同步周期与同步日志"
-                className="h-8 px-3 rounded-xl border border-slate-200/90 dark:border-white/12 bg-white/85 dark:bg-white/[0.05] hover:border-violet-400/60 hover:bg-white dark:hover:bg-white/[0.09] backdrop-blur-xl inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 transition-colors cursor-pointer"
-              >
-                <span
-                  className={`w-2 h-2 rounded-full shrink-0 ${
-                    syncRunning
-                      ? 'bg-[var(--c-primary)] animate-pulse'
-                      : consecutiveFailures > 5
-                        ? 'bg-[var(--c-danger)]'
-                        : latestSyncLog?.status === 'failed'
-                          ? 'bg-[var(--c-danger)]'
-                          : latestSyncLog?.status === 'partial'
-                            ? 'bg-[var(--c-warn)]'
-                            : 'bg-[var(--c-success)]'
-                  }`}
-                />
-                <span className="whitespace-nowrap font-mono tabular-nums">
-                  {syncRunning
-                    ? '云端同步中...'
-                    : consecutiveFailures > 5
-                      ? `连续失败 ${consecutiveFailures} 次`
-                      : `最近同步 ${lastSuccessSyncAt.slice(5, 16)}`}
-                </span>
-                <Settings2 className="w-3.5 h-3.5 text-slate-400 dark:text-slate-400 shrink-0" />
-              </button>
-
-              <HostAegisButton
-                variant="default"
-                loading={syncRunning}
-                leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
-                onClick={() => handleManualSync('normal')}
-              >
-                立即同步
-              </HostAegisButton>
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="shrink-0">
-        <AegisTabs
-          activeTab={activeTab}
-          onChange={(id) => setActiveTab(id as WorkspaceTabId)}
-          tabs={[
-            {
-              id: 'intel-db',
-              label: '漏洞情报库',
-            },
-            {
-              id: 'triage-queue',
-              label: '待处置漏洞',
-              count: pendingVerifyVulns.filter(
-                (v) => v.status === '待验证' || v.status === '验证中'
-              ).length,
-            },
-          ]}
-          rightSlot={!pageTitle ? <div className="pb-1.5">{headerActionButtons}</div> : undefined}
-        />
-        </div>
-      )}
-
-      {/* Threshold Failure Alert Banner (PRD 1.1.4: 连续失败超过 5 次触发告警) */}
-      {consecutiveFailures > 5 && (
-        <div
-          role="alert"
-          className="shrink-0 px-4 py-2.5 rounded-[12px] border border-[var(--c-danger)]/35 bg-[var(--c-danger-bg)] flex flex-wrap items-center justify-between gap-3"
-        >
-          <div className="flex items-center gap-2.5 text-[12.5px] text-[var(--c-danger)]">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>
-              <strong>同步阈值告警：</strong>
-              云端漏洞情报已连续失败 {consecutiveFailures} 次（超过 5 次阈值），同步游标已停留在{' '}
-              <code className="font-mono text-[11.5px]">{syncCursor}</code>
-              ，请排查连通性或改用离线包导入。
-            </span>
-          </div>
-          <AegisButton variant="danger" size="xs" onClick={openSyncDrawer}>
-            查看日志与处理
-          </AegisButton>
-        </div>
-      )}
-
-      {/* ==================== TAB CONTENT VIEWPORT (Inner Scroll Only) ==================== */}
-      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-      {/* ==================== TAB 1: 漏洞情报库 ==================== */}
-      {activeTab === 'intel-db' && (
-        <IntelLibraryTab
-          edition={edition}
-          intelList={intelList}
-          filteredIntel={filteredIntel}
-          pagedIntel={pagedIntel}
-          intelViewMode={intelViewMode}
-          setIntelViewMode={setIntelViewMode}
-          intelKeyword={intelKeyword}
-          setIntelKeyword={setIntelKeyword}
-          intelSeverity={intelSeverity}
-          setIntelSeverity={setIntelSeverity}
-          intelLifecycleFilter={intelLifecycleFilter}
-          setIntelLifecycleFilter={setIntelLifecycleFilter}
-          selectedIntelIds={selectedIntelIds}
-          setSelectedIntelIds={setSelectedIntelIds}
-          intelPage={intelPage}
-          setIntelPage={setIntelPage}
-          intelPageSize={intelPageSize}
-          setIntelPageSize={setIntelPageSize}
-          onBatchEnqueue={handleBatchEnqueue}
-          onOpenConditionModal={openConditionModal}
-          onOpenIntelDetail={openIntelDetail}
-          onOpenFeedbackModal={openFeedbackModal}
-          onTriggerSingleFromIntel={handleTriggerSingleFromIntel}
-          verifyingIntelIds={verifyingIntelIds}
-        />
-      )}
-
-      {/* ==================== TAB 2: 待处置漏洞 ==================== */}
-      {activeTab === 'triage-queue' && <PendingVerifyVulnsTab />}
-      </div>
     </div>
   );
 
@@ -2626,6 +2433,14 @@ export function VulnIntelWorkspace({
           handleRetryTask(task, true);
         }}
       />
+
+      <VendorFeedbackPanel
+        open={vendorFeedbackOpen}
+        onClose={() => setVendorFeedbackOpen(false)}
+        submitPrefill={vendorFeedbackPrefill}
+        onSubmitPrefillConsumed={() => setVendorFeedbackPrefill(null)}
+        onAfterSubmit={() => setVendorFeedbackOpen(true)}
+      />
     </>
   );
 
@@ -2727,48 +2542,24 @@ export function VulnIntelWorkspace({
         onAbortRunningTask={handleAbortRunningTask}
         onRetryTask={(task) => handleRetryTask(task)}
         onOpenTaskDetail={openTaskDetail}
+        onVendorFeedback={openVendorFeedbackFromPending}
       />
     </div>
   );
 
-  if (vulnIntelLayoutMode === 'split') {
-    return (
-      <div className="space-y-4">
-        {pageTitle ? (
-          <PageHeader
-            title={pageTitle}
-            subtitle={pageSubtitle ?? ''}
-            actions={headerActionButtons}
-          />
-        ) : (
-          <div className="flex justify-end">{headerActionButtons}</div>
-        )}
-        {splitWorkspaceContent}
-        {sharedOverlays}
-      </div>
-    );
-  }
-
-  if (pageTitle) {
-    return (
-      <div className="flex-1 min-h-0 flex flex-col gap-4 overflow-hidden">
-        <div className="shrink-0">
-          <PageHeader
-            title={pageTitle}
-            subtitle={pageSubtitle ?? ''}
-            actions={headerActionButtons}
-          />
-        </div>
-        {workspaceCard}
-        {sharedOverlays}
-      </div>
-    );
-  }
-
   return (
-    <>
-      {workspaceCard}
+    <div className="space-y-4">
+      {pageTitle ? (
+        <PageHeader
+          title={pageTitle}
+          subtitle={pageSubtitle ?? ''}
+          actions={headerActionButtons}
+        />
+      ) : (
+        <div className="flex justify-end">{headerActionButtons}</div>
+      )}
+      {splitWorkspaceContent}
       {sharedOverlays}
-    </>
+    </div>
   );
 }

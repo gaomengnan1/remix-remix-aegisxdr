@@ -1199,7 +1199,7 @@ export function ThreatEngineProvider({ children }: { children: React.ReactNode }
       pushToast(
         'success',
         '已向规则厂商提交反馈',
-        '可在「检测规则库 → 厂商反馈」追踪补充与处理进度'
+        '可在「风险发现 → 漏洞情报 → 厂商反馈」追踪补充与处理进度'
       );
     },
     [pushToast]

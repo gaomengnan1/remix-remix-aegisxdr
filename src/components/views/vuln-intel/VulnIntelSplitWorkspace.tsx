@@ -26,6 +26,7 @@ import {
   TriageQueueTask,
   VulnIntelRecord,
 } from '../../../data/vulnIntel';
+import { PendingVerifyVuln } from '../../../data/workbenchData';
 import { SeverityLevel } from '../../../types/aegis';
 import {
   AegisButton as HostAegisButton,
@@ -140,6 +141,7 @@ export interface VulnIntelSplitWorkspaceProps {
   onAbortRunningTask: (task: TriageQueueTask) => void;
   onRetryTask: (task: TriageQueueTask) => void;
   onOpenTaskDetail: (id: string, assetTab?: 'matched' | 'blind_spot') => void;
+  onVendorFeedback?: (row: PendingVerifyVuln) => void;
 }
 
 const GLASS_CARD_SURFACE =
@@ -207,6 +209,7 @@ export function VulnIntelSplitWorkspace({
   onAbortRunningTask,
   onRetryTask,
   onOpenTaskDetail,
+  onVendorFeedback,
 }: VulnIntelSplitWorkspaceProps) {
   const { pendingVerifyVulns } = useRiskDiscovery();
   const activePendingRows = useMemo(
@@ -1033,6 +1036,7 @@ export function VulnIntelSplitWorkspace({
           mode="split"
           keyword={pendingKeyword}
           filterKey={pendingFilterKey}
+          onVendorFeedback={onVendorFeedback}
         />
       )}
     </section>

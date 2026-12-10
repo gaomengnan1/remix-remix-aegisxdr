@@ -1,25 +1,28 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
+  Ban,
+  Bell,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Columns2,
   Copy,
   FileCode2,
   History,
   Layers,
-  LayoutGrid,
   Loader2,
-  MessageSquareText,
-  PanelLeft,
   Play,
   Plus,
   RefreshCw,
   RotateCcw,
   Search,
+  Shield,
+  ShieldCheck,
   SlidersHorizontal,
-  Square,
   Table2,
   Trash2,
   XCircle,
@@ -34,10 +37,7 @@ import {
   RuleAction,
   RuleAuditRecord,
   RuleVerifyStatus,
-  VendorFeedbackRecord,
-  VendorFeedbackStatus,
 } from '../../../data/threatModuleData';
-import { PageHeader } from '../../common/SecurityPrimitives';
 import {
   AegisButton,
   AegisDrawer,
@@ -47,106 +47,259 @@ import {
   AegisPagination,
   AegisRadioGroup,
   AegisSelect,
-  AegisTable,
-  AegisTableColumn,
   AegisTabs,
   AegisTextarea,
   AegisTimeline,
   AegisTimelineNode,
 } from '../../ui';
 
-type RuleDisplayStyle = 'table' | 'cards' | 'split';
-type PageLayoutMode = 'boxed' | 'layered' | 'sidebar';
+type RuleDisplayStyle = 'table' | 'split';
 
-const LAYOUT_MODE_OPTIONS: {
-  id: PageLayoutMode;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}[] = [
-  { id: 'boxed', label: '经典框式', icon: Square },
-  { id: 'layered', label: '方案A · 开放分层', icon: Layers },
-  { id: 'sidebar', label: '方案B · 目录工作区', icon: PanelLeft },
-];
-
-const ACTION_META: Record<RuleAction, { label: string; shortLabel: string; className: string }> = {
+const ACTION_META: Record<
+  RuleAction,
+  {
+    label: string;
+    chipClass: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }
+> = {
   BLOCK: {
-    label: '拒绝（BLOCK）',
-    shortLabel: '拒绝 BLOCK',
-    className: 'text-rose-600 dark:text-rose-400 font-semibold',
+    label: '拒绝',
+    chipClass:
+      'bg-rose-500/12 text-rose-700 dark:bg-rose-500/18 dark:text-rose-300',
+    icon: Ban,
   },
   ALERT: {
-    label: '告警（ALERT）',
-    shortLabel: '告警 ALERT',
-    className: 'text-amber-600 dark:text-amber-400 font-medium',
+    label: '告警',
+    chipClass:
+      'bg-amber-500/12 text-amber-700 dark:bg-amber-500/18 dark:text-amber-300',
+    icon: Bell,
   },
   PASS: {
-    label: '允许（PASS）',
-    shortLabel: '允许 PASS',
-    className: 'text-emerald-600 dark:text-emerald-400 font-medium',
+    label: '允许',
+    chipClass:
+      'bg-emerald-500/12 text-emerald-700 dark:bg-emerald-500/18 dark:text-emerald-300',
+    icon: ShieldCheck,
   },
 };
 
+function ActionBadge({ action, size = 'sm' }: { action: RuleAction; size?: 'sm' | 'md' }) {
+  const meta = ACTION_META[action];
+  const Icon = meta.icon;
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-md font-semibold tracking-tight whitespace-nowrap ${meta.chipClass} ${
+        size === 'md' ? 'h-6 px-2 text-[12px]' : 'h-[22px] px-1.5 text-[11px]'
+      }`}
+    >
+      <Icon className={`shrink-0 opacity-90 ${size === 'md' ? 'w-3.5 h-3.5' : 'w-3 h-3'}`} />
+      {meta.label}
+    </span>
+  );
+}
+
+function StatusIndicator({
+  enabled,
+  size = 'sm',
+}: {
+  enabled: boolean;
+  size?: 'sm' | 'md';
+}) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 font-medium whitespace-nowrap ${
+        enabled
+          ? 'text-emerald-600 dark:text-emerald-400'
+          : 'text-slate-400 dark:text-slate-500'
+      } ${size === 'md' ? 'text-[12.5px]' : 'text-[11px]'}`}
+    >
+      <span
+        className={`rounded-full shrink-0 ${
+          enabled
+            ? 'bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.16)]'
+            : 'bg-slate-300 dark:bg-slate-600'
+        } ${size === 'md' ? 'w-1.5 h-1.5' : 'w-1.5 h-1.5'}`}
+      />
+      {size === 'md' ? (enabled ? '启用中' : '已停用') : enabled ? '启用' : '停用'}
+    </span>
+  );
+}
+
 const VERIFY_META: Record<
   RuleVerifyStatus,
-  { label: string; className: string; icon: React.ComponentType<{ className?: string }> }
+  {
+    label: string;
+    chipClass: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }
 > = {
   passed: {
     label: '验证成功',
-    className: 'text-emerald-600 dark:text-emerald-400 font-medium',
+    chipClass:
+      'bg-white text-emerald-700 ring-1 ring-inset ring-emerald-200/90 dark:bg-transparent dark:text-emerald-300 dark:ring-emerald-500/35',
     icon: CheckCircle2,
   },
   failed: {
     label: '验证失败',
-    className: 'text-rose-600 dark:text-rose-400 font-medium',
+    chipClass:
+      'bg-white text-rose-700 ring-1 ring-inset ring-rose-200/90 dark:bg-transparent dark:text-rose-300 dark:ring-rose-500/35',
     icon: XCircle,
   },
   unverified: {
     label: '未验证',
-    className: 'text-slate-500 dark:text-slate-400',
+    chipClass:
+      'bg-white text-slate-600 ring-1 ring-inset ring-slate-200/90 dark:bg-transparent dark:text-slate-300 dark:ring-white/15',
     icon: Clock,
   },
 };
 
-const FEEDBACK_STATUS_META: Record<
-  VendorFeedbackStatus,
-  { label: string; className: string }
-> = {
-  pending_feedback: { label: '待反馈', className: 'text-slate-500 dark:text-slate-400' },
-  submitted: { label: '已反馈', className: 'text-amber-600 dark:text-amber-400 font-medium' },
-  supplemented: {
-    label: '已补充（待导入）',
-    className: 'text-violet-600 dark:text-violet-400 font-semibold',
-  },
-  completed: { label: '已完成', className: 'text-emerald-600 dark:text-emerald-400 font-medium' },
-};
+function VerifyIndicator({
+  status,
+  verifying = false,
+  size = 'sm',
+}: {
+  status: RuleVerifyStatus;
+  verifying?: boolean;
+  size?: 'sm' | 'md';
+}) {
+  const meta = VERIFY_META[status];
+  const Icon = verifying ? Loader2 : meta.icon;
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full whitespace-nowrap ${
+        verifying
+          ? 'bg-white text-violet-700 ring-1 ring-inset ring-violet-200/90 dark:bg-transparent dark:text-violet-300 dark:ring-violet-500/35'
+          : meta.chipClass
+      } ${size === 'md' ? 'h-6 px-2 text-[12px]' : 'h-[22px] px-1.5 text-[11px]'}`}
+    >
+      <Icon className={`shrink-0 ${verifying ? 'animate-spin' : ''} ${size === 'md' ? 'w-3.5 h-3.5' : 'w-3 h-3'}`} />
+      <span className="font-medium tracking-tight leading-none">
+        {verifying ? '验证中' : meta.label}
+      </span>
+    </span>
+  );
+}
 
-const CUSTOM_POLICY_TYPE_META: Record<
-  CustomPolicyType,
-  { label: string; className: string }
-> = {
+const CUSTOM_POLICY_TYPE_META: Record<CustomPolicyType, { label: string; chipClass: string }> = {
   ban_src_ip: {
     label: '封禁源IP',
-    className: 'text-rose-600 dark:text-rose-400 font-medium',
+    chipClass:
+      'bg-white text-rose-700 ring-1 ring-inset ring-rose-200/90 dark:bg-transparent dark:text-rose-300 dark:ring-rose-500/35',
   },
   isolate_dst_host: {
     label: '隔离受害主机',
-    className: 'text-orange-600 dark:text-orange-400 font-medium',
+    chipClass:
+      'bg-white text-orange-700 ring-1 ring-inset ring-orange-200/90 dark:bg-transparent dark:text-orange-300 dark:ring-orange-500/35',
   },
   custom: {
     label: '自定义特征',
-    className: 'text-violet-600 dark:text-violet-400 font-medium',
+    chipClass:
+      'bg-white text-violet-700 ring-1 ring-inset ring-violet-200/90 dark:bg-transparent dark:text-violet-300 dark:ring-violet-500/35',
   },
 };
+
+function PolicyTypeBadge({
+  type,
+  size = 'sm',
+}: {
+  type: CustomPolicyType;
+  size?: 'sm' | 'md';
+}) {
+  const meta = CUSTOM_POLICY_TYPE_META[type];
+  return (
+    <span
+      className={`inline-flex items-center justify-center rounded-full font-medium tracking-tight whitespace-nowrap ${meta.chipClass} ${
+        size === 'md' ? 'h-6 px-2 text-[12px]' : 'h-[22px] px-1.5 text-[11px]'
+      }`}
+    >
+      {meta.label}
+    </span>
+  );
+}
+
+function ProtocolBadge({
+  protocol,
+  size = 'sm',
+}: {
+  protocol: string;
+  size?: 'sm' | 'md';
+}) {
+  return (
+    <span
+      className={`inline-flex items-center justify-center rounded-full font-medium uppercase tracking-tight whitespace-nowrap bg-white text-slate-600 ring-1 ring-inset ring-slate-200/90 dark:bg-transparent dark:text-slate-300 dark:ring-white/15 ${
+        size === 'md' ? 'h-6 px-2 text-[12px]' : 'h-[22px] px-1.5 text-[11px]'
+      }`}
+    >
+      {protocol}
+    </span>
+  );
+}
+
+function CveChip({ cve }: { cve: string }) {
+  return (
+    <span className="inline-flex items-center h-[22px] px-1.5 rounded-md font-mono text-[11px] font-semibold tabular-nums tracking-tight bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-200/80 dark:bg-violet-500/10 dark:text-violet-300 dark:ring-violet-500/30">
+      {cve}
+    </span>
+  );
+}
 
 const DISPLAY_STYLE_OPTIONS: {
   id: RuleDisplayStyle;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: 'table', label: '标准表格', icon: Table2 },
-  { id: 'cards', label: '独立卡片', icon: LayoutGrid },
   { id: 'split', label: '分栏研判', icon: Columns2 },
+  { id: 'table', label: '标准表格', icon: Table2 },
 ];
+
+function formatActionDelta(audit: RuleAuditRecord): string {
+  if (audit.beforeAction && audit.beforeAction !== audit.afterAction) {
+    return `${ACTION_META[audit.beforeAction].label} → ${ACTION_META[audit.afterAction].label}`;
+  }
+  return ACTION_META[audit.afterAction].label;
+}
+
+function auditTone(audit: RuleAuditRecord): NonNullable<AegisTimelineNode['tone']> {
+  if (audit.operation === '停用规则' || audit.operation === '删除自定义规则') {
+    return 'danger';
+  }
+  if (
+    audit.operation === '生成规则' ||
+    audit.operation === '新增自定义规则' ||
+    audit.operation === '重新启用'
+  ) {
+    return 'violet';
+  }
+  if (
+    audit.operation === '变更动作' ||
+    audit.operation === '编辑规则' ||
+    audit.operation === '编辑自定义规则'
+  ) {
+    return 'neutral';
+  }
+  return 'success';
+}
+
+function toAuditTimelineNode(audit: RuleAuditRecord): AegisTimelineNode {
+  const kindLabel = audit.ruleKind === 'custom' ? '自定义规则' : '检测规则';
+  const actionDelta = formatActionDelta(audit);
+  const metaBits = [kindLabel, audit.cve, audit.vulnName].filter(Boolean);
+  const detailBits = [
+    metaBits.join(' · '),
+    `动作 ${actionDelta}`,
+    audit.detail,
+    `结果：${audit.result}`,
+  ].filter(Boolean);
+
+  return {
+    id: audit.id,
+    time: audit.timestamp,
+    title: `${audit.operation} · ${audit.ruleName}`,
+    actor: audit.operator,
+    detail: detailBits.join(' · '),
+    tone: auditTone(audit),
+  };
+}
 
 function buildDetectionTimeline(
   rule: DetectionRuleRecord | null,
@@ -166,23 +319,7 @@ function buildDetectionTimeline(
       },
     ];
   }
-  return related.map((a) => ({
-    id: a.id,
-    time: a.timestamp,
-    title: `${a.operation}${
-      a.beforeAction && a.operation === '变更动作'
-        ? `：${a.beforeAction} → ${a.afterAction}`
-        : `（${a.afterAction}）`
-    }`,
-    actor: a.operator,
-    detail: a.detail || `关联漏洞 ${a.cve} · 结果：${a.result}`,
-    tone:
-      a.operation === '停用规则'
-        ? 'danger'
-        : a.operation === '生成规则'
-        ? 'violet'
-        : 'success',
-  }));
+  return related.map(toAuditTimelineNode);
 }
 
 function buildCustomTimeline(
@@ -196,30 +333,14 @@ function buildCustomTimeline(
       {
         id: `init-${rule.id}`,
         time: rule.createdAt,
-        title: `新增自定义规则（${rule.action}）`,
+        title: `新增自定义规则（${ACTION_META[rule.action].label}）`,
         actor: '林致远',
         detail: `${rule.source} · ${rule.srcIp} → ${rule.dstIp}:${rule.dstPort}`,
         tone: 'violet',
       },
     ];
   }
-  return related.map((a) => ({
-    id: a.id,
-    time: a.timestamp,
-    title: `${a.operation}${
-      a.beforeAction && a.beforeAction !== a.afterAction
-        ? `：${a.beforeAction} → ${a.afterAction}`
-        : `（${a.afterAction}）`
-    }`,
-    actor: a.operator,
-    detail: a.detail || `${a.vulnName} · 结果：${a.result}`,
-    tone:
-      a.operation === '删除自定义规则'
-        ? 'danger'
-        : a.operation === '新增自定义规则'
-        ? 'violet'
-        : 'success',
-  }));
+  return related.map(toAuditTimelineNode);
 }
 
 export function DetectionRulesView() {
@@ -231,25 +352,20 @@ export function DetectionRulesView() {
     addCustomRule,
     updateCustomRule,
     deleteCustomRule,
-    vendorFeedbacks,
     ruleAudits,
     verifyRules,
     updateDetectionRule,
     batchUpdateRuleAction,
     toggleRuleStatus,
-    submitVendorFeedback,
-    importSupplementedRule,
   } = useThreatEngine();
 
   const [activeTab, setActiveTab] = useState<'rules' | 'custom'>('rules');
-  const [layoutMode, setLayoutMode] = useState<PageLayoutMode>('boxed');
-  const [displayStyle, setDisplayStyle] = useState<RuleDisplayStyle>('table');
+  const [displayStyle, setDisplayStyle] = useState<RuleDisplayStyle>('split');
+  const [kpiCollapsed, setKpiCollapsed] = useState(true);
 
   useEffect(() => {
     if (!pendingRuleLibraryTab) return;
-    if (pendingRuleLibraryTab === 'feedback') {
-      setFeedbackDrawerOpen(true);
-    } else {
+    if (pendingRuleLibraryTab === 'rules' || pendingRuleLibraryTab === 'custom') {
       setActiveTab(pendingRuleLibraryTab);
     }
     setPendingRuleLibraryTab(null);
@@ -302,16 +418,6 @@ export function DetectionRulesView() {
   // Stop rule confirmation modal
   const [stopConfirmRule, setStopConfirmRule] = useState<DetectionRuleRecord | null>(null);
 
-  // Vendor feedback drawer & modals
-  const [feedbackDrawerOpen, setFeedbackDrawerOpen] = useState(false);
-  const [newFeedbackOpen, setNewFeedbackOpen] = useState(false);
-  const [fbVulnName, setFbVulnName] = useState('');
-  const [fbCve, setFbCve] = useState('');
-  const [fbScope, setFbScope] = useState('');
-  const [fbDesc, setFbDesc] = useState('');
-  const [importModalFb, setImportModalFb] = useState<VendorFeedbackRecord | null>(null);
-  const [importAction, setImportAction] = useState<RuleAction>('ALERT');
-
   // Global changelog drawer & filters
   const [auditDrawerOpen, setAuditDrawerOpen] = useState(false);
   const [auditCategory, setAuditCategory] = useState<'all' | 'generate' | 'change'>('all');
@@ -334,11 +440,6 @@ export function DetectionRulesView() {
     const featureCount = customRules.filter((r) => r.policyType === 'custom').length;
     return { banCount, isolateCount, featureCount };
   }, [customRules]);
-
-  const supplementedFeedbackCount = useMemo(
-    () => vendorFeedbacks.filter((f) => f.status === 'supplemented').length,
-    [vendorFeedbacks]
-  );
 
   const filteredCustomRules = useMemo(() => {
     const q = customSearch.trim().toLowerCase();
@@ -545,12 +646,18 @@ export function DetectionRulesView() {
           a.vulnName.toLowerCase().includes(q) ||
           a.cve.toLowerCase().includes(q) ||
           a.operator.toLowerCase().includes(q) ||
+          a.operation.toLowerCase().includes(q) ||
           (a.detail && a.detail.toLowerCase().includes(q))
         );
       }
       return true;
     });
   }, [ruleAudits, auditRuleKind, auditCategory, auditSearch]);
+
+  const auditTimelineItems = useMemo(
+    () => filteredAudits.map(toAuditTimelineNode),
+    [filteredAudits]
+  );
 
   const liveInspectRule = useMemo(() => {
     if (!inspectRule) return null;
@@ -597,38 +704,11 @@ export function DetectionRulesView() {
     setTimeout(() => setCopiedKey(null), 1600);
   };
 
-  const renderLayoutModeSwitcher = () => (
-    <div
-      role="group"
-      aria-label="整体页面布局切换"
-      className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100/95 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.08] shrink-0"
-    >
-      {LAYOUT_MODE_OPTIONS.map(({ id, label, icon: Icon }) => {
-        const active = layoutMode === id;
-        return (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setLayoutMode(id)}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[9px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-              active
-                ? 'bg-white dark:bg-slate-800 text-violet-700 dark:text-violet-300 shadow-xs'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-            }`}
-          >
-            <Icon className="w-3.5 h-3.5 shrink-0" />
-            <span>{label}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
-
   const renderDisplayStyleSwitcher = () => (
     <div
       role="group"
       aria-label="展示方式切换"
-      className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100/90 dark:bg-white/[0.06] border border-slate-200/70 dark:border-white/[0.08] shrink-0"
+      className="inline-flex items-center gap-0.5 p-0.5 rounded-[11px] bg-slate-100/90 dark:bg-white/[0.05] border border-slate-200/75 dark:border-white/[0.08] shrink-0"
     >
       {DISPLAY_STYLE_OPTIONS.map(({ id, label, icon: Icon }) => {
         const active = displayStyle === id;
@@ -637,168 +717,24 @@ export function DetectionRulesView() {
             key={id}
             type="button"
             onClick={() => setDisplayStyle(id)}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+            title={label}
+            className={`inline-flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-[9px] text-[12px] font-medium transition-all whitespace-nowrap shrink-0 ${
               active
-                ? 'bg-white dark:bg-slate-800 text-violet-700 dark:text-violet-300 shadow-xs'
+                ? 'bg-white dark:bg-[#1E293B] text-violet-700 dark:text-violet-300 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/20 dark:ring-violet-400/30'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
             }`}
           >
             <Icon className="w-3.5 h-3.5 shrink-0" />
-            <span>{label}</span>
+            <span className="hidden sm:inline">{label}</span>
           </button>
         );
       })}
     </div>
   );
 
-  const feedbackColumns: AegisTableColumn<VendorFeedbackRecord>[] = [
-    {
-      key: 'vulnName',
-      header: '关联漏洞与反馈类型',
-      render: (f) => (
-        <div className="min-w-0 max-w-[320px]">
-          <p className="text-[13px] font-medium text-slate-900 dark:text-slate-100 truncate">
-            {f.vulnName}
-          </p>
-          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
-            <span className="font-mono text-violet-600 dark:text-violet-400">{f.cve}</span>
-            <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
-            <span>{f.type === 'missing_rule' ? '无关联规则补充' : '规则误报反馈'}</span>
-          </p>
-        </div>
-      ),
-    },
-    {
-      key: 'description',
-      header: '反馈内容与影响范围',
-      render: (f) => (
-        <div className="min-w-0 max-w-[340px]">
-          <p className="text-xs text-slate-700 dark:text-slate-200 truncate">{f.description}</p>
-          <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500 truncate">
-            范围：{f.scope}
-          </p>
-        </div>
-      ),
-    },
-    {
-      key: 'reporter',
-      header: '反馈人 / 时间',
-      widthClass: 'w-[152px]',
-      render: (f) => (
-        <div>
-          <p className="text-xs text-slate-700 dark:text-slate-200">{f.reporter}</p>
-          <p className="font-mono text-[11px] text-slate-400 tabular-nums">
-            {f.createdAt.slice(5)}
-          </p>
-        </div>
-      ),
-    },
-    {
-      key: 'status',
-      header: '处理状态',
-      align: 'right',
-      widthClass: 'w-[120px]',
-      render: (f) => (
-        <span className={`text-xs whitespace-nowrap ${FEEDBACK_STATUS_META[f.status].className}`}>
-          {FEEDBACK_STATUS_META[f.status].label}
-        </span>
-      ),
-    },
-  ];
-
-  const auditColumns: AegisTableColumn<RuleAuditRecord>[] = [
-    {
-      key: 'timestamp',
-      header: '操作时间',
-      widthClass: 'w-[136px]',
-      render: (a) => (
-        <span className="font-mono text-xs text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
-          {a.timestamp.slice(5)}
-        </span>
-      ),
-    },
-    {
-      key: 'operation',
-      header: '操作类型',
-      widthClass: 'w-[116px]',
-      render: (a) => (
-        <span
-          className={`text-xs font-medium whitespace-nowrap ${
-            a.operation === '停用规则' || a.operation === '删除自定义规则'
-              ? 'text-rose-600 dark:text-rose-400'
-              : a.operation === '生成规则' || a.operation === '新增自定义规则'
-              ? 'text-violet-600 dark:text-violet-400'
-              : 'text-slate-700 dark:text-slate-200'
-          }`}
-        >
-          {a.operation}
-        </span>
-      ),
-    },
-    {
-      key: 'ruleName',
-      header: '规则名称与关联对象',
-      render: (a) => {
-        const isCustom = a.ruleKind === 'custom';
-        return (
-          <div className="min-w-0 max-w-[340px]">
-            <p className="text-[13px] font-medium text-slate-900 dark:text-slate-100 truncate">
-              {a.ruleName}
-            </p>
-            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              <span
-                className={
-                  isCustom
-                    ? 'text-sky-600 dark:text-sky-400 font-medium'
-                    : 'text-violet-600 dark:text-violet-400 font-medium'
-                }
-              >
-                {isCustom ? '自定义规则' : '检测规则'}
-              </span>
-              <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
-              <span className="font-mono">{a.cve}</span>
-              <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
-              <span>{a.vulnName}</span>
-            </p>
-          </div>
-        );
-      },
-    },
-    {
-      key: 'delta',
-      header: '变更详情',
-      widthClass: 'w-[210px]',
-      render: (a) => (
-        <div className="min-w-0 max-w-[210px]">
-          <span className="font-mono text-xs text-slate-700 dark:text-slate-200 whitespace-nowrap">
-            {a.beforeAction && a.beforeAction !== a.afterAction
-              ? `${a.beforeAction} → ${a.afterAction}`
-              : a.afterAction}
-          </span>
-          {a.detail && (
-            <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500 truncate" title={a.detail}>
-              {a.detail}
-            </p>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: 'operator',
-      header: '操作人 / 结果',
-      align: 'right',
-      widthClass: 'w-[120px]',
-      render: (a) => (
-        <span className="text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
-          {a.operator} · <span className="text-emerald-600 dark:text-emerald-400">{a.result}</span>
-        </span>
-      ),
-    },
-  ];
-
   const renderRulesFilterControls = () => (
-    <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
-      <div className="w-full sm:w-64 md:w-72">
+    <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 flex-1 min-w-0">
+      <div className="w-full sm:flex-1 sm:min-w-[220px] sm:max-w-sm">
         <AegisInput
           prefixIcon={<Search className="w-3.5 h-3.5" />}
           placeholder="搜索策略名称、CVE、IP 或端口..."
@@ -811,7 +747,7 @@ export function DetectionRulesView() {
       <div
         role="group"
         aria-label="按处置动作筛选"
-        className="inline-flex items-center p-0.5 rounded-xl bg-slate-100/95 dark:bg-slate-800/80 border border-slate-200/80 dark:border-white/[0.08]"
+        className="inline-flex items-center p-0.5 rounded-[11px] bg-white/90 dark:bg-slate-900/55 border border-slate-200/80 dark:border-white/[0.08] overflow-x-auto max-w-full"
       >
         {(
           [
@@ -827,9 +763,9 @@ export function DetectionRulesView() {
               key={item.id}
               type="button"
               onClick={() => setActionFilter(item.id)}
-              className={`px-2.5 py-1 rounded-[9px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`h-8 px-2.5 rounded-[9px] text-[12px] font-medium transition-all whitespace-nowrap shrink-0 ${
                 active
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                  ? 'bg-white dark:bg-slate-700 text-violet-700 dark:text-violet-300 shadow-xs ring-1 ring-violet-500/20 dark:ring-violet-400/30'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
@@ -839,7 +775,7 @@ export function DetectionRulesView() {
         })}
       </div>
 
-      <div className="w-36 shrink-0">
+      <div className="w-full sm:w-40 shrink-0 min-w-[9.5rem]">
         <AegisSelect
           variant="standard"
           value={verifyFilter}
@@ -862,7 +798,7 @@ export function DetectionRulesView() {
             setActionFilter('all');
             setVerifyFilter('all');
           }}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-500/[0.06] transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1 h-8 px-2.5 rounded-[9px] text-[12px] text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-500/[0.06] transition-colors whitespace-nowrap shrink-0"
         >
           <RotateCcw className="w-3 h-3" />
           <span>重置</span>
@@ -874,10 +810,10 @@ export function DetectionRulesView() {
   const renderRulesBatchBar = (roundedStandalone = false) =>
     selectedRuleIds.length > 0 ? (
       <div
-        className={`px-5 py-2 bg-violet-50/75 dark:bg-violet-500/[0.09] flex flex-wrap items-center justify-between gap-2 ${
+        className={`px-3.5 sm:px-5 py-2.5 bg-violet-50/80 dark:bg-violet-500/[0.1] flex flex-wrap items-center justify-between gap-2 ${
           roundedStandalone
             ? 'rounded-xl border border-violet-200/80 dark:border-violet-500/25'
-            : 'border-b border-violet-200/70 dark:border-violet-500/20'
+            : 'border-b border-violet-200/70 dark:border-violet-500/25'
         }`}
       >
         <span className="text-xs font-mono text-violet-800 dark:text-violet-200 font-medium tabular-nums">
@@ -916,8 +852,8 @@ export function DetectionRulesView() {
     ) : null;
 
   const renderCustomFilterControls = () => (
-    <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
-      <div className="w-full sm:w-64 md:w-72">
+    <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 flex-1 min-w-0">
+      <div className="w-full sm:flex-1 sm:min-w-[220px] sm:max-w-sm">
         <AegisInput
           prefixIcon={<Search className="w-3.5 h-3.5" />}
           placeholder="搜索策略名称、源 IP、目标 IP 或端口..."
@@ -930,7 +866,7 @@ export function DetectionRulesView() {
       <div
         role="group"
         aria-label="按策略类型筛选"
-        className="inline-flex items-center p-0.5 rounded-xl bg-slate-100/95 dark:bg-slate-800/80 border border-slate-200/80 dark:border-white/[0.08]"
+        className="inline-flex items-center p-0.5 rounded-[11px] bg-white/90 dark:bg-slate-900/55 border border-slate-200/80 dark:border-white/[0.08] overflow-x-auto max-w-full"
       >
         {(
           [
@@ -946,9 +882,9 @@ export function DetectionRulesView() {
               key={item.id}
               type="button"
               onClick={() => setCustomTypeFilter(item.id)}
-              className={`px-2.5 py-1 rounded-[9px] text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`h-8 px-2.5 rounded-[9px] text-[12px] font-medium transition-all whitespace-nowrap shrink-0 ${
                 active
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                  ? 'bg-white dark:bg-slate-700 text-violet-700 dark:text-violet-300 shadow-xs ring-1 ring-violet-500/20 dark:ring-violet-400/30'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
@@ -976,12 +912,12 @@ export function DetectionRulesView() {
 
   const renderRulesMainBody = (standalone = false) => {
     const surfaceClass = standalone
-      ? 'rounded-2xl bg-white/88 dark:bg-[#172136]/82 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_8px_24px_-14px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_10px_28px_-16px_rgba(0,0,0,0.65)] overflow-hidden'
+      ? 'rounded-[20px] bg-white/90 dark:bg-[#172136]/86 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_12px_32px_-18px_rgba(15,23,42,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_14px_36px_-18px_rgba(0,0,0,0.7)] overflow-hidden'
       : '';
 
     if (filteredRules.length === 0) {
       return (
-        <div className={`${surfaceClass} py-12 px-6`}>
+        <div className={`${surfaceClass} ${standalone ? '' : 'flex-1 min-h-0'} py-12 px-6 flex items-center justify-center`}>
           <AegisEmptyState
             variant="inline"
             title="未找到匹配的威胁检测规则"
@@ -1000,9 +936,9 @@ export function DetectionRulesView() {
     const paginationBar = (
       <div
         className={
-          standalone && displayStyle === 'cards'
+          false
             ? 'rounded-xl bg-white/88 dark:bg-[#172136]/82 border border-slate-200/85 dark:border-white/[0.09] px-5 py-3'
-            : 'px-5 py-3 border-t border-slate-200/75 dark:border-white/[0.07]'
+            : 'shrink-0 px-5 py-3 border-t border-slate-200/75 dark:border-white/[0.07]'
         }
       >
         <AegisPagination
@@ -1022,10 +958,10 @@ export function DetectionRulesView() {
     );
 
     const innerContent = (
-      <div>
+      <div className="flex flex-col flex-1 min-h-0">
         {/* 展示方式 1：标准表格 */}
         {displayStyle === 'table' && (
-                  <div className="overflow-x-auto workspace-scroll">
+                  <div className="flex-1 min-h-0 overflow-auto workspace-scroll">
                     <table className="w-full text-left border-collapse min-w-[980px]">
                       <thead>
                         <tr className="h-10 border-b border-slate-200/80 dark:border-white/[0.07] bg-slate-50/75 dark:bg-white/[0.025] text-xs font-medium tracking-[0.01em] text-slate-500 dark:text-slate-400 select-none">
@@ -1061,8 +997,6 @@ export function DetectionRulesView() {
                         {paginatedRules.map((r) => {
                           const isSelected = selectedRuleIds.includes(r.id);
                           const isVerifying = verifyingIds.includes(r.id);
-                          const verifyMeta = VERIFY_META[r.verifyStatus];
-                          const VerifyIcon = verifyMeta.icon;
                           const isDisabled = r.status === 'disabled';
 
                           return (
@@ -1144,36 +1078,16 @@ export function DetectionRulesView() {
                               </td>
 
                               <td className="px-3 align-middle whitespace-nowrap">
-                                <span className={`text-xs ${ACTION_META[r.action].className}`}>
-                                  {ACTION_META[r.action].shortLabel}
-                                </span>
+                                <ActionBadge action={r.action} />
                               </td>
 
                               <td className="px-3 align-middle whitespace-nowrap">
-                                <div className="min-w-0">
-                                  <span
-                                    className={`text-xs ${
-                                      r.status === 'enabled'
-                                        ? 'text-emerald-600 dark:text-emerald-400 font-medium'
-                                        : 'text-slate-400 dark:text-slate-500'
-                                    }`}
-                                  >
-                                    {r.status === 'enabled' ? '启用中' : '已停用'}
-                                  </span>
-                                  <p
-                                    className={`mt-0.5 flex items-center gap-1 text-[11px] ${
-                                      isVerifying
-                                        ? 'text-violet-600 dark:text-violet-400'
-                                        : verifyMeta.className
-                                    }`}
-                                  >
-                                    {isVerifying ? (
-                                      <Loader2 className="w-3 h-3 shrink-0 animate-spin" />
-                                    ) : (
-                                      <VerifyIcon className="w-3 h-3 shrink-0" />
-                                    )}
-                                    <span>{isVerifying ? '验证中...' : verifyMeta.label}</span>
-                                  </p>
+                                <div className="min-w-0 space-y-1">
+                                  <StatusIndicator enabled={r.status === 'enabled'} />
+                                  <VerifyIndicator
+                                    status={r.verifyStatus}
+                                    verifying={isVerifying}
+                                  />
                                 </div>
                               </td>
 
@@ -1243,7 +1157,7 @@ export function DetectionRulesView() {
                 )}
 
                 {/* 展示方式 2：独立卡片 */}
-                {displayStyle === 'cards' && (
+                {false && (
                   <div
                     className={
                       standalone
@@ -1254,8 +1168,6 @@ export function DetectionRulesView() {
                     {paginatedRules.map((r) => {
                       const isSelected = selectedRuleIds.includes(r.id);
                       const isVerifying = verifyingIds.includes(r.id);
-                      const verifyMeta = VERIFY_META[r.verifyStatus];
-                      const VerifyIcon = verifyMeta.icon;
                       const isDisabled = r.status === 'disabled';
 
                       return (
@@ -1307,30 +1219,12 @@ export function DetectionRulesView() {
                                 </div>
                               </div>
 
-                              <div className="text-right shrink-0">
-                                <span
-                                  className={`text-xs whitespace-nowrap ${
-                                    r.status === 'enabled'
-                                      ? 'text-emerald-600 dark:text-emerald-400 font-medium'
-                                      : 'text-slate-400 dark:text-slate-500'
-                                  }`}
-                                >
-                                  {r.status === 'enabled' ? '启用中' : '已停用'}
-                                </span>
-                                <p
-                                  className={`mt-0.5 flex items-center justify-end gap-1 text-[11px] whitespace-nowrap ${
-                                    isVerifying
-                                      ? 'text-violet-600 dark:text-violet-400'
-                                      : verifyMeta.className
-                                  }`}
-                                >
-                                  {isVerifying ? (
-                                    <Loader2 className="w-3 h-3 shrink-0 animate-spin" />
-                                  ) : (
-                                    <VerifyIcon className="w-3 h-3 shrink-0" />
-                                  )}
-                                  <span>{isVerifying ? '验证中...' : verifyMeta.label}</span>
-                                </p>
+                              <div className="flex flex-col items-end gap-1 shrink-0">
+                                <StatusIndicator enabled={r.status === 'enabled'} />
+                                <VerifyIndicator
+                                  status={r.verifyStatus}
+                                  verifying={isVerifying}
+                                />
                               </div>
                             </div>
 
@@ -1356,10 +1250,7 @@ export function DetectionRulesView() {
                               </div>
 
                               <div className="flex items-center gap-2 shrink-0">
-                                <span className={ACTION_META[r.action].className}>
-                                  {ACTION_META[r.action].shortLabel}
-                                </span>
-                                <span className="text-slate-300 dark:text-slate-700">·</span>
+                                <ActionBadge action={r.action} />
                                 <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                                   命中 {r.triggeredCount} 次
                                 </span>
@@ -1427,10 +1318,10 @@ export function DetectionRulesView() {
 
                 {/* 展示方式 3：分栏研判 */}
                 {displayStyle === 'split' && (
-                  <div className="grid grid-cols-1 lg:grid-cols-[380px_minmax(0,1fr)] divide-y lg:divide-y-0 lg:divide-x divide-slate-200/80 dark:divide-white/[0.08]">
+                  <div className="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-[minmax(420px,520px)_minmax(0,1fr)] divide-y xl:divide-y-0 xl:divide-x divide-slate-200/80 dark:divide-white/[0.08]">
                     {/* 左侧规则队列 */}
-                    <div className="flex flex-col">
-                      <div className="px-4 py-2.5 border-b border-slate-100 dark:border-white/[0.06] bg-slate-50/60 dark:bg-white/[0.02] flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                    <div className="flex flex-col min-h-0 min-w-0 bg-slate-50/35 dark:bg-white/[0.015]">
+                      <div className="shrink-0 px-4 py-2.5 border-b border-slate-100 dark:border-white/[0.06] bg-white/70 dark:bg-white/[0.03] flex items-center justify-between gap-3 text-[11px] text-slate-500 dark:text-slate-400">
                         <button
                           type="button"
                           onClick={togglePageRuleSelection}
@@ -1451,10 +1342,10 @@ export function DetectionRulesView() {
                           </span>
                           <span>全选本页</span>
                         </button>
-                        <span>点选左侧规则在右侧查看指引与验证</span>
+                        <span className="hidden sm:inline truncate">点选规则查看右侧指引</span>
                       </div>
 
-                      <div className="divide-y divide-slate-100 dark:divide-white/[0.06] max-h-[640px] overflow-y-auto workspace-scroll">
+                      <div className="flex-1 min-h-0 divide-y divide-slate-100/90 dark:divide-white/[0.055] overflow-y-auto workspace-scroll">
                         {paginatedRules.map((r) => {
                           const isActive = activeSplitRule?.id === r.id;
                           const isSelected = selectedRuleIds.includes(r.id);
@@ -1466,11 +1357,11 @@ export function DetectionRulesView() {
                             <div
                               key={r.id}
                               onClick={() => setSplitRuleId(r.id)}
-                              className={`px-4 py-3 cursor-pointer transition-colors space-y-1.5 ${
+                              className={`relative px-4 py-3.5 cursor-pointer transition-all space-y-2 ${
                                 isActive
-                                  ? 'bg-violet-50/75 dark:bg-violet-500/[0.12]'
-                                  : 'hover:bg-slate-50/80 dark:hover:bg-white/[0.03]'
-                              } ${isDisabled && !isActive ? 'opacity-65' : ''}`}
+                                  ? 'bg-violet-50/90 dark:bg-violet-500/[0.12]'
+                                  : 'hover:bg-white/80 dark:hover:bg-white/[0.035]'
+                              } ${isDisabled && !isActive ? 'opacity-60' : ''}`}
                             >
                               <div className="flex items-start justify-between gap-2">
                                 <div className="flex items-start gap-2.5 min-w-0">
@@ -1493,54 +1384,34 @@ export function DetectionRulesView() {
                                   >
                                     {isSelected && <Check className="w-2.5 h-2.5" />}
                                   </button>
-                                  <h3
-                                    className={`text-[13px] font-semibold leading-snug truncate ${
-                                      isActive
-                                        ? 'text-violet-700 dark:text-violet-300'
-                                        : 'text-slate-900 dark:text-white'
-                                    }`}
-                                  >
-                                    {r.name}
-                                  </h3>
+                                  <div className="min-w-0 space-y-1.5">
+                                    <h3
+                                      className={`text-[13px] font-semibold leading-snug line-clamp-2 ${
+                                        isActive
+                                          ? 'text-violet-700 dark:text-violet-300'
+                                          : 'text-slate-900 dark:text-white'
+                                      }`}
+                                    >
+                                      {r.name}
+                                    </h3>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <CveChip cve={r.cve} />
+                                      <ActionBadge action={r.action} />
+                                      <VerifyIndicator
+                                        status={r.verifyStatus}
+                                        verifying={isVerifying}
+                                      />
+                                    </div>
+                                    <div className="font-mono text-[11.5px] tabular-nums text-slate-600 dark:text-slate-300 truncate">
+                                      <span>{r.srcIp}</span>
+                                      <span className="mx-1.5 text-slate-300 dark:text-slate-600">→</span>
+                                      <span className="text-slate-900 dark:text-slate-100">
+                                        {r.dstIp}:{r.dstPort}
+                                      </span>
+                                    </div>
+                                  </div>
                                 </div>
-                                <span
-                                  className={`text-[11px] shrink-0 whitespace-nowrap ${
-                                    r.status === 'enabled'
-                                      ? 'text-emerald-600 dark:text-emerald-400 font-medium'
-                                      : 'text-slate-400'
-                                  }`}
-                                >
-                                  {r.status === 'enabled' ? '启用' : '停用'}
-                                </span>
-                              </div>
-
-                              <div className="pl-6.5 flex items-center justify-between gap-2 text-[11.5px]">
-                                <div className="flex items-center gap-1.5 min-w-0">
-                                  <span className="font-mono text-violet-600 dark:text-violet-400 truncate">
-                                    {r.cve}
-                                  </span>
-                                  <span className="text-slate-300 dark:text-slate-700">·</span>
-                                  <span className={ACTION_META[r.action].className}>
-                                    {r.action}
-                                  </span>
-                                </div>
-                                <span
-                                  className={
-                                    isVerifying
-                                      ? 'text-violet-600 dark:text-violet-400'
-                                      : verifyMeta.className
-                                  }
-                                >
-                                  {isVerifying ? '验证中...' : verifyMeta.label}
-                                </span>
-                              </div>
-
-                              <div className="pl-6.5 font-mono text-[11.5px] tabular-nums text-slate-600 dark:text-slate-300 truncate">
-                                <span>{r.srcIp}</span>
-                                <span className="mx-1.5 text-slate-300 dark:text-slate-600">→</span>
-                                <span className="text-slate-900 dark:text-slate-100">
-                                  {r.dstIp}:{r.dstPort}
-                                </span>
+                                <StatusIndicator enabled={r.status === 'enabled'} />
                               </div>
                             </div>
                           );
@@ -1550,19 +1421,19 @@ export function DetectionRulesView() {
 
                     {/* 右侧实时详情、配置指引与验证工作台 */}
                     {activeSplitRule && (
-                      <div className="p-5 space-y-5 bg-white dark:bg-transparent">
+                      <div className="min-h-0 min-w-0 xl:h-full overflow-y-auto workspace-scroll p-4 sm:p-5 lg:p-6 space-y-5 bg-gradient-to-b from-white via-white to-slate-50/40 dark:from-transparent dark:via-transparent dark:to-white/[0.015]">
                         <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-200/80 dark:border-white/[0.08]">
-                          <div className="space-y-1 min-w-0">
-                            <h3 className="text-[16px] font-semibold text-slate-900 dark:text-white">
+                          <div className="space-y-1.5 min-w-0">
+                            <h3 className="text-[16px] sm:text-[17px] font-semibold tracking-tight text-slate-900 dark:text-white font-display">
                               {activeSplitRule.name}
                             </h3>
-                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                            <p className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-x-1.5 gap-y-1">
                               <span className="font-mono">{activeSplitRule.id}</span>
-                              <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
+                              <span className="text-slate-300 dark:text-slate-600">·</span>
                               <span className="font-mono text-violet-600 dark:text-violet-400">
                                 {activeSplitRule.cve}
                               </span>
-                              <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
+                              <span className="text-slate-300 dark:text-slate-600">·</span>
                               <span>{activeSplitRule.vulnName}</span>
                             </p>
                           </div>
@@ -1600,32 +1471,28 @@ export function DetectionRulesView() {
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pb-4 border-b border-slate-100 dark:border-white/[0.06] text-xs">
-                          <div>
-                            <span className="text-[11px] text-slate-400">处置动作</span>
-                            <p className={`mt-1 ${ACTION_META[activeSplitRule.action].className}`}>
-                              {ACTION_META[activeSplitRule.action].label}
-                            </p>
+                        <div className="grid grid-cols-2 xl:grid-cols-4 gap-x-4 gap-y-3 pb-4 border-b border-slate-100 dark:border-white/[0.06]">
+                          <div className="min-w-0 space-y-1.5">
+                            <div className="h-4 text-[11px] leading-4 text-slate-400">处置动作</div>
+                            <ActionBadge action={activeSplitRule.action} size="md" />
                           </div>
-                          <div>
-                            <span className="text-[11px] text-slate-400">运行 / 验证态</span>
-                            <p className="mt-1 font-medium text-slate-800 dark:text-slate-100">
-                              {activeSplitRule.status === 'enabled' ? '启用中' : '已停用'} ·{' '}
-                              <span className={VERIFY_META[activeSplitRule.verifyStatus].className}>
-                                {VERIFY_META[activeSplitRule.verifyStatus].label}
-                              </span>
-                            </p>
+                          <div className="min-w-0 space-y-1.5">
+                            <div className="h-4 text-[11px] leading-4 text-slate-400">运行状态</div>
+                            <StatusIndicator
+                              enabled={activeSplitRule.status === 'enabled'}
+                              size="md"
+                            />
                           </div>
-                          <div>
-                            <span className="text-[11px] text-slate-400">源 → 目标 IP:端口</span>
-                            <p className="mt-1 font-mono text-slate-800 dark:text-slate-100 tabular-nums">
-                              {activeSplitRule.srcIp} → {activeSplitRule.dstIp}:{activeSplitRule.dstPort}
-                            </p>
+                          <div className="min-w-0 space-y-1.5">
+                            <div className="h-4 text-[11px] leading-4 text-slate-400">验证结果</div>
+                            <VerifyIndicator status={activeSplitRule.verifyStatus} size="md" />
                           </div>
-                          <div>
-                            <span className="text-[11px] text-slate-400">更新时间</span>
-                            <p className="mt-1 font-mono text-slate-700 dark:text-slate-200 tabular-nums">
-                              {activeSplitRule.updatedAt}
+                          <div className="min-w-0 space-y-1.5">
+                            <div className="h-4 text-[11px] leading-4 text-slate-400">源 → 目标</div>
+                            <p className="font-mono text-[12px] leading-6 text-slate-800 dark:text-slate-100 tabular-nums break-all">
+                              {activeSplitRule.srcIp}
+                              <span className="mx-1 text-slate-300 dark:text-slate-600">→</span>
+                              {activeSplitRule.dstIp}:{activeSplitRule.dstPort}
                             </p>
                           </div>
                         </div>
@@ -1680,20 +1547,24 @@ export function DetectionRulesView() {
               </div>
     );
 
-    if (standalone && displayStyle === 'cards') {
+    if (false) {
       return <div className="space-y-4">{innerContent}</div>;
     }
-    return <div className={surfaceClass}>{innerContent}</div>;
+    return (
+      <div className={`${surfaceClass} ${standalone ? '' : 'flex flex-col flex-1 min-h-0'}`.trim()}>
+        {innerContent}
+      </div>
+    );
   };
 
   const renderCustomMainBody = (standalone = false) => {
     const surfaceClass = standalone
-      ? 'rounded-2xl bg-white/88 dark:bg-[#172136]/82 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_8px_24px_-14px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_10px_28px_-16px_rgba(0,0,0,0.65)] overflow-hidden'
+      ? 'rounded-[20px] bg-white/90 dark:bg-[#172136]/86 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_12px_32px_-18px_rgba(15,23,42,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_14px_36px_-18px_rgba(0,0,0,0.7)] overflow-hidden'
       : '';
 
     if (filteredCustomRules.length === 0) {
       return (
-        <div className={`${surfaceClass} py-12 px-6`}>
+        <div className={`${surfaceClass} ${standalone ? '' : 'flex-1 min-h-0'} py-12 px-6 flex items-center justify-center`}>
           <AegisEmptyState
             variant="inline"
             title="暂无匹配的自定义处置规则"
@@ -1715,9 +1586,9 @@ export function DetectionRulesView() {
     const paginationBar = (
       <div
         className={
-          standalone && displayStyle === 'cards'
+          false
             ? 'rounded-xl bg-white/88 dark:bg-[#172136]/82 border border-slate-200/85 dark:border-white/[0.09] px-5 py-3'
-            : 'px-5 py-3 border-t border-slate-200/75 dark:border-white/[0.07]'
+            : 'shrink-0 px-5 py-3 border-t border-slate-200/75 dark:border-white/[0.07]'
         }
       >
         <AegisPagination
@@ -1737,10 +1608,10 @@ export function DetectionRulesView() {
     );
 
     const innerContent = (
-      <div>
+      <div className="flex flex-col flex-1 min-h-0">
         {/* 展示方式 1：标准表格 */}
         {displayStyle === 'table' && (
-                  <div className="overflow-x-auto workspace-scroll">
+                  <div className="flex-1 min-h-0 overflow-auto workspace-scroll">
                     <table className="w-full text-left border-collapse min-w-[920px]">
                       <thead>
                         <tr className="h-10 border-b border-slate-200/80 dark:border-white/[0.07] bg-slate-50/75 dark:bg-white/[0.025] text-xs font-medium tracking-[0.01em] text-slate-500 dark:text-slate-400 select-none">
@@ -1814,19 +1685,14 @@ export function DetectionRulesView() {
                             </td>
 
                             <td className="px-3 align-middle whitespace-nowrap">
-                              <span className={`text-xs ${CUSTOM_POLICY_TYPE_META[r.policyType].className}`}>
-                                {CUSTOM_POLICY_TYPE_META[r.policyType].label}
-                              </span>
+                              <PolicyTypeBadge type={r.policyType} />
                             </td>
 
                             <td className="px-3 align-middle whitespace-nowrap">
-                              <span className="text-xs text-slate-600 dark:text-slate-300">
-                                <span className="font-mono uppercase">{r.protocol}</span>
-                                <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
-                                <span className={ACTION_META[r.action].className}>
-                                  {r.action === 'BLOCK' ? '拒绝' : r.action === 'ALERT' ? '告警' : '允许'}
-                                </span>
-                              </span>
+                              <div className="inline-flex items-center gap-1.5">
+                                <ProtocolBadge protocol={r.protocol} />
+                                <ActionBadge action={r.action} />
+                              </div>
                             </td>
 
                             <td className="px-3 align-middle text-right whitespace-nowrap">
@@ -1876,7 +1742,7 @@ export function DetectionRulesView() {
                 )}
 
                 {/* 展示方式 2：独立卡片 */}
-                {displayStyle === 'cards' && (
+                {false && (
                   <div
                     className={
                       standalone
@@ -1912,13 +1778,7 @@ export function DetectionRulesView() {
                               </p>
                             </div>
 
-                            <span
-                              className={`text-xs shrink-0 whitespace-nowrap ${
-                                CUSTOM_POLICY_TYPE_META[r.policyType].className
-                              }`}
-                            >
-                              {CUSTOM_POLICY_TYPE_META[r.policyType].label}
-                            </span>
+                            <PolicyTypeBadge type={r.policyType} />
                           </div>
 
                           <div className="pt-2.5 border-t border-slate-100 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1946,13 +1806,10 @@ export function DetectionRulesView() {
                               </span>
                             </div>
 
-                            <span className="text-xs text-slate-600 dark:text-slate-300 shrink-0">
-                              <span className="font-mono uppercase">{r.protocol}</span>
-                              <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
-                              <span className={ACTION_META[r.action].className}>
-                                {ACTION_META[r.action].shortLabel}
-                              </span>
-                            </span>
+                            <div className="inline-flex items-center gap-1.5 shrink-0">
+                              <ProtocolBadge protocol={r.protocol} />
+                              <ActionBadge action={r.action} />
+                            </div>
                           </div>
                         </div>
 
@@ -1996,65 +1853,54 @@ export function DetectionRulesView() {
 
                 {/* 展示方式 3：分栏研判 */}
                 {displayStyle === 'split' && (
-                  <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)] divide-y lg:divide-y-0 lg:divide-x divide-slate-200/80 dark:divide-white/[0.08]">
+                  <div className="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-[minmax(420px,500px)_minmax(0,1fr)] divide-y xl:divide-y-0 xl:divide-x divide-slate-200/80 dark:divide-white/[0.08]">
                     {/* 左侧策略队列 */}
-                    <div className="flex flex-col">
-                      <div className="px-4 py-2.5 border-b border-slate-100 dark:border-white/[0.06] bg-slate-50/60 dark:bg-white/[0.02] flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                        <span>共 {paginatedCustomRules.length} 条（本页）</span>
-                        <span>点选左侧规则查看详情与轨迹</span>
+                    <div className="flex flex-col min-h-0 min-w-0 bg-slate-50/35 dark:bg-white/[0.015]">
+                      <div className="shrink-0 px-4 py-2.5 border-b border-slate-100 dark:border-white/[0.06] bg-white/70 dark:bg-white/[0.03] flex items-center justify-between gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span>本页 {paginatedCustomRules.length} 条</span>
+                        <span className="hidden sm:inline truncate">点选查看详情与轨迹</span>
                       </div>
 
-                      <div className="divide-y divide-slate-100 dark:divide-white/[0.06] max-h-[600px] overflow-y-auto workspace-scroll">
+                      <div className="flex-1 min-h-0 divide-y divide-slate-100/90 dark:divide-white/[0.055] overflow-y-auto workspace-scroll">
                         {paginatedCustomRules.map((r) => {
                           const isActive = activeSplitCustomRule?.id === r.id;
                           return (
                             <div
                               key={r.id}
                               onClick={() => setSplitCustomId(r.id)}
-                              className={`px-4 py-3 cursor-pointer transition-colors space-y-1.5 ${
+                              className={`relative px-4 py-3.5 cursor-pointer transition-all space-y-2 ${
                                 isActive
-                                  ? 'bg-violet-50/75 dark:bg-violet-500/[0.12]'
-                                  : 'hover:bg-slate-50/80 dark:hover:bg-white/[0.03]'
+                                  ? 'bg-violet-50/90 dark:bg-violet-500/[0.12]'
+                                  : 'hover:bg-white/80 dark:hover:bg-white/[0.035]'
                               }`}
                             >
                               <div className="flex items-start justify-between gap-2">
-                                <h3
-                                  className={`text-[13px] font-semibold leading-snug truncate ${
-                                    isActive
-                                      ? 'text-violet-700 dark:text-violet-300'
-                                      : 'text-slate-900 dark:text-white'
-                                  }`}
-                                >
-                                  {r.name}
-                                </h3>
-                                <span
-                                  className={`text-[11px] shrink-0 whitespace-nowrap ${
-                                    CUSTOM_POLICY_TYPE_META[r.policyType].className
-                                  }`}
-                                >
-                                  {CUSTOM_POLICY_TYPE_META[r.policyType].label}
-                                </span>
-                              </div>
-
-                              <div className="flex items-center justify-between gap-2 text-[11.5px]">
-                                <span className="text-slate-400 dark:text-slate-500 truncate">
-                                  {r.source}
-                                </span>
-                                <span className="shrink-0">
-                                  <span className="font-mono uppercase text-slate-500">
-                                    {r.protocol}
-                                  </span>
-                                  <span className="mx-1 text-slate-300 dark:text-slate-700">·</span>
-                                  <span className={ACTION_META[r.action].className}>{r.action}</span>
-                                </span>
-                              </div>
-
-                              <div className="font-mono text-[11.5px] tabular-nums text-slate-600 dark:text-slate-300 truncate">
-                                <span>{r.srcIp}</span>
-                                <span className="mx-1.5 text-slate-300 dark:text-slate-600">→</span>
-                                <span>
-                                  {r.dstIp}:{r.dstPort}
-                                </span>
+                                <div className="min-w-0 space-y-1.5">
+                                  <h3
+                                    className={`text-[13px] font-semibold leading-snug line-clamp-2 ${
+                                      isActive
+                                        ? 'text-violet-700 dark:text-violet-300'
+                                        : 'text-slate-900 dark:text-white'
+                                    }`}
+                                  >
+                                    {r.name}
+                                  </h3>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-[11px] text-slate-400 dark:text-slate-500 truncate max-w-[10rem]">
+                                      {r.source}
+                                    </span>
+                                    <ProtocolBadge protocol={r.protocol} />
+                                    <ActionBadge action={r.action} />
+                                  </div>
+                                  <div className="font-mono text-[11.5px] tabular-nums text-slate-600 dark:text-slate-300 truncate">
+                                    <span>{r.srcIp}</span>
+                                    <span className="mx-1.5 text-slate-300 dark:text-slate-600">→</span>
+                                    <span>
+                                      {r.dstIp}:{r.dstPort}
+                                    </span>
+                                  </div>
+                                </div>
+                                <PolicyTypeBadge type={r.policyType} />
                               </div>
                             </div>
                           );
@@ -2064,7 +1910,7 @@ export function DetectionRulesView() {
 
                     {/* 右侧实时详情与轨迹 */}
                     {activeSplitCustomRule && (
-                      <div className="p-5 space-y-5 bg-white dark:bg-transparent">
+                      <div className="min-h-0 min-w-0 xl:h-full overflow-y-auto workspace-scroll p-4 sm:p-5 lg:p-6 space-y-5 bg-gradient-to-b from-white via-white to-slate-50/40 dark:from-transparent dark:via-transparent dark:to-white/[0.015]">
                         <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-200/80 dark:border-white/[0.08]">
                           <div className="space-y-1 min-w-0">
                             <h3 className="text-[16px] font-semibold text-slate-900 dark:text-white">
@@ -2103,39 +1949,28 @@ export function DetectionRulesView() {
                           </div>
                         </div>
 
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pb-4 border-b border-slate-100 dark:border-white/[0.06] text-xs">
-                          <div>
-                            <span className="text-[11px] text-slate-400">策略类型</span>
-                            <p
-                              className={`mt-1 ${
-                                CUSTOM_POLICY_TYPE_META[activeSplitCustomRule.policyType].className
-                              }`}
-                            >
-                              {CUSTOM_POLICY_TYPE_META[activeSplitCustomRule.policyType].label}
-                            </p>
+                        <div className="grid grid-cols-2 xl:grid-cols-4 gap-x-4 gap-y-3 pb-4 border-b border-slate-100 dark:border-white/[0.06]">
+                          <div className="min-w-0 space-y-1.5">
+                            <div className="h-4 text-[11px] leading-4 text-slate-400">策略类型</div>
+                            <PolicyTypeBadge type={activeSplitCustomRule.policyType} size="md" />
                           </div>
-                          <div>
-                            <span className="text-[11px] text-slate-400">协议 / 动作</span>
-                            <p className="mt-1">
-                              <span className="font-mono uppercase font-medium text-slate-800 dark:text-slate-100">
-                                {activeSplitCustomRule.protocol}
-                              </span>
-                              <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
-                              <span className={ACTION_META[activeSplitCustomRule.action].className}>
-                                {ACTION_META[activeSplitCustomRule.action].shortLabel}
-                              </span>
-                            </p>
+                          <div className="min-w-0 space-y-1.5">
+                            <div className="h-4 text-[11px] leading-4 text-slate-400">协议 / 动作</div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <ProtocolBadge protocol={activeSplitCustomRule.protocol} size="md" />
+                              <ActionBadge action={activeSplitCustomRule.action} size="md" />
+                            </div>
                           </div>
-                          <div>
-                            <span className="text-[11px] text-slate-400">源 → 目标 IP:端口</span>
-                            <p className="mt-1 font-mono text-slate-800 dark:text-slate-100 tabular-nums">
+                          <div className="min-w-0 space-y-1.5">
+                            <div className="h-4 text-[11px] leading-4 text-slate-400">源 → 目标</div>
+                            <p className="font-mono text-[12px] leading-6 text-slate-800 dark:text-slate-100 tabular-nums break-all">
                               {activeSplitCustomRule.srcIp} → {activeSplitCustomRule.dstIp}:
                               {activeSplitCustomRule.dstPort}
                             </p>
                           </div>
-                          <div>
-                            <span className="text-[11px] text-slate-400">更新时间</span>
-                            <p className="mt-1 font-mono text-slate-700 dark:text-slate-200 tabular-nums">
+                          <div className="min-w-0 space-y-1.5">
+                            <div className="h-4 text-[11px] leading-4 text-slate-400">更新时间</div>
+                            <p className="font-mono text-[12px] leading-6 text-slate-700 dark:text-slate-200 tabular-nums">
                               {activeSplitCustomRule.updatedAt}
                             </p>
                           </div>
@@ -2181,175 +2016,61 @@ export function DetectionRulesView() {
       </div>
     );
 
-    if (standalone && displayStyle === 'cards') {
+    if (false) {
       return <div className="space-y-4">{innerContent}</div>;
     }
-    return <div className={surfaceClass}>{innerContent}</div>;
+    return (
+      <div className={`${surfaceClass} ${standalone ? '' : 'flex flex-col flex-1 min-h-0'}`.trim()}>
+        {innerContent}
+      </div>
+    );
   };
 
-  const sidebarCurrentLabel = useMemo(() => {
-    if (activeTab === 'rules') {
-      if (verifyFilter === 'need_verify') return '威胁检测规则 · 待验证 / 异常';
-      if (actionFilter === 'BLOCK') return '威胁检测规则 · 拒绝拦截（BLOCK）';
-      if (actionFilter === 'ALERT') return '威胁检测规则 · 仅告警（ALERT）';
-      if (actionFilter === 'PASS') return '威胁检测规则 · 允许放行（PASS）';
-      return '威胁检测规则 · 全部检测规则';
-    }
-    if (customTypeFilter === 'ban_src_ip') return '自定义规则 · 封禁源 IP';
-    if (customTypeFilter === 'isolate_dst_host') return '自定义规则 · 隔离受害主机';
-    if (customTypeFilter === 'custom') return '自定义规则 · 自定义特征';
-    return '自定义规则 · 全部自定义规则';
-  }, [activeTab, actionFilter, verifyFilter, customTypeFilter]);
-
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title="检测规则库"
-        subtitle="威胁检测规则、联动生成的封禁/隔离自定义规则与模拟流量验证闭环"
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {renderLayoutModeSwitcher()}
-            <AegisButton
-              variant={supplementedFeedbackCount > 0 ? 'subtle' : 'default'}
-              leftIcon={<MessageSquareText className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />}
-              onClick={() => setFeedbackDrawerOpen(true)}
-            >
-              {supplementedFeedbackCount > 0
-                ? `厂商反馈 · ${supplementedFeedbackCount} 待导入`
-                : `厂商反馈 · ${vendorFeedbacks.length}`}
-            </AegisButton>
-            <AegisButton
-              variant="default"
-              leftIcon={<History className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />}
-              onClick={() => setAuditDrawerOpen(true)}
-            >
-              变更日志 · {ruleAudits.length}
-            </AegisButton>
-          </div>
-        }
-      />
+    <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1 lg:overflow-hidden">
+      {/* 极简页头：与资产列表等页面保持一致 */}
+      <div className="flex shrink-0 flex-wrap items-end justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-slate-800">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white font-display">
+            检测规则库
+          </h1>
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            威胁检测规则、联动封禁/隔离策略与模拟流量验证闭环
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <AegisButton
+            variant="ghost"
+            size="table"
+            leftIcon={
+              kpiCollapsed ? (
+                <ChevronDown className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronUp className="w-3.5 h-3.5" />
+              )
+            }
+            onClick={() => setKpiCollapsed((prev) => !prev)}
+          >
+            {kpiCollapsed ? '展开概览' : '收起概览'}
+          </AegisButton>
+          <AegisButton
+            variant="default"
+            size="table"
+            leftIcon={<History className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />}
+            onClick={() => setAuditDrawerOpen(true)}
+          >
+            变更日志 · {ruleAudits.length}
+          </AegisButton>
+        </div>
+      </div>
 
-      {/* ==================== 布局 1：经典框式（保留现有统一毛玻璃工作台） ==================== */}
-      {layoutMode === 'boxed' && (
-        <section className="rounded-2xl bg-white/88 dark:bg-[#172136]/82 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_8px_24px_-14px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_10px_28px_-16px_rgba(0,0,0,0.65)] overflow-hidden">
-          <div className="px-5 pt-2 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 dark:border-white/[0.08]">
-            <AegisTabs
-              variant="underline"
-              value={activeTab}
-              onChange={(tab) => setActiveTab(tab)}
-              ariaLabel="检测规则库视角切换"
-              className="!border-b-0"
-              items={[
-                { id: 'rules', label: '威胁检测规则', count: rules.length },
-                { id: 'custom', label: '自定义规则', count: customRules.length },
-              ]}
-            />
-
-            {activeTab === 'rules' ? (
-              <div className="pb-2 flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
-                <span className="tabular-nums">
-                  启用{' '}
-                  <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                    {ruleStats.enabledCount}
-                  </span>{' '}
-                  / {rules.length}
-                </span>
-                <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
-                  ·
-                </span>
-                <span className="tabular-nums">
-                  拦截策略{' '}
-                  <span className="font-mono font-semibold text-slate-800 dark:text-slate-200">
-                    {ruleStats.blockCount}
-                  </span>
-                </span>
-                <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
-                  ·
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setVerifyFilter((prev) => (prev === 'need_verify' ? 'all' : 'need_verify'))
-                  }
-                  className={`tabular-nums transition-colors ${
-                    verifyFilter === 'need_verify'
-                      ? 'text-amber-700 dark:text-amber-300 font-semibold underline underline-offset-4'
-                      : 'hover:text-slate-800 dark:hover:text-slate-200'
-                  }`}
-                >
-                  待验证/异常{' '}
-                  <span
-                    className={`font-mono font-semibold ${
-                      ruleStats.needVerifyCount > 0
-                        ? 'text-amber-600 dark:text-amber-400'
-                        : 'text-slate-700 dark:text-slate-300'
-                    }`}
-                  >
-                    {ruleStats.needVerifyCount}
-                  </span>
-                </button>
-                <span aria-hidden="true" className="hidden md:inline text-slate-300 dark:text-slate-600">
-                  ·
-                </span>
-                <span className="hidden md:inline font-mono tabular-nums text-slate-400 dark:text-slate-500">
-                  累计命中 {ruleStats.totalTriggered} 次
-                </span>
-              </div>
-            ) : (
-              <div className="pb-2 flex flex-wrap items-center gap-3">
-                <span className="hidden md:inline text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                  封禁{' '}
-                  <span className="font-mono font-medium text-slate-700 dark:text-slate-200">
-                    {customStats.banCount}
-                  </span>
-                  <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
-                  隔离{' '}
-                  <span className="font-mono font-medium text-slate-700 dark:text-slate-200">
-                    {customStats.isolateCount}
-                  </span>
-                  <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
-                  特征{' '}
-                  <span className="font-mono font-medium text-slate-700 dark:text-slate-200">
-                    {customStats.featureCount}
-                  </span>
-                </span>
-                <AegisButton
-                  variant="primary"
-                  leftIcon={<Plus className="w-3.5 h-3.5" />}
-                  onClick={openCreateCustomModal}
-                >
-                  新增自定义规则
-                </AegisButton>
-              </div>
-            )}
-          </div>
-
-          {activeTab === 'rules' ? (
-            <div>
-              <div className="px-5 py-3 bg-slate-50/55 dark:bg-white/[0.02] border-b border-slate-200/75 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-3">
-                {renderRulesFilterControls()}
-                {renderDisplayStyleSwitcher()}
-              </div>
-              {renderRulesBatchBar(false)}
-              {renderRulesMainBody(false)}
-            </div>
-          ) : (
-            <div>
-              <div className="px-5 py-3 bg-slate-50/55 dark:bg-white/[0.02] border-b border-slate-200/75 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-3">
-                {renderCustomFilterControls()}
-                {renderDisplayStyleSwitcher()}
-              </div>
-              {renderCustomMainBody(false)}
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* ==================== 布局 2：方案A · 开放分层（去大框 + 态势概览条 + 独立数据主区） ==================== */}
-      {layoutMode === 'layered' && (
-        <div className="space-y-4">
-          {/* 第 1 层：4 格可点击态势概览条 */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      {/* 顶部 4 指标概览：与资产列表等页面统一，默认收起为单行摘要条 */}
+      {kpiCollapsed ? (
+        <section
+          aria-label="检测规则概览收起摘要"
+          className="shrink-0 rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
+        >
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
             <button
               type="button"
               onClick={() => {
@@ -2357,24 +2078,25 @@ export function DetectionRulesView() {
                 setActionFilter('all');
                 setVerifyFilter('all');
               }}
-              className={`rounded-xl px-4 py-3.5 text-left border transition-all ${
+              className={`inline-flex items-center gap-1.5 transition-colors ${
                 activeTab === 'rules' && actionFilter === 'all' && verifyFilter === 'all'
-                  ? 'bg-white dark:bg-[#19243b] border-violet-400/80 dark:border-violet-500/50 shadow-[0_6px_18px_-12px_rgba(124,58,237,0.35)]'
-                  : 'bg-white/80 dark:bg-[#172136]/75 border-slate-200/85 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.16]'
+                  ? 'text-violet-600 dark:text-violet-400 font-semibold'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                威胁检测规则
-              </p>
-              <div className="mt-1.5 flex items-baseline justify-between gap-2">
-                <span className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums">
-                  {rules.length}
-                </span>
-                <span className="text-[11px] text-emerald-600 dark:text-emerald-400 tabular-nums">
-                  启用 {ruleStats.enabledCount} / 停用 {rules.length - ruleStats.enabledCount}
-                </span>
-              </div>
+              <Shield className="w-3.5 h-3.5 text-violet-500 shrink-0" />
+              <span>威胁检测规则</span>
+              <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
+                {rules.length}
+              </strong>
+              <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400">
+                (启用 {ruleStats.enabledCount})
+              </span>
             </button>
+
+            <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">
+              |
+            </span>
 
             <button
               type="button"
@@ -2383,24 +2105,25 @@ export function DetectionRulesView() {
                 setActionFilter((prev) => (prev === 'BLOCK' ? 'all' : 'BLOCK'));
                 setVerifyFilter('all');
               }}
-              className={`rounded-xl px-4 py-3.5 text-left border transition-all ${
+              className={`inline-flex items-center gap-1.5 transition-colors ${
                 activeTab === 'rules' && actionFilter === 'BLOCK'
-                  ? 'bg-white dark:bg-[#19243b] border-rose-400/80 dark:border-rose-500/50 shadow-[0_6px_18px_-12px_rgba(225,29,72,0.28)]'
-                  : 'bg-white/80 dark:bg-[#172136]/75 border-slate-200/85 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.16]'
+                  ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                BLOCK 强制拦截
-              </p>
-              <div className="mt-1.5 flex items-baseline justify-between gap-2">
-                <span className="font-mono text-2xl font-semibold text-rose-600 dark:text-rose-400 tabular-nums">
-                  {ruleStats.blockCount}
-                </span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                  累计命中 {ruleStats.totalTriggered} 次
-                </span>
-              </div>
+              <Ban className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+              <span>拒绝处置</span>
+              <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
+                {ruleStats.blockCount}
+              </strong>
+              <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                (命中 {ruleStats.totalTriggered})
+              </span>
             </button>
+
+            <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">
+              |
+            </span>
 
             <button
               type="button"
@@ -2409,30 +2132,28 @@ export function DetectionRulesView() {
                 setActionFilter('all');
                 setVerifyFilter((prev) => (prev === 'need_verify' ? 'all' : 'need_verify'));
               }}
-              className={`rounded-xl px-4 py-3.5 text-left border transition-all ${
+              className={`inline-flex items-center gap-1.5 transition-colors ${
                 activeTab === 'rules' && verifyFilter === 'need_verify'
-                  ? 'bg-white dark:bg-[#19243b] border-amber-400/80 dark:border-amber-500/50 shadow-[0_6px_18px_-12px_rgba(217,119,6,0.28)]'
-                  : 'bg-white/80 dark:bg-[#172136]/75 border-slate-200/85 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.16]'
+                  ? 'text-amber-600 dark:text-amber-400 font-semibold'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                待验证 / 异常规则
-              </p>
-              <div className="mt-1.5 flex items-baseline justify-between gap-2">
-                <span
-                  className={`font-mono text-2xl font-semibold tabular-nums ${
-                    ruleStats.needVerifyCount > 0
-                      ? 'text-amber-600 dark:text-amber-400'
-                      : 'text-emerald-600 dark:text-emerald-400'
-                  }`}
-                >
-                  {ruleStats.needVerifyCount}
-                </span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                  点击快速筛选待测项
-                </span>
-              </div>
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+              <span>待验证 / 异常</span>
+              <strong
+                className={`font-mono text-sm tabular-nums ${
+                  ruleStats.needVerifyCount > 0
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
+                {ruleStats.needVerifyCount}
+              </strong>
             </button>
+
+            <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">
+              |
+            </span>
 
             <button
               type="button"
@@ -2440,393 +2161,274 @@ export function DetectionRulesView() {
                 setActiveTab('custom');
                 setCustomTypeFilter('all');
               }}
-              className={`rounded-xl px-4 py-3.5 text-left border transition-all ${
+              className={`inline-flex items-center gap-1.5 transition-colors ${
                 activeTab === 'custom'
-                  ? 'bg-white dark:bg-[#19243b] border-violet-400/80 dark:border-violet-500/50 shadow-[0_6px_18px_-12px_rgba(124,58,237,0.35)]'
-                  : 'bg-white/80 dark:bg-[#172136]/75 border-slate-200/85 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.16]'
+                  ? 'text-violet-600 dark:text-violet-400 font-semibold'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                自定义防护规则
-              </p>
-              <div className="mt-1.5 flex items-baseline justify-between gap-2">
-                <span className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums">
-                  {customRules.length}
-                </span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                  封禁 {customStats.banCount} · 隔离 {customStats.isolateCount}
-                </span>
-              </div>
+              <Layers className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+              <span>自定义规则</span>
+              <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
+                {customRules.length}
+              </strong>
+              <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                (封禁 {customStats.banCount} · 隔离 {customStats.isolateCount})
+              </span>
             </button>
           </div>
 
-          {/* 第 2 层：画布级开放导航 + 工具栏（不再被外框包裹） */}
-          <div className="pt-1 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div
-                role="tablist"
-                aria-label="规则类别切换"
-                className="inline-flex items-center p-1 rounded-xl bg-slate-200/70 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.08]"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'rules'}
-                  onClick={() => setActiveTab('rules')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    activeTab === 'rules'
-                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  威胁检测规则 · <span className="font-mono tabular-nums">{rules.length}</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'custom'}
-                  onClick={() => setActiveTab('custom')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    activeTab === 'custom'
-                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  自定义规则 · <span className="font-mono tabular-nums">{customRules.length}</span>
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5">
-                {activeTab === 'custom' && (
-                  <AegisButton
-                    variant="primary"
-                    leftIcon={<Plus className="w-3.5 h-3.5" />}
-                    onClick={openCreateCustomModal}
-                  >
-                    新增自定义规则
-                  </AegisButton>
-                )}
-                {renderDisplayStyleSwitcher()}
-              </div>
-            </div>
-
-            <div className="px-4 py-2.5 rounded-xl bg-white/70 dark:bg-[#172136]/60 border border-slate-200/80 dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
-              {activeTab === 'rules' ? renderRulesFilterControls() : renderCustomFilterControls()}
-            </div>
-
-            {activeTab === 'rules' && renderRulesBatchBar(true)}
-          </div>
-
-          {/* 第 3 层：独立数据主区 */}
-          {activeTab === 'rules' ? renderRulesMainBody(true) : renderCustomMainBody(true)}
-        </div>
-      )}
-
-      {/* ==================== 布局 3：方案B · 左侧分类目录 + 右侧专注工作区 ==================== */}
-      {layoutMode === 'sidebar' && (
-        <div className="grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-4 items-start">
-          {/* 左侧目录树 */}
-          <aside className="rounded-2xl bg-white/88 dark:bg-[#172136]/82 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_8px_24px_-14px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_10px_28px_-16px_rgba(0,0,0,0.65)] p-3 space-y-4 lg:sticky lg:top-4">
-            {/* 分组 1：威胁检测规则 */}
-            <div className="space-y-1">
-              <div className="px-2.5 py-1 flex items-center justify-between text-[11px] font-semibold text-slate-400 dark:text-slate-500">
+          <button
+            type="button"
+            onClick={() => setKpiCollapsed(false)}
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 transition-colors shrink-0"
+          >
+            <span>展开指标卡</span>
+            <ChevronDown className="w-3.5 h-3.5" />
+          </button>
+        </section>
+      ) : (
+        <section
+          aria-label="检测规则全局统计概览"
+          className="shrink-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
+        >
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => {
+              setActiveTab('rules');
+              setActionFilter('all');
+              setVerifyFilter('all');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setActiveTab('rules');
+                setActionFilter('all');
+                setVerifyFilter('all');
+              }
+            }}
+            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
+              activeTab === 'rules' && actionFilter === 'all' && verifyFilter === 'all'
+                ? 'border-violet-300/90 dark:border-violet-500/45 shadow-sm'
+                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
+                <Shield className="w-3.5 h-3.5 text-violet-500 shrink-0" />
                 <span>威胁检测规则</span>
-                <span className="font-mono tabular-nums">{rules.length}</span>
-              </div>
-              {[
-                {
-                  label: '全部检测规则',
-                  count: rules.length,
-                  active: activeTab === 'rules' && actionFilter === 'all' && verifyFilter === 'all',
-                  onClick: () => {
-                    setActiveTab('rules');
-                    setActionFilter('all');
-                    setVerifyFilter('all');
-                  },
-                },
-                {
-                  label: '拒绝拦截（BLOCK）',
-                  count: ruleStats.blockCount,
-                  active:
-                    activeTab === 'rules' && actionFilter === 'BLOCK' && verifyFilter === 'all',
-                  onClick: () => {
-                    setActiveTab('rules');
-                    setActionFilter('BLOCK');
-                    setVerifyFilter('all');
-                  },
-                },
-                {
-                  label: '仅告警（ALERT）',
-                  count: ruleStats.alertCount,
-                  active:
-                    activeTab === 'rules' && actionFilter === 'ALERT' && verifyFilter === 'all',
-                  onClick: () => {
-                    setActiveTab('rules');
-                    setActionFilter('ALERT');
-                    setVerifyFilter('all');
-                  },
-                },
-                {
-                  label: '允许放行（PASS）',
-                  count: ruleStats.passCount,
-                  active:
-                    activeTab === 'rules' && actionFilter === 'PASS' && verifyFilter === 'all',
-                  onClick: () => {
-                    setActiveTab('rules');
-                    setActionFilter('PASS');
-                    setVerifyFilter('all');
-                  },
-                },
-                {
-                  label: '待验证 / 异常',
-                  count: ruleStats.needVerifyCount,
-                  warn: ruleStats.needVerifyCount > 0,
-                  active: activeTab === 'rules' && verifyFilter === 'need_verify',
-                  onClick: () => {
-                    setActiveTab('rules');
-                    setActionFilter('all');
-                    setVerifyFilter('need_verify');
-                  },
-                },
-              ].map((item) => (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={item.onClick}
-                  className={`w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-xs transition-colors ${
-                    item.active
-                      ? 'bg-violet-500/[0.11] text-violet-700 dark:text-violet-300 font-semibold'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-white/[0.05]'
-                  }`}
-                >
-                  <span className="truncate">{item.label}</span>
-                  <span
-                    className={`font-mono tabular-nums shrink-0 ${
-                      item.active
-                        ? 'text-violet-700 dark:text-violet-300'
-                        : item.warn
-                        ? 'text-amber-600 dark:text-amber-400 font-semibold'
-                        : 'text-slate-400 dark:text-slate-500'
-                    }`}
-                  >
-                    {item.count}
-                  </span>
-                </button>
-              ))}
+              </span>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">库内规则</span>
             </div>
-
-            {/* 分组 2：自定义规则 */}
-            <div className="pt-3 border-t border-slate-200/75 dark:border-white/[0.07] space-y-1">
-              <div className="px-2.5 py-1 flex items-center justify-between text-[11px] font-semibold text-slate-400 dark:text-slate-500">
-                <span>自定义规则</span>
-                <span className="font-mono tabular-nums">{customRules.length}</span>
-              </div>
-              {[
-                {
-                  label: '全部自定义规则',
-                  count: customRules.length,
-                  active: activeTab === 'custom' && customTypeFilter === 'all',
-                  onClick: () => {
-                    setActiveTab('custom');
-                    setCustomTypeFilter('all');
-                  },
-                },
-                {
-                  label: '封禁源 IP',
-                  count: customStats.banCount,
-                  active: activeTab === 'custom' && customTypeFilter === 'ban_src_ip',
-                  onClick: () => {
-                    setActiveTab('custom');
-                    setCustomTypeFilter('ban_src_ip');
-                  },
-                },
-                {
-                  label: '隔离受害主机',
-                  count: customStats.isolateCount,
-                  active: activeTab === 'custom' && customTypeFilter === 'isolate_dst_host',
-                  onClick: () => {
-                    setActiveTab('custom');
-                    setCustomTypeFilter('isolate_dst_host');
-                  },
-                },
-                {
-                  label: '自定义特征',
-                  count: customStats.featureCount,
-                  active: activeTab === 'custom' && customTypeFilter === 'custom',
-                  onClick: () => {
-                    setActiveTab('custom');
-                    setCustomTypeFilter('custom');
-                  },
-                },
-              ].map((item) => (
-                <button
-                  key={item.label}
-                  type="button"
-                  onClick={item.onClick}
-                  className={`w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-xs transition-colors ${
-                    item.active
-                      ? 'bg-violet-500/[0.11] text-violet-700 dark:text-violet-300 font-semibold'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-white/[0.05]'
-                  }`}
-                >
-                  <span className="truncate">{item.label}</span>
-                  <span
-                    className={`font-mono tabular-nums shrink-0 ${
-                      item.active
-                        ? 'text-violet-700 dark:text-violet-300'
-                        : 'text-slate-400 dark:text-slate-500'
-                    }`}
-                  >
-                    {item.count}
-                  </span>
-                </button>
-              ))}
+            <div className="mt-2 flex items-baseline gap-2">
+              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
+                {rules.length}
+              </strong>
+              <span className="text-xs text-slate-400 dark:text-slate-500">条</span>
             </div>
-
-            {/* 分组 3：协同入口 */}
-            <div className="pt-3 border-t border-slate-200/75 dark:border-white/[0.07] space-y-1">
-              <div className="px-2.5 py-1 text-[11px] font-semibold text-slate-400 dark:text-slate-500">
-                协同与审计
-              </div>
-              <button
-                type="button"
-                onClick={() => setFeedbackDrawerOpen(true)}
-                className="w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-white/[0.05] transition-colors"
-              >
-                <span className="truncate">厂商反馈与补充</span>
-                <span
-                  className={`font-mono tabular-nums shrink-0 ${
-                    supplementedFeedbackCount > 0
-                      ? 'text-violet-600 dark:text-violet-400 font-semibold'
-                      : 'text-slate-400 dark:text-slate-500'
-                  }`}
-                >
-                  {supplementedFeedbackCount > 0
-                    ? `${supplementedFeedbackCount} 待导入`
-                    : vendorFeedbacks.length}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setAuditDrawerOpen(true)}
-                className="w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-white/[0.05] transition-colors"
-              >
-                <span className="truncate">规则变更日志</span>
-                <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
-                  {ruleAudits.length}
-                </span>
-              </button>
+            <div className="mt-2.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              启用 {ruleStats.enabledCount} · 停用 {rules.length - ruleStats.enabledCount}
             </div>
-          </aside>
-
-          {/* 右侧专注工作区 */}
-          <section className="rounded-2xl bg-white/88 dark:bg-[#172136]/82 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_8px_24px_-14px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_10px_28px_-16px_rgba(0,0,0,0.65)] overflow-hidden min-w-0">
-            <div className="px-5 py-3.5 border-b border-slate-200/80 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-baseline gap-2.5 min-w-0">
-                <h2 className="text-[14px] font-semibold text-slate-900 dark:text-white truncate">
-                  {sidebarCurrentLabel}
-                </h2>
-                <span className="text-xs text-slate-400 dark:text-slate-500 font-mono tabular-nums shrink-0">
-                  共 {activeTab === 'rules' ? filteredRules.length : filteredCustomRules.length} 条
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5">
-                {activeTab === 'custom' && (
-                  <AegisButton
-                    variant="primary"
-                    size="table"
-                    leftIcon={<Plus className="w-3.5 h-3.5" />}
-                    onClick={openCreateCustomModal}
-                  >
-                    新增自定义规则
-                  </AegisButton>
-                )}
-                {renderDisplayStyleSwitcher()}
-              </div>
-            </div>
-
-            <div className="px-5 py-3 bg-slate-50/55 dark:bg-white/[0.02] border-b border-slate-200/75 dark:border-white/[0.06]">
-              {activeTab === 'rules' ? renderRulesFilterControls() : renderCustomFilterControls()}
-            </div>
-
-            {activeTab === 'rules' ? (
-              <div>
-                {renderRulesBatchBar(false)}
-                {renderRulesMainBody(false)}
-              </div>
-            ) : (
-              renderCustomMainBody(false)
-            )}
-          </section>
-        </div>
-      )}
-
-      {/* 厂商反馈与规则补充抽屉 */}
-      <AegisDrawer
-        open={feedbackDrawerOpen}
-        onClose={() => setFeedbackDrawerOpen(false)}
-        size="lg"
-        title="厂商反馈与规则补充"
-        subtitle={`共 ${vendorFeedbacks.length} 条记录 · 支持提交无关联规则漏洞申请、误报反馈与一键导入厂商补充规则`}
-      >
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              当厂商补充完成后，点击列表右侧「导入并重新关联」即可直接写入威胁检测规则。
-            </span>
-            <AegisButton
-              variant="primary"
-              leftIcon={<Plus className="w-3.5 h-3.5" />}
-              onClick={() => {
-                setFbVulnName('');
-                setFbCve('');
-                setFbScope('');
-                setFbDesc('');
-                setNewFeedbackOpen(true);
-              }}
-            >
-              提交无规则漏洞反馈
-            </AegisButton>
           </div>
 
-          <AegisTable
-            variant="glass"
-            rowLines={2}
-            columns={feedbackColumns}
-            data={vendorFeedbacks}
-            rowKey={(f) => f.id}
-            rowActions={(f) =>
-              f.status === 'supplemented'
-                ? [
-                    {
-                      id: 'import',
-                      label: '导入并重新关联',
-                      tone: 'primary',
-                      icon: <RefreshCw className="w-3 h-3" />,
-                      onClick: () => {
-                        setImportAction('ALERT');
-                        setImportModalFb(f);
-                      },
-                    },
-                  ]
-                : []
-            }
-          />
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => {
+              setActiveTab('rules');
+              setActionFilter((prev) => (prev === 'BLOCK' ? 'all' : 'BLOCK'));
+              setVerifyFilter('all');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setActiveTab('rules');
+                setActionFilter((prev) => (prev === 'BLOCK' ? 'all' : 'BLOCK'));
+                setVerifyFilter('all');
+              }
+            }}
+            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/50 ${
+              activeTab === 'rules' && actionFilter === 'BLOCK'
+                ? 'border-rose-300/90 dark:border-rose-500/45 shadow-sm'
+                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
+                <Ban className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                <span>强制拒绝</span>
+              </span>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">处置动作</span>
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <strong className="font-mono text-2xl font-semibold text-rose-600 dark:text-rose-400 tabular-nums leading-none">
+                {ruleStats.blockCount}
+              </strong>
+              <span className="text-xs text-slate-400 dark:text-slate-500">条</span>
+            </div>
+            <div className="mt-2.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              累计命中 {ruleStats.totalTriggered} 次
+            </div>
+          </div>
+
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => {
+              setActiveTab('rules');
+              setActionFilter('all');
+              setVerifyFilter((prev) => (prev === 'need_verify' ? 'all' : 'need_verify'));
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setActiveTab('rules');
+                setActionFilter('all');
+                setVerifyFilter((prev) => (prev === 'need_verify' ? 'all' : 'need_verify'));
+              }
+            }}
+            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 ${
+              activeTab === 'rules' && verifyFilter === 'need_verify'
+                ? 'border-amber-300/90 dark:border-amber-500/45 shadow-sm'
+                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <span>待验证 / 异常</span>
+              </span>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">验证闭环</span>
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <strong
+                className={`font-mono text-2xl font-semibold tabular-nums leading-none ${
+                  ruleStats.needVerifyCount > 0
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
+                {ruleStats.needVerifyCount}
+              </strong>
+              <span className="text-xs text-slate-400 dark:text-slate-500">条</span>
+            </div>
+            <div className="mt-2.5 text-[11px] text-slate-500 dark:text-slate-400">
+              点击快速筛选待测项
+            </div>
+          </div>
+
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => {
+              setActiveTab('custom');
+              setCustomTypeFilter('all');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setActiveTab('custom');
+                setCustomTypeFilter('all');
+              }
+            }}
+            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50 ${
+              activeTab === 'custom'
+                ? 'border-sky-300/90 dark:border-sky-500/45 shadow-sm'
+                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
+                <Layers className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+                <span>自定义防护规则</span>
+              </span>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">联动策略</span>
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
+                {customRules.length}
+              </strong>
+              <span className="text-xs text-slate-400 dark:text-slate-500">条</span>
+            </div>
+            <div className="mt-2.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              封禁 {customStats.banCount} · 隔离 {customStats.isolateCount}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* 统一主工作区 */}
+      <div className="min-h-0 flex-1 flex flex-col overflow-hidden rounded-[22px] border border-slate-200/85 dark:border-white/[0.09] bg-white/90 dark:bg-[#172136]/86 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_14px_36px_-18px_rgba(15,23,42,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_16px_40px_-18px_rgba(0,0,0,0.72)]">
+        <div className="shrink-0 px-3.5 sm:px-4 py-3 border-b border-slate-200/75 dark:border-white/[0.07] bg-gradient-to-b from-slate-50/80 to-transparent dark:from-white/[0.03] dark:to-transparent flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label="规则类别切换"
+            className="inline-flex items-center p-1 rounded-[12px] bg-slate-200/65 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.08]"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'rules'}
+              onClick={() => setActiveTab('rules')}
+              className={`px-3 sm:px-3.5 py-1.5 rounded-[9px] text-[12px] font-semibold transition-all whitespace-nowrap shrink-0 ${
+                activeTab === 'rules'
+                  ? 'bg-white dark:bg-[#1E293B] text-slate-900 dark:text-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/15 dark:ring-violet-400/25'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              威胁检测规则 · <span className="font-mono tabular-nums">{rules.length}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'custom'}
+              onClick={() => setActiveTab('custom')}
+              className={`px-3 sm:px-3.5 py-1.5 rounded-[9px] text-[12px] font-semibold transition-all whitespace-nowrap shrink-0 ${
+                activeTab === 'custom'
+                  ? 'bg-white dark:bg-[#1E293B] text-slate-900 dark:text-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/15 dark:ring-violet-400/25'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              自定义规则 · <span className="font-mono tabular-nums">{customRules.length}</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            {activeTab === 'custom' && (
+              <AegisButton
+                variant="primary"
+                size="table"
+                leftIcon={<Plus className="w-3.5 h-3.5" />}
+                onClick={openCreateCustomModal}
+              >
+                新增自定义规则
+              </AegisButton>
+            )}
+            {renderDisplayStyleSwitcher()}
+          </div>
         </div>
-      </AegisDrawer>
+
+        <div className="shrink-0 px-3.5 sm:px-4 py-3 border-b border-slate-200/70 dark:border-white/[0.06] bg-slate-50/40 dark:bg-white/[0.015]">
+          {activeTab === 'rules' ? renderRulesFilterControls() : renderCustomFilterControls()}
+        </div>
+
+        {activeTab === 'rules' && renderRulesBatchBar(false)}
+
+        {activeTab === 'rules' ? renderRulesMainBody(false) : renderCustomMainBody(false)}
+      </div>
 
       {/* 全局变更日志抽屉（汇聚威胁检测规则 + 自定义规则，含已删除策略追溯） */}
       <AegisDrawer
         open={auditDrawerOpen}
         onClose={() => setAuditDrawerOpen(false)}
-        size="lg"
+        size="xl"
         title="规则变更日志"
         subtitle={`共 ${ruleAudits.length} 条记录 · 涵盖威胁检测规则与自定义规则的生成、变更、停用及删除审计`}
       >
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2">
+        <div className="space-y-5">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.03] p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               <AegisTabs
                 variant="segmented"
                 value={auditCategory}
@@ -2858,14 +2460,37 @@ export function DetectionRulesView() {
                   ]}
                 />
               </div>
+              <div className="w-full sm:flex-1 sm:min-w-[200px] sm:max-w-xs sm:ml-auto">
+                <AegisInput
+                  prefixIcon={<Search className="w-3.5 h-3.5" />}
+                  placeholder="搜索规则名、操作、操作人..."
+                  value={auditSearch}
+                  onChange={(e) => setAuditSearch(e.target.value)}
+                />
+              </div>
             </div>
-            <div className="w-full sm:w-60">
-              <AegisInput
-                prefixIcon={<Search className="w-3.5 h-3.5" />}
-                placeholder="搜索规则名、IP、操作人..."
-                value={auditSearch}
-                onChange={(e) => setAuditSearch(e.target.value)}
-              />
+            <div className="flex items-center justify-between gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+              <span>
+                当前展示{' '}
+                <strong className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                  {filteredAudits.length}
+                </strong>{' '}
+                条时间线事件
+              </span>
+              <span className="inline-flex items-center gap-3">
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-violet-500" />
+                  生成/启用
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                  编辑变更
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                  停用/删除
+                </span>
+              </span>
             </div>
           </div>
 
@@ -2882,13 +2507,7 @@ export function DetectionRulesView() {
               }}
             />
           ) : (
-            <AegisTable
-              variant="glass"
-              rowLines={2}
-              columns={auditColumns}
-              data={filteredAudits}
-              rowKey={(a) => a.id}
-            />
+            <AegisTimeline variant="audit" items={auditTimelineItems} />
           )}
         </div>
       </AegisDrawer>
@@ -2934,23 +2553,17 @@ export function DetectionRulesView() {
         {liveInspectCustomRule && (
           <div className="space-y-6 text-[13px]">
             <div className="grid grid-cols-3 gap-4 py-3 border-y border-slate-200/80 dark:border-white/[0.08] text-xs">
-              <div>
-                <span className="text-[11px] text-slate-400">策略类型</span>
-                <p className={`mt-1 ${CUSTOM_POLICY_TYPE_META[liveInspectCustomRule.policyType].className}`}>
-                  {CUSTOM_POLICY_TYPE_META[liveInspectCustomRule.policyType].label}
-                </p>
+              <div className="min-w-0 space-y-1.5">
+                <div className="h-4 text-[11px] leading-4 text-slate-400">策略类型</div>
+                <PolicyTypeBadge type={liveInspectCustomRule.policyType} size="md" />
               </div>
-              <div>
-                <span className="text-[11px] text-slate-400">规则动作</span>
-                <p className={`mt-1 ${ACTION_META[liveInspectCustomRule.action].className}`}>
-                  {ACTION_META[liveInspectCustomRule.action].label}
-                </p>
+              <div className="min-w-0 space-y-1.5">
+                <div className="h-4 text-[11px] leading-4 text-slate-400">规则动作</div>
+                <ActionBadge action={liveInspectCustomRule.action} size="md" />
               </div>
-              <div>
-                <span className="text-[11px] text-slate-400">匹配协议</span>
-                <p className="mt-1 font-mono uppercase font-medium text-slate-800 dark:text-slate-100">
-                  {liveInspectCustomRule.protocol}
-                </p>
+              <div className="min-w-0 space-y-1.5">
+                <div className="h-4 text-[11px] leading-4 text-slate-400">匹配协议</div>
+                <ProtocolBadge protocol={liveInspectCustomRule.protocol} size="md" />
               </div>
             </div>
 
@@ -3070,24 +2683,21 @@ export function DetectionRulesView() {
       >
         {liveInspectRule && (
           <div className="space-y-6 text-[13px]">
-            <div className="grid grid-cols-3 gap-4 py-3 border-y border-slate-200/80 dark:border-white/[0.08] text-xs">
-              <div>
-                <span className="text-[11px] text-slate-400">处置动作</span>
-                <p className={`mt-1 ${ACTION_META[liveInspectRule.action].className}`}>
-                  {ACTION_META[liveInspectRule.action].label}
-                </p>
+            <div className="grid grid-cols-3 gap-x-4 gap-y-3 py-3 border-y border-slate-200/80 dark:border-white/[0.08]">
+              <div className="min-w-0 space-y-1.5">
+                <div className="h-4 text-[11px] leading-4 text-slate-400">处置动作</div>
+                <ActionBadge action={liveInspectRule.action} size="md" />
               </div>
-              <div>
-                <span className="text-[11px] text-slate-400">运行状态</span>
-                <p className="mt-1 font-medium text-slate-800 dark:text-slate-100">
-                  {liveInspectRule.status === 'enabled' ? '启用中' : '已停用'}
-                </p>
+              <div className="min-w-0 space-y-1.5">
+                <div className="h-4 text-[11px] leading-4 text-slate-400">运行状态</div>
+                <StatusIndicator
+                  enabled={liveInspectRule.status === 'enabled'}
+                  size="md"
+                />
               </div>
-              <div>
-                <span className="text-[11px] text-slate-400">验证结果</span>
-                <p className={`mt-1 ${VERIFY_META[liveInspectRule.verifyStatus].className}`}>
-                  {VERIFY_META[liveInspectRule.verifyStatus].label}
-                </p>
+              <div className="min-w-0 space-y-1.5">
+                <div className="h-4 text-[11px] leading-4 text-slate-400">验证结果</div>
+                <VerifyIndicator status={liveInspectRule.verifyStatus} size="md" />
               </div>
             </div>
 
@@ -3288,9 +2898,9 @@ export function DetectionRulesView() {
                   value={erAction}
                   onChange={(v) => setErAction(v as RuleAction)}
                   options={[
-                    { value: 'BLOCK', label: '拒绝（BLOCK）' },
-                    { value: 'ALERT', label: '告警（ALERT）' },
-                    { value: 'PASS', label: '允许（PASS）' },
+                    { value: 'BLOCK', label: '拒绝' },
+                    { value: 'ALERT', label: '告警' },
+                    { value: 'PASS', label: '允许' },
                   ]}
                 />
               </div>
@@ -3358,9 +2968,9 @@ export function DetectionRulesView() {
             value={batchTargetAction}
             onChange={(val) => setBatchTargetAction(val as RuleAction)}
             options={[
-              { value: 'ALERT', label: '告警（ALERT）', description: '匹配后仅产生告警，不主动阻断流量' },
-              { value: 'BLOCK', label: '拒绝（BLOCK）', description: '匹配后直接拒绝并拦截恶意请求' },
-              { value: 'PASS', label: '允许（PASS）', description: '匹配后放行流量（适用于观察/白名单放行）' },
+              { value: 'ALERT', label: '告警', description: '匹配后仅产生告警，不主动阻断流量' },
+              { value: 'BLOCK', label: '拒绝', description: '匹配后直接拒绝并拦截恶意请求' },
+              { value: 'PASS', label: '允许', description: '匹配后放行流量（适用于观察/白名单放行）' },
             ]}
           />
           <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/25 rounded-xl px-3.5 py-2.5">
@@ -3397,116 +3007,6 @@ export function DetectionRulesView() {
         <p className="text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed">
           停用后系统内部将不再使用该规则处理告警。请注意：系统不自动向 WAF/IPS 设备下发撤回指令，请手动前往对应设备删除或禁用该规则。
         </p>
-      </AegisModal>
-
-      {/* 提交无关联规则的厂商反馈弹窗 */}
-      <AegisModal
-        open={newFeedbackOpen}
-        onClose={() => setNewFeedbackOpen(false)}
-        size="standard"
-        title="通知厂商补充检测规则"
-        subtitle="针对漏洞情报库中暂无关联威胁检测规则的关键漏洞提交补充申请"
-        footer={
-          <>
-            <AegisButton variant="default" onClick={() => setNewFeedbackOpen(false)}>
-              取消
-            </AegisButton>
-            <AegisButton
-              variant="primary"
-              disabled={!fbVulnName.trim() || !fbCve.trim() || !fbDesc.trim()}
-              onClick={() => {
-                submitVendorFeedback({
-                  type: 'missing_rule',
-                  vulnName: fbVulnName.trim(),
-                  cve: fbCve.trim(),
-                  scope: fbScope.trim() || '待补充影响范围',
-                  description: fbDesc.trim(),
-                });
-                setNewFeedbackOpen(false);
-              }}
-            >
-              提交厂商反馈
-            </AegisButton>
-          </>
-        }
-      >
-        <div className="space-y-3.5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <AegisInput
-              label="关键漏洞名称"
-              required
-              placeholder="例如：Citrix NetScaler 内存溢出漏洞"
-              value={fbVulnName}
-              onChange={(e) => setFbVulnName(e.target.value)}
-            />
-            <AegisInput
-              label="CVE / 漏洞编号"
-              required
-              placeholder="例如：CVE-2025-5777"
-              value={fbCve}
-              onChange={(e) => setFbCve(e.target.value)}
-            />
-          </div>
-          <AegisInput
-            label="影响资产范围"
-            placeholder="例如：公网接入网关 3 台"
-            value={fbScope}
-            onChange={(e) => setFbScope(e.target.value)}
-          />
-          <AegisTextarea
-            label="补充说明"
-            required
-            rows={3}
-            placeholder="请填写漏洞背景、部署位置及期望补充的检测特征说明..."
-            value={fbDesc}
-            onChange={(e) => setFbDesc(e.target.value)}
-          />
-        </div>
-      </AegisModal>
-
-      {/* 厂商已补充规则 -> 导入并重新关联弹窗 */}
-      <AegisModal
-        open={Boolean(importModalFb)}
-        onClose={() => setImportModalFb(null)}
-        size="standard"
-        title="导入厂商补充规则并重新关联"
-        subtitle={
-          importModalFb ? `${importModalFb.cve} · ${importModalFb.vulnName}` : undefined
-        }
-        footer={
-          <>
-            <AegisButton variant="default" onClick={() => setImportModalFb(null)}>
-              取消
-            </AegisButton>
-            <AegisButton
-              variant="primary"
-              onClick={() => {
-                if (importModalFb) {
-                  importSupplementedRule(importModalFb.id, importAction);
-                }
-                setImportModalFb(null);
-              }}
-            >
-              导入并生成检测规则
-            </AegisButton>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <p className="text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed">
-            厂商已提供该关键漏洞对应的威胁检测规则。请选择初始规则动作（默认告警），导入后将自动完成原漏洞重新关联并写入规则库。
-          </p>
-          <AegisRadioGroup
-            label="选择生成规则的初始动作"
-            value={importAction}
-            onChange={(val) => setImportAction(val as RuleAction)}
-            options={[
-              { value: 'ALERT', label: '告警（ALERT，默认）', description: '匹配后产生告警，不主动阻断' },
-              { value: 'BLOCK', label: '拒绝（BLOCK）', description: '匹配后直接拦截流量' },
-              { value: 'PASS', label: '允许（PASS）', description: '匹配后允许流量通过' },
-            ]}
-          />
-        </div>
       </AegisModal>
 
       {/* 新增 / 编辑自定义规则弹窗 */}

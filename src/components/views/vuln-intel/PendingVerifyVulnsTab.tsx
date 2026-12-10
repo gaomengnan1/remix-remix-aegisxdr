@@ -8,6 +8,7 @@ import {
   Fingerprint,
   FlaskConical,
   Loader2,
+  MessageSquareText,
   RotateCcw,
   Search,
   Server,
@@ -34,6 +35,7 @@ export interface PendingVerifyVulnsTabProps {
   mode?: 'split' | 'standalone';
   keyword?: string;
   filterKey?: VerifyFilterKey;
+  onVendorFeedback?: (row: PendingVerifyVuln) => void;
 }
 
 export function computePendingFilterCounts(activeRows: PendingVerifyVuln[]) {
@@ -87,6 +89,7 @@ export function PendingVerifyVulnsTab({
   mode = 'standalone',
   keyword: controlledKeyword,
   filterKey: controlledFilterKey,
+  onVendorFeedback,
 }: PendingVerifyVulnsTabProps = {}) {
   const isSplit = mode === 'split';
   const { pendingVerifyVulns, setPendingVerifyVulns, ingestVulnsFromIntel, intelList } =
@@ -247,14 +250,26 @@ export function PendingVerifyVulnsTab({
     return (
       <>
         {!row.hasPoc && (
-          <AegisButton
-            variant="primary"
-            size="xs"
-            leftIcon={<Database className="w-3 h-3" />}
-            onClick={() => handleIngest(row)}
-          >
-            直接入库
-          </AegisButton>
+          <>
+            {onVendorFeedback && (
+              <AegisButton
+                variant="outline"
+                size="xs"
+                leftIcon={<MessageSquareText className="w-3 h-3" />}
+                onClick={() => onVendorFeedback(row)}
+              >
+                反馈
+              </AegisButton>
+            )}
+            <AegisButton
+              variant="primary"
+              size="xs"
+              leftIcon={<Database className="w-3 h-3" />}
+              onClick={() => handleIngest(row)}
+            >
+              直接入库
+            </AegisButton>
+          </>
         )}
 
         {row.hasPoc && busy && (
@@ -575,7 +590,9 @@ export function PendingVerifyVulnsTab({
 
             <span className="text-[12px] text-[var(--c-text-muted)]">POC 验证能力</span>
             <span className="text-[12px] text-[var(--c-text)]">
-              {detailRow.hasPoc ? '有 POC · 支持定向验证' : '无 POC · 不可验证，可直接入库'}
+              {detailRow.hasPoc
+                ? '有 POC · 支持定向验证'
+                : '无 POC · 不可验证，可直接入库或向厂商反馈申请规则'}
             </span>
 
             <span className="text-[12px] text-[var(--c-text-muted)]">处置状态</span>
@@ -744,7 +761,7 @@ export function PendingVerifyVulnsTab({
 
         <p className="text-[12px] text-[var(--c-text-muted)] whitespace-nowrap">
           共 <span className="font-mono tabular-nums text-[var(--c-text)] font-medium">{rows.length}</span> 条待处理
-          · 有 POC 验证存在后确认入库，不存在可忽略误报 · 无 POC 不可验证，可直接入库
+          · 有 POC 验证存在后确认入库，不存在可忽略误报 · 无 POC 可直接入库或向厂商反馈
         </p>
       </div>
 

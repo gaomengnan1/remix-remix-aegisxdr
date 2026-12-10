@@ -9,6 +9,7 @@ export const AEGIS_DRAWER_SPEC = {
     sm: 460,
     md: 540,
     lg: 620,
+    xl: 800,
   },
   viewportMarginPx: 12,
   borderRadiusPx: 22,
@@ -40,6 +41,7 @@ const WIDTH_CLASS_BY_SIZE: Record<AegisDrawerSize, string> = {
   sm: 'max-w-[460px]',
   md: 'max-w-[540px]',
   lg: 'max-w-[620px]',
+  xl: 'max-w-[800px]',
 };
 
 export function AegisDrawer({
@@ -105,25 +107,27 @@ export function AegisDrawer({
           >
             {/* 头部：遵循规范无图标、15px 标题居上 + 11px 副标题居下、px-6 py-4 */}
             <div className="shrink-0 px-6 py-4 border-b border-slate-200/75 dark:border-white/[0.08] bg-gradient-to-b from-violet-500/[0.05] to-transparent dark:from-violet-500/[0.08] flex items-start justify-between gap-4">
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white font-display leading-snug">
                   {title}
                 </h2>
                 {subtitle && (
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed truncate">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
                     {subtitle}
                   </p>
                 )}
-                {headerExtra && <div className="mt-2">{headerExtra}</div>}
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="关闭抽屉"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-white/10 transition-colors shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {headerExtra}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="关闭抽屉"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-white/10 transition-colors shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             {/* 内容区：头尾固定，主体 p-6 独立滚动 */}

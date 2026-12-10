@@ -50,7 +50,6 @@ import { RiskStatus, ScanTabType, ScanTaskRecord, VulnerabilityRecord } from '..
 import { AssetVulnRecord } from '../types/navigation';
 
 export type RiskUiEdition = 'classic' | 'refined';
-export type VulnIntelLayoutMode = 'legacy' | 'split';
 export type VulnIntelTargetTab = 'intel-db' | 'triage-queue';
 /** 资产漏洞列表可编辑状态 */
 export type AssetVulnEditStatus = Extract<
@@ -183,8 +182,6 @@ export interface VerifyZombiePortsResult {
 interface RiskDiscoveryContextValue {
   riskUiEdition: RiskUiEdition;
   setRiskUiEdition: React.Dispatch<React.SetStateAction<RiskUiEdition>>;
-  vulnIntelLayoutMode: VulnIntelLayoutMode;
-  setVulnIntelLayoutMode: React.Dispatch<React.SetStateAction<VulnIntelLayoutMode>>;
   intelList: VulnIntelRecord[];
   setIntelList: React.Dispatch<React.SetStateAction<VulnIntelRecord[]>>;
   queueTasks: TriageQueueTask[];
@@ -300,7 +297,6 @@ function buildDedupKey(cveId: string, ip: string, port: string): string {
 
 export function RiskDiscoveryProvider({ children }: { children: React.ReactNode }) {
   const [riskUiEdition, setRiskUiEdition] = useState<RiskUiEdition>('refined');
-  const [vulnIntelLayoutMode, setVulnIntelLayoutMode] = useState<VulnIntelLayoutMode>('split');
   const [intelList, setIntelList] = useState<VulnIntelRecord[]>(INITIAL_VULN_INTEL);
   const [queueTasks, setQueueTasks] = useState<TriageQueueTask[]>(INITIAL_TRIAGE_QUEUE);
   const [syncLogs, setSyncLogs] = useState<IntelSyncLog[]>(INITIAL_SYNC_LOGS);
@@ -1569,8 +1565,6 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
       value={{
         riskUiEdition,
         setRiskUiEdition,
-        vulnIntelLayoutMode,
-        setVulnIntelLayoutMode,
         intelList,
         setIntelList,
         queueTasks,
