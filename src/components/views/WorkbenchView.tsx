@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
-  AlertCircle,
   AlertTriangle,
   BellRing,
   Check,
@@ -13,24 +12,19 @@ import {
   Database,
   Eye,
   FileWarning,
-  Fingerprint,
-  FlaskConical,
   Globe,
   KeyRound,
   Layers,
   Link2,
-  Loader2,
   Monitor,
   Play,
   Radar,
-  RotateCcw,
   ScanSearch,
   Search,
   Server,
   ShieldAlert,
   ShieldBan,
   ShieldCheck,
-  ShieldOff,
   SlidersHorizontal,
   Sparkles,
   Square,
@@ -38,12 +32,6 @@ import {
   UserCheck,
   Zap,
 } from 'lucide-react';
-import {
-  buildPendingIngestRecord,
-  buildPocOutcome,
-  formatVerifyTimestamp,
-  getPendingDisplayName,
-} from '../../utils/pendingVerifyHelpers';
 import type { BaselineAccessRelation } from '../../data/baselineLearning';
 import {
   getAccessGraph,
@@ -65,8 +53,6 @@ import {
   NewAssetItem,
   NewServiceItem,
   OVERVIEW_STATS,
-  PENDING_VERIFY_VULNS,
-  PendingVerifyVuln,
   POLICY_BLOCK_LOGS,
   PolicyBlockLog,
   WEAK_PASSWORDS,
@@ -143,14 +129,12 @@ import {
   ExposureBoundaryCell,
   NotifyStatusCell,
   PasswordStrengthMeter,
-  PocCapabilityCell,
   PolicyActionSensorCell,
   RuleActionCell,
   ThreatActionResultCell,
   ThreatKindCell,
   ThreatSourceCell,
   ThreatStatusCell,
-  VerifyStatusCell,
   VulnLevelTag,
 } from './workbench/WorkbenchTableCells';
 import { ScanDispositionStatus, useThreatEngine } from '../../context/ThreatEngineContext';
@@ -165,7 +149,6 @@ import { ScanTaskModals } from './scan-task/ScanTaskModals';
 import { DEFAULT_PORT_LIST, formatDateTime, SCAN_CATEGORIES } from './scan-task/scanTaskMeta';
 
 type QueueId =
-  | 'pending-verify'
   | 'threat-alerts'
   | 'policy-blocks'
   | 'new-discovery'
@@ -324,9 +307,6 @@ export function WorkbenchView({
   onNavigate?: (primary: PrimaryMenuId, secondary?: SecondaryMenuId) => void;
 } = {}) {
   const {
-    pendingVerifyVulns,
-    setPendingVerifyVulns,
-    ingestVulnsFromIntel,
     setScanTasks,
     learningPhase,
     assetSubnets,
@@ -336,13 +316,6 @@ export function WorkbenchView({
     startLearning,
     confirmBaselineRelation,
   } = useRiskDiscovery();
-  const verifyTimersRef = useRef<number[]>([]);
-  useEffect(() => {
-    return () => {
-      verifyTimersRef.current.forEach((id) => window.clearTimeout(id));
-      verifyTimersRef.current = [];
-    };
-  }, []);
   const {
     exploitAlerts,
     scanLogs,
@@ -353,7 +326,7 @@ export function WorkbenchView({
   } = useThreatEngine();
   const whitelistSet = useMemo(() => new Set(whitelist.map((w) => w.ip)), [whitelist]);
 
-  const [activeQueue, setActiveQueue] = useState<QueueId>('pending-verify');
+  const [activeQueue, setActiveQueue] = useState<QueueId>('threat-alerts');
   const [queueSearch, setQueueSearch] = useState('');
   const [riskFilter, setRiskFilter] = useState<RiskTierFilter>('all');
   const [quickFilterOnly, setQuickFilterOnly] = useState(false);
@@ -440,7 +413,7 @@ export function WorkbenchView({
 
   useEffect(() => {
     if (learningPhase !== 'ended' && activeQueue === 'new-discovery') {
-      setActiveQueue('pending-verify');
+      setActiveQueue('threat-alerts');
       setFocusId(null);
       setCurrentPage(1);
     }
@@ -776,20 +749,6 @@ export function WorkbenchView({
     return () => window.clearInterval(timer);
   }, [blockEnabled]);
 
-  const activePendingPool = pendingVerifyVulns.length > 0 ? pendingVerifyVulns : PENDING_VERIFY_VULNS;
-
-  const pendingActive = useMemo(() => {
-    const levelRank: Record<string, number> = { 'key-vuln': 0, urgent: 1, high: 2, medium: 3, low: 4 };
-    return activePendingPool
-      .filter((v) => v.status === '待验证' || v.status === '验证中')
-      .sort((a, b) => {
-        const aMissing = !a.title?.trim() || !a.cve?.trim() ? 1 : 0;
-        const bMissing = !b.title?.trim() || !b.cve?.trim() ? 1 : 0;
-        if (aMissing !== bMissing) return aMissing - bMissing;
-        return (levelRank[a.level] ?? 9) - (levelRank[b.level] ?? 9);
-      });
-  }, [activePendingPool]);
-
   const weakAll = useMemo(
     () => WEAK_PASSWORDS.filter((w) => w.status !== '已整改' && !handledWeak.includes(w.id)),
     [handledWeak],
@@ -868,85 +827,6 @@ export function WorkbenchView({
     }));
     return [...relations, ...assets, ...services];
   }, [learningPhase, unconfirmedRelations]);
-
-  const verifyPending = (id: string) => {
-    const row = activePendingPool.find((item) => item.id === id);
-    if (!row) return;
-    if (!row.hasPoc) {
-      pushToast('warning', '暂不支持验证', '当前条目无可用 POC，请直接入库或人工核实');
-      return;
-    }
-    if (row.status === '验证中') return;
-    setFocusId(id);
-    setPendingVerifyVulns((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, status: '验证中' } : item)),
-    );
-    const name = getPendingDisplayName(row);
-    pushToast(
-      'info',
-      '已启动定向 POC 验证',
-      `${name} · ${row.assetIp}:${row.assetPort}（验证后仅展示结果，不会自动入库）`,
-    );
-    const timer = window.setTimeout(() => {
-      const outcome = buildPocOutcome(row);
-      const verifiedAt = formatVerifyTimestamp();
-      setPendingVerifyVulns((prev) =>
-        prev.map((item) =>
-          item.id === id
-            ? {
-                ...item,
-                status: '待验证',
-                verifyResult: outcome.result,
-                verifiedAt,
-                verifyNote: outcome.note,
-              }
-            : item,
-        ),
-      );
-      pushToast(
-        outcome.result === 'exists' ? 'warning' : 'success',
-        outcome.result === 'exists'
-          ? 'POC 验证完成 · 结果：存在'
-          : 'POC 验证完成 · 结果：不存在',
-        outcome.result === 'exists'
-          ? `${name} 存在漏洞，未自动入库，请点击「确认入库」。`
-          : `${name} 判定不存在漏洞，可直接点击「忽略误报」。`,
-      );
-    }, 1200);
-    verifyTimersRef.current.push(timer);
-  };
-
-  const ingestPending = (id: string) => {
-    const row = activePendingPool.find((item) => item.id === id);
-    if (!row || row.verifyResult === 'not_exists') return;
-    const record = buildPendingIngestRecord(row);
-    ingestVulnsFromIntel([record]);
-    setPendingVerifyVulns((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, status: '已入库' } : item)),
-    );
-    const name = getPendingDisplayName(row);
-    pushToast(
-      'success',
-      row.verifyResult === 'exists' ? '已确认入库' : '已直接入库',
-      row.verifyResult === 'exists'
-        ? `${name} · ${row.assetIp}:${row.assetPort} 已写入资产漏洞列表。`
-        : `${name} · ${row.assetIp}:${row.assetPort} 未经 POC 验证，已按人工确认直接入库。`,
-    );
-  };
-
-  const ignoreFalsePositivePending = (id: string) => {
-    const row = activePendingPool.find((item) => item.id === id);
-    if (!row) return;
-    setPendingVerifyVulns((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, status: '误报' } : item)),
-    );
-    const name = getPendingDisplayName(row);
-    pushToast(
-      'info',
-      '已忽略误报',
-      `${name} · ${row.assetIp}:${row.assetPort} 已标记为误报并移出待验证队列。`,
-    );
-  };
 
   const startScan = (tab: ScanTabType = 'vuln') => {
     setCreateTaskType(tab);
@@ -1206,15 +1086,6 @@ export function WorkbenchView({
       quickFilterLabel: string;
     }[] = [
       {
-        id: 'pending-verify',
-        label: '待验证漏洞',
-        hint: '核对指纹版本影响范围，有 POC 优先验证后入库进入修复闭环',
-        searchPlaceholder: '搜索名称 / CVE / IP / 指纹...',
-        count: pendingActive.length,
-        icon: Radar,
-        quickFilterLabel: '仅看有 POC',
-      },
-      {
         id: 'threat-alerts',
         label: '威胁告警',
         hint: '聚合漏洞利用与扫描探测，核查源 Agent 在线状态并执行端口收敛、封禁或加白闭环',
@@ -1285,7 +1156,6 @@ export function WorkbenchView({
     return tiles;
   }, [
     learningPhase,
-    pendingActive.length,
     threatStats.pendingTotal,
     discoveryItems.length,
     openVulnAll.length,
@@ -1313,25 +1183,6 @@ export function WorkbenchView({
 
   const matchesRiskTier = (tier: 'high-tier' | 'mid-tier' | 'low-tier') =>
     riskFilter === 'all' || riskFilter === tier;
-
-  const filteredPending = useMemo(
-    () =>
-      pendingActive.filter((r) => {
-        if (quickFilterOnly && !r.hasPoc) return false;
-        const tier: 'high-tier' | 'mid-tier' | 'low-tier' =
-          r.level === 'key-vuln' || r.level === 'urgent'
-            ? 'high-tier'
-            : r.level === 'high'
-              ? 'mid-tier'
-              : 'low-tier';
-        if (!matchesRiskTier(tier)) return false;
-        if (!searchLower) return true;
-        return `${r.cve} ${r.title} ${r.assetIp} ${r.assetName} ${r.fingerprint} ${r.version}`
-          .toLowerCase()
-          .includes(searchLower);
-      }),
-    [pendingActive, quickFilterOnly, riskFilter, searchLower],
-  );
 
   const filteredThreatAlerts = useMemo(
     () =>
@@ -1473,8 +1324,6 @@ export function WorkbenchView({
 
   const activeItemsList = useMemo(() => {
     switch (activeQueue) {
-      case 'pending-verify':
-        return filteredPending;
       case 'threat-alerts':
         return filteredThreatAlerts;
       case 'policy-blocks':
@@ -1492,7 +1341,6 @@ export function WorkbenchView({
     }
   }, [
     activeQueue,
-    filteredPending,
     filteredThreatAlerts,
     filteredPolicyBlocks,
     filteredDiscovery,
@@ -1524,209 +1372,6 @@ export function WorkbenchView({
   const spotlightModel: SpotlightModel | null = useMemo(() => {
     if (focusedIndex < 0 || !activeItemsList[focusedIndex]) return null;
     switch (activeQueue) {
-      case 'pending-verify': {
-        const row = filteredPending[focusedIndex];
-        if (!row) return null;
-        const busy = row.status === '验证中';
-        const isExists = row.verifyResult === 'exists';
-        const isNotExists = row.verifyResult === 'not_exists';
-
-        const statusBadge = !row.hasPoc ? (
-          <span className="inline-flex items-center rounded-md border border-slate-300/70 dark:border-white/15 bg-slate-100/80 dark:bg-white/[0.06] px-1.5 py-0.5 text-[11px] text-slate-500 dark:text-slate-400 leading-none shrink-0">
-            无 POC · 不可验证
-          </span>
-        ) : busy ? (
-          <span className="inline-flex items-center gap-1 rounded-md border border-violet-500/30 bg-violet-500/10 px-1.5 py-0.5 text-[11px] font-medium text-violet-700 dark:text-violet-300 leading-none shrink-0">
-            <Loader2 className="w-3 h-3 animate-spin" />
-            <span>验证中</span>
-          </span>
-        ) : isExists ? (
-          <span className="inline-flex items-center gap-1 rounded-md border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 text-[11px] font-medium text-rose-700 dark:text-rose-300 leading-none shrink-0">
-            <CheckCircle2 className="w-3 h-3" />
-            <span>已验证</span>
-          </span>
-        ) : isNotExists ? (
-          <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 leading-none shrink-0">
-            <CheckCircle2 className="w-3 h-3" />
-            <span>已验证</span>
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300 leading-none shrink-0">
-            <Clock className="w-3 h-3" />
-            <span>待验证</span>
-          </span>
-        );
-
-        const noticeBanner = busy ? (
-          <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-violet-500/25 bg-violet-500/[0.07] dark:bg-violet-500/[0.14] px-2.5 py-1.5 text-[11.5px] leading-snug text-violet-700 dark:text-violet-200">
-            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-            <span className="line-clamp-2">
-              正在对 <span className="font-mono tabular-nums">{row.assetIp}:{row.assetPort}</span> 执行定向 POC 验证，完成后将展示结果（不会自动入库）...
-            </span>
-          </div>
-        ) : isExists ? (
-          <div className="mt-1.5 rounded-xl border border-rose-500/25 bg-rose-500/[0.06] dark:bg-rose-500/[0.12] px-2.5 py-1.5 text-[11.5px] leading-snug">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span className="inline-flex items-center gap-1 font-semibold text-rose-700 dark:text-rose-300 shrink-0">
-                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                验证结果：存在
-              </span>
-              {row.verifiedAt && (
-                <span className="font-mono text-[10.5px] tabular-nums text-rose-600/80 dark:text-rose-300/80 shrink-0">
-                  {row.verifiedAt}
-                </span>
-              )}
-            </div>
-            <p className="mt-0.5 text-slate-600 dark:text-slate-300 line-clamp-2" title={row.verifyNote}>
-              {row.verifyNote}
-            </p>
-          </div>
-        ) : isNotExists ? (
-          <div className="mt-1.5 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.06] dark:bg-emerald-500/[0.12] px-2.5 py-1.5 text-[11.5px] leading-snug">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-300 shrink-0">
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                验证结果：不存在
-              </span>
-              {row.verifiedAt && (
-                <span className="font-mono text-[10.5px] tabular-nums text-emerald-700/80 dark:text-emerald-300/80 shrink-0">
-                  {row.verifiedAt}
-                </span>
-              )}
-            </div>
-            <p className="mt-0.5 text-slate-600 dark:text-slate-300 line-clamp-2" title={row.verifyNote}>
-              {row.verifyNote}
-            </p>
-          </div>
-        ) : undefined;
-
-        return {
-          id: row.id,
-          kicker: row.cve?.trim() ? row.cve : '编号缺失',
-          title: row.title?.trim() || '未命名漏洞',
-          titleMuted: !row.title?.trim(),
-          summary: row.hasPoc
-            ? '命中自动化 POC，建议先发起 POC 验证确认真实利用路径后再决定入库。'
-            : '无可用 POC，请核对指纹与版本影响范围后直接入库人工核实。',
-          severityNode: <VulnLevelText level={row.level} showIcon={false} />,
-          statusBadge,
-          noticeBanner,
-          actionsOrder: isExists || isNotExists ? 'secondary-first' : 'primary-first',
-          specs: [
-            {
-              label: '目标资产',
-              value: `${row.assetIp}:${row.assetPort}`,
-              subValue: row.assetName,
-              mono: true,
-              icon: <Monitor className="w-3.5 h-3.5 text-slate-400" />,
-            },
-            {
-              label: '影响范围',
-              value: row.fingerprint || '—',
-              subValue: `版本 ${row.version || '未知'}`,
-              icon: <Fingerprint className="w-3.5 h-3.5 text-slate-400" />,
-            },
-            {
-              label: 'POC 状态',
-              value: !row.hasPoc
-                ? '无 POC（仅直接入库）'
-                : busy
-                  ? '定向 POC 验证中...'
-                  : isExists
-                    ? '已验证 · 结果存在'
-                    : isNotExists
-                      ? '已验证 · 结果不存在'
-                      : '有 POC（可验证）',
-              subValue: row.verifiedAt
-                ? `验证于 ${row.verifiedAt.slice(5, 16)}`
-                : `当前 ${row.status}`,
-              toneClass: !row.hasPoc
-                ? 'text-slate-600 dark:text-slate-300'
-                : busy
-                  ? 'text-violet-600 dark:text-violet-300'
-                  : isExists
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-emerald-600 dark:text-emerald-400',
-              icon: <FlaskConical className="w-3.5 h-3.5 text-slate-400" />,
-            },
-            {
-              label: '发现来源',
-              value: row.scanner,
-              subValue: row.discoveredAt.slice(5),
-              icon: <Link2 className="w-3.5 h-3.5 text-slate-400" />,
-            },
-          ],
-          adviceSteps: isExists
-            ? [
-                '已确认命中真实漏洞特征（未自动入库）',
-                '点击「确认入库」正式写入资产漏洞列表',
-                '如需复测可点击「重新验证」再次探测',
-              ]
-            : isNotExists
-              ? [
-                  '定向 POC 未复现漏洞特征（判定不存在）',
-                  '建议点击「忽略误报」移出待处置队列',
-                  '如已调整服务配置可点击「重新验证」',
-                ]
-              : [
-                  '核对目标指纹与版本影响范围',
-                  '有 POC 先验证后决策，无 POC 可直接入库',
-                  '入库后指派责任人并跟踪复测闭环',
-                ],
-          primaryAction: !row.hasPoc
-            ? {
-                label: '直接入库',
-                icon: <Database className="w-3.5 h-3.5" />,
-                variant: 'primary',
-                onClick: () => ingestPending(row.id),
-              }
-            : busy
-              ? {
-                  label: '验证中...',
-                  icon: <Loader2 className="w-3.5 h-3.5 animate-spin" />,
-                  variant: 'outline',
-                  disabled: true,
-                  onClick: () => {},
-                }
-              : isExists
-                ? {
-                    label: '确认入库',
-                    icon: <Database className="w-3.5 h-3.5" />,
-                    variant: 'primary',
-                    onClick: () => ingestPending(row.id),
-                  }
-                : isNotExists
-                  ? {
-                      label: '忽略误报',
-                      icon: <ShieldOff className="w-3.5 h-3.5" />,
-                      variant: 'outline',
-                      className:
-                        'border-amber-500/45 bg-amber-500/[0.08] text-amber-800 dark:text-amber-300 hover:bg-amber-500/15',
-                      onClick: () => ignoreFalsePositivePending(row.id),
-                    }
-                  : {
-                      label: '验证',
-                      icon: <FlaskConical className="w-3.5 h-3.5" />,
-                      variant: 'outline',
-                      onClick: () => verifyPending(row.id),
-                    },
-          secondaryAction: !row.hasPoc || busy
-            ? undefined
-            : isExists || isNotExists
-              ? {
-                  label: '重新验证',
-                  icon: <RotateCcw className="w-3.5 h-3.5" />,
-                  variant: 'ghost',
-                  onClick: () => verifyPending(row.id),
-                }
-              : {
-                  label: '直接入库',
-                  icon: <Database className="w-3.5 h-3.5" />,
-                  variant: 'primary',
-                  onClick: () => ingestPending(row.id),
-                },
-        };
-      }
       case 'threat-alerts': {
         const row = filteredThreatAlerts[focusedIndex];
         if (!row) return null;
@@ -2387,7 +2032,6 @@ export function WorkbenchView({
     focusedIndex,
     activeItemsList,
     activeQueue,
-    filteredPending,
     filteredThreatAlerts,
     filteredPolicyBlocks,
     filteredDiscovery,
@@ -2461,7 +2105,7 @@ export function WorkbenchView({
       secondaryName: '新增',
       unit: '项',
       tone: 'violet',
-      points: WORKBENCH_TAB_SERIES['pending-verify'][analyticsRange].points,
+      points: WORKBENCH_TAB_SERIES['threat-alerts'][analyticsRange].points,
     };
 
     let bottom: RailBottomSpec = {
@@ -2472,88 +2116,6 @@ export function WorkbenchView({
     };
 
     switch (activeQueue) {
-      case 'pending-verify': {
-        const verified = activePendingPool.filter(
-          (r) =>
-            Boolean(r.verifyResult) || r.status === '已确认' || r.status === '已入库',
-        ).length;
-        const verifying = activePendingPool.filter((r) => r.status === '验证中').length;
-        const pending = activePendingPool.filter(
-          (r) => r.status === '待验证' && !r.verifyResult,
-        ).length;
-        const falsePos = activePendingPool.filter((r) => r.status === '误报').length;
-        const pocReady = pendingActive.filter((r) => r.hasPoc).length;
-
-        donutPct = Math.round((pocReady / Math.max(1, pendingActive.length)) * 100);
-        donutLabel = 'POC 可验';
-        gaugeTone = 'violet';
-        overviewTitle = '漏洞验证与处置概览';
-        breakdown = [
-          {
-            label: '已验证 / 入库',
-            count: verified,
-            barClass: 'bg-emerald-500 dark:bg-emerald-400',
-            accentTextClass: 'text-emerald-600 dark:text-emerald-400',
-          },
-          {
-            label: 'POC 验证中',
-            count: verifying,
-            barClass: 'bg-sky-500 dark:bg-sky-400',
-            accentTextClass: 'text-sky-600 dark:text-sky-400',
-          },
-          {
-            label: '待验证排队',
-            count: pending,
-            barClass: 'bg-amber-500 dark:bg-amber-400',
-          },
-          {
-            label: '误报已过滤',
-            count: falsePos,
-            barClass: 'bg-slate-400 dark:bg-slate-500',
-          },
-        ];
-        throughputLabel = '待验池总计';
-        throughputValue = `${pendingActive.length} 项`;
-        throughputDelta = `${pocReady} 有 POC`;
-
-        const series = WORKBENCH_TAB_SERIES['pending-verify'][analyticsRange];
-        chart = {
-          mode: 'dual-trend',
-          title: '验证输入与手动处置趋势',
-          subtitle: `${rangeSubtext} · 对比新增待验与手动验证完成`,
-          badge: series.badge,
-          primaryName: series.primaryName,
-          secondaryName: series.secondaryName,
-          unit: series.unit,
-          tone: 'violet',
-          points: series.points,
-        };
-
-        const pocPendingCnt = pendingActive.filter(
-          (r) => r.status === '待验证' && r.hasPoc && !r.verifyResult,
-        ).length;
-        const verifiedPendingCnt = pendingActive.filter(
-          (r) => r.hasPoc && Boolean(r.verifyResult),
-        ).length;
-        const noPocCnt = pendingActive.filter(
-          (r) => !r.hasPoc && r.status === '待验证',
-        ).length;
-        bottom = {
-          title: '待办分布（关键漏洞验证）',
-          total: pendingActive.length,
-          unit: '项',
-          segments: makeDist(
-            '有 POC 待验',
-            pocPendingCnt,
-            '已验待确认',
-            verifiedPendingCnt,
-            '无 POC 待入库',
-            noPocCnt,
-          ),
-        };
-        break;
-      }
-
       case 'threat-alerts': {
         const closedRate = Math.round(
           ((threatStats.doneTotal + threatStats.ignoredTotal) / Math.max(1, threatStats.total)) * 100,
@@ -3106,8 +2668,6 @@ export function WorkbenchView({
     activeMeta.label,
     activeMeta.count,
     activeQueue,
-    activePendingPool,
-    pendingActive,
     threatStats,
     whitelistSet,
     liveBlocks.length,
@@ -3139,187 +2699,6 @@ export function WorkbenchView({
     };
 
     switch (activeQueue) {
-      case 'pending-verify': {
-        const pageRows = filteredPending.slice(pageStart, pageStart + tablePageSize);
-        const columns: AegisTableColumn<PendingVerifyVuln>[] = [
-          {
-            key: 'cve',
-            header: 'CVE 编号',
-            render: (r) => <CveCodeCell cve={r.cve} missingText="编号缺失" />,
-          },
-          {
-            key: 'title',
-            header: '漏洞名称',
-            render: (r) => (
-              <span
-                title={r.title?.trim() || '未命名漏洞'}
-                className={`text-[13px] truncate block max-w-[215px] xl:max-w-[255px] 2xl:max-w-[295px] ${
-                  r.title?.trim()
-                    ? 'font-medium text-slate-900 dark:text-slate-100'
-                    : 'text-slate-400 dark:text-slate-500 italic font-normal'
-                }`}
-              >
-                {r.title?.trim() || '未命名漏洞'}
-              </span>
-            ),
-          },
-          {
-            key: 'level',
-            header: '风险等级',
-            render: (r) => <VulnLevelTag level={r.level} />,
-          },
-          {
-            key: 'asset',
-            header: '目标资产',
-            render: (r) => <AssetEndpointCell ip={r.assetIp} port={r.assetPort} />,
-          },
-          {
-            key: 'fingerprint',
-            header: '影响范围（指纹/版本）',
-            render: (r) => (
-              <span
-                title={`${r.fingerprint}${r.version !== '未知' ? ` ${r.version}` : ''}`}
-                className="inline-flex items-center gap-1.5 max-w-[185px] xl:max-w-[220px] whitespace-nowrap"
-              >
-                <span className="text-[12.5px] font-medium text-slate-700 dark:text-slate-200 truncate">
-                  {r.fingerprint}
-                </span>
-                {r.version !== '未知' && (
-                  <span className="px-1.5 py-0.5 rounded bg-slate-100/90 dark:bg-white/[0.06] font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400 leading-none shrink-0">
-                    {r.version}
-                  </span>
-                )}
-              </span>
-            ),
-          },
-          {
-            key: 'hasPoc',
-            header: 'POC',
-            render: (r) => <PocCapabilityCell hasPoc={r.hasPoc} />,
-          },
-          {
-            key: 'status',
-            header: '状态',
-            render: (r) => (
-              <VerifyStatusCell
-                status={r.status}
-                hasPoc={r.hasPoc}
-                verifyResult={r.verifyResult}
-              />
-            ),
-          },
-          {
-            key: 'discoveredAt',
-            header: '发现时间',
-            columnClassName: 'hidden 2xl:table-cell',
-            render: (r) => (
-              <span className="font-mono tabular-nums text-[12px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                {r.discoveredAt.slice(5)}
-              </span>
-            ),
-          },
-        ];
-
-        const getPendingRowActions = (
-          r: PendingVerifyVuln,
-        ): AegisTableRowAction<PendingVerifyVuln>[] => {
-          if (r.status === '验证中') {
-            return [
-              {
-                id: 'verifying',
-                label: '验证中...',
-                tone: 'default',
-                icon: <Loader2 className="w-3 h-3 animate-spin" />,
-                disabled: true,
-                onClick: () => {},
-              },
-            ];
-          }
-          if (!r.hasPoc) {
-            return [
-              {
-                id: 'ingest',
-                label: '直接入库',
-                tone: 'primary',
-                icon: <Database className="w-3 h-3" />,
-                onClick: (row) => ingestPending(row.id),
-              },
-            ];
-          }
-          if (r.verifyResult === 'exists') {
-            return [
-              {
-                id: 'reverify',
-                label: '重新验证',
-                tone: 'default',
-                icon: <RotateCcw className="w-3 h-3" />,
-                onClick: (row) => verifyPending(row.id),
-              },
-              {
-                id: 'confirm-ingest',
-                label: '确认入库',
-                tone: 'primary',
-                icon: <Database className="w-3 h-3" />,
-                onClick: (row) => ingestPending(row.id),
-              },
-            ];
-          }
-          if (r.verifyResult === 'not_exists') {
-            return [
-              {
-                id: 'reverify',
-                label: '重新验证',
-                tone: 'default',
-                icon: <RotateCcw className="w-3 h-3" />,
-                onClick: (row) => verifyPending(row.id),
-              },
-              {
-                id: 'ignore-fp',
-                label: '忽略误报',
-                tone: 'default',
-                icon: <ShieldOff className="w-3 h-3" />,
-                onClick: (row) => ignoreFalsePositivePending(row.id),
-              },
-            ];
-          }
-          return [
-            {
-              id: 'verify',
-              label: '验证',
-              tone: 'default',
-              icon: <FlaskConical className="w-3 h-3" />,
-              onClick: (row) => verifyPending(row.id),
-            },
-            {
-              id: 'ingest',
-              label: '直接入库',
-              tone: 'primary',
-              icon: <Database className="w-3 h-3" />,
-              onClick: (row) => ingestPending(row.id),
-            },
-          ];
-        };
-
-        return (
-          <AegisTable
-            variant="glass"
-            rowLines={1}
-            compact
-            columns={columns}
-            data={pageRows}
-            rowKey={(r) => r.id}
-            activeRowKey={currentFocusKey}
-            selectable
-            selectedKeys={selectedRowKeys}
-            onToggleRow={toggleOne}
-            onToggleAll={() => toggleAllCurrent(pageRows)}
-            onRowClick={(r) => setFocusId(r.id)}
-            rowActions={getPendingRowActions}
-            emptyText={emptyText}
-          />
-        );
-      }
-
       case 'threat-alerts': {
         const pageRows = filteredThreatAlerts.slice(pageStart, pageStart + tablePageSize);
         const columns: AegisTableColumn<WorkbenchThreatAlertRow>[] = [
@@ -4148,26 +3527,7 @@ export function WorkbenchView({
 
   const handleBatchAction = () => {
     if (selectedRowKeys.length === 0) return;
-    if (activeQueue === 'pending-verify') {
-      const ingestible = activePendingPool.filter(
-        (item) => selectedRowKeys.includes(item.id) && item.verifyResult !== 'not_exists',
-      );
-      if (ingestible.length === 0) {
-        pushToast(
-          'warning',
-          '无可入库项',
-          '已验证为「不存在」的漏洞不可批量入库，请单独点击「忽略误报」。',
-        );
-        return;
-      }
-      ingestVulnsFromIntel(ingestible.map(buildPendingIngestRecord));
-      const ingestIds = new Set(ingestible.map((item) => item.id));
-      setPendingVerifyVulns((prev) =>
-        prev.map((item) => (ingestIds.has(item.id) ? { ...item, status: '已入库' } : item)),
-      );
-      pushToast('success', '批量入库完成', `已将 ${ingestible.length} 项漏洞写入资产漏洞列表`);
-      setSelectedRowKeys([]);
-    } else if (activeQueue === 'policy-blocks') {
+    if (activeQueue === 'policy-blocks') {
       const picked = filteredPolicyBlocks.filter((r) => selectedRowKeys.includes(r.id));
       picked.forEach((r) => {
         if (!whitelistSet.has(r.srcIp)) {
@@ -4362,7 +3722,7 @@ export function WorkbenchView({
               安全运营工作台
             </h1>
             <p className="mt-1 text-[12.5px] text-slate-500 dark:text-slate-300/80 tabular-nums truncate leading-snug">
-              统一风险视图 · 待验漏洞 {pendingActive.length} · 威胁告警 {threatStats.pendingTotal} · 闭环漏洞 {openVulnAll.length} · 收敛端口 {openPortAll.length}
+              统一风险视图 · 威胁告警 {threatStats.pendingTotal} · 闭环漏洞 {openVulnAll.length} · 收敛端口 {openPortAll.length}
             </p>
           </div>
 
@@ -4745,10 +4105,10 @@ export function WorkbenchView({
         })}
       </section>
 
-      {/* ===== 3. 主体双栏工作台（一屏自适应等高锁定，零纵向滚动条与零卡片溢出） ===== */}
+      {/* ===== 3. 主体工作台（右侧分析栈已暂注释隐藏，左侧主操作区占满 12 列） ===== */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 xl:gap-2.5 flex-1 lg:min-h-0 items-stretch">
-        {/* 左侧主操作区（8 列） */}
-        <div className="lg:col-span-8 flex flex-col gap-2 xl:gap-2.5 min-w-0 lg:min-h-0">
+        {/* 左侧主操作区（原 lg:col-span-8，右侧隐藏后展宽为 lg:col-span-12） */}
+        <div className="lg:col-span-12 flex flex-col gap-2 xl:gap-2.5 min-w-0 lg:min-h-0">
           {/* 3A. 重点待办聚焦卡 */}
           <section className={`${PANEL_GLASS_SHELL} p-3 xl:p-3.5 shrink-0`}>
             <span
@@ -5064,11 +4424,7 @@ export function WorkbenchView({
                       size="table"
                       onClick={handleBatchAction}
                     >
-                      {activeQueue === 'pending-verify'
-                        ? '批量入库'
-                        : activeQueue === 'policy-blocks'
-                          ? '批量加白'
-                          : '批量通知改密'}
+                      {activeQueue === 'policy-blocks' ? '批量加白' : '批量通知改密'}
                     </AegisButton>
                   </div>
                 </div>
@@ -5093,10 +4449,11 @@ export function WorkbenchView({
           </section>
         </div>
 
-        {/* 右侧态势分析栈（4 列，自动拉齐底部边缘） */}
+        {/* 右侧态势分析栈（4 列，自动拉齐底部边缘）— 先注释隐藏
         <aside className="lg:col-span-4 min-w-0 lg:min-h-0">
           <WorkbenchAnalyticsRail {...analyticsRailProps} />
         </aside>
+        */}
       </div>
 
       {/* 实时阻断详情抽屉 */}
