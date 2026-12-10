@@ -2,8 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Copy,
   Eye,
   Radar,
@@ -164,9 +162,6 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
     convergedPorts,
     getIpScanStatus,
   } = useThreatEngine();
-
-  // 默认收起顶部 4 指标概览，保持首屏列表主次清晰（对齐攻击面与两高一弱）
-  const [kpiCollapsed, setKpiCollapsed] = useState(true);
 
   const [timeRange, setTimeRange] = useState<TimeRangeKey>('7d');
   const [keyword, setKeyword] = useState('');
@@ -721,21 +716,6 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <AegisButton
-            variant="ghost"
-            size="table"
-            leftIcon={
-              kpiCollapsed ? (
-                <ChevronDown className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronUp className="w-3.5 h-3.5" />
-              )
-            }
-            onClick={() => setKpiCollapsed((prev) => !prev)}
-          >
-            {kpiCollapsed ? '展开概览' : '收起概览'}
-          </AegisButton>
-
           <AegisTabs
             variant="segmented"
             value={timeRange}
@@ -751,13 +731,12 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
         </div>
       </div>
 
-      {/* 顶部 4 指标概览：默认收起为单行磨砂摘要条，点击任意维度直接联动筛选 */}
-      {kpiCollapsed ? (
-        <section
-          aria-label="威胁告警概览收起摘要"
-          className="rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] flex flex-wrap items-center justify-between gap-2.5"
-        >
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+      {/* 顶部单行指标摘要条 */}
+      <section
+        aria-label="威胁告警概览摘要"
+        className="rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] flex flex-wrap items-center justify-between gap-2.5"
+      >
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
             <button
               type="button"
               onClick={() =>
@@ -856,185 +835,8 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
                 {kpiStats.doneTotal}
               </strong>
             </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setKpiCollapsed(false)}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 transition-colors shrink-0 cursor-pointer"
-          >
-            <span>展开指标卡</span>
-            <ChevronDown className="w-3.5 h-3.5" />
-          </button>
-        </section>
-      ) : (
-        <section
-          aria-label="威胁告警聚合概览"
-          className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
-        >
-          {/* 指标 1：待处理告警 */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() =>
-              setStatusFilter((prev) => (prev === 'pending' ? 'all' : 'pending'))
-            }
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setStatusFilter((prev) => (prev === 'pending' ? 'all' : 'pending'));
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              statusFilter === 'pending'
-                ? 'border-amber-300/90 dark:border-amber-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <ShieldAlert className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                <span>待处理告警</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                累计命中 {kpiStats.totalHits}
-              </span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {kpiStats.pendingTotal}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">
-                条（共 {kpiStats.total} 条聚合）
-              </span>
-            </div>
-            <div className="mt-2.5 flex items-center gap-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <span className="text-amber-600 dark:text-amber-400 font-medium">
-                漏洞利用 {kpiStats.exploitPending}
-              </span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <span>扫描探测 {kpiStats.scanPending}</span>
-            </div>
-          </div>
-
-          {/* 指标 2：漏洞利用 */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() =>
-              setTypeFilter((prev) => (prev === 'exploit' ? 'all' : 'exploit'))
-            }
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setTypeFilter((prev) => (prev === 'exploit' ? 'all' : 'exploit'));
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              typeFilter === 'exploit'
-                ? 'border-violet-300/90 dark:border-violet-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <Zap className="w-3.5 h-3.5 text-violet-500 shrink-0" />
-                <span>漏洞利用行为</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">同源聚合</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {kpiStats.exploitTotal}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">条</span>
-            </div>
-            <div className="mt-2.5 flex items-center gap-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <span>支持封禁源 IP / 隔离目的 / Agent 收敛</span>
-            </div>
-          </div>
-
-          {/* 指标 3：扫描探测 */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() =>
-              setTypeFilter((prev) => (prev === 'scan' ? 'all' : 'scan'))
-            }
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setTypeFilter((prev) => (prev === 'scan' ? 'all' : 'scan'));
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              typeFilter === 'scan'
-                ? 'border-sky-300/90 dark:border-sky-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <Radar className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-                <span>扫描探测源</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">按源 IP 聚合</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {kpiStats.scanTotal}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">个源</span>
-            </div>
-            <div className="mt-2.5 flex items-center gap-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <span className="text-emerald-600 dark:text-emerald-400 font-medium">
-                防扫描白名单 {whitelist.length}
-              </span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <span>支持封禁源 IP / 加白</span>
-            </div>
-          </div>
-
-          {/* 指标 4：已处置闭环 */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() =>
-              setStatusFilter((prev) => (prev === 'done' ? 'all' : 'done'))
-            }
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setStatusFilter((prev) => (prev === 'done' ? 'all' : 'done'));
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              statusFilter === 'done'
-                ? 'border-emerald-300/90 dark:border-emerald-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span>已处置闭环</span>
-              </span>
-              <span className="text-[11px] text-emerald-600 dark:text-emerald-400">
-                已收敛端口 {convergedPorts.length}
-              </span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums leading-none">
-                {kpiStats.doneTotal}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">条闭环</span>
-            </div>
-            <div className="mt-2.5 flex items-center gap-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <span>已忽略 {kpiStats.ignoredTotal} 条</span>
-            </div>
-          </div>
-        </section>
-      )}
+        </div>
+      </section>
 
       {/* 主工作区：磨砂过滤工具栏 + 磨砂表格 + 极光胶囊分页 */}
       <div className="space-y-3">

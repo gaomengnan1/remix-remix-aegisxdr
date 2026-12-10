@@ -6,8 +6,6 @@ import {
   BellRing,
   Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Download,
   Globe,
   KeyRound,
@@ -468,9 +466,6 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
 
   // 单条风险详情抽屉（关键漏洞 / 高危端口 / 弱口令）
   const [detailTarget, setDetailTarget] = useState<TwoHighOneWeakDetailTarget | null>(null);
-
-  // 顶部指标概览默认收起，点击可一键展开四张指标卡
-  const [kpiCollapsed, setKpiCollapsed] = useState(true);
 
   // 关键漏洞单按钮规则策略选择菜单（阻断 / 告警）
   const [rulePickerMenu, setRulePickerMenu] = useState<{
@@ -2297,20 +2292,6 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <AegisButton
-            variant="ghost"
-            size="table"
-            leftIcon={
-              kpiCollapsed ? (
-                <ChevronDown className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronUp className="w-3.5 h-3.5" />
-              )
-            }
-            onClick={() => setKpiCollapsed((prev) => !prev)}
-          >
-            {kpiCollapsed ? '展开概览' : '收起概览'}
-          </AegisButton>
-          <AegisButton
             variant="default"
             size="table"
             leftIcon={<Download className="w-3.5 h-3.5" />}
@@ -2330,13 +2311,12 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
         </div>
       </div>
 
-      {/* 顶部 4 指标概览：保持原四张独立卡片样式，支持一键收起为单行摘要条 */}
-      {kpiCollapsed ? (
-        <section
-          aria-label="两高一弱概览收起摘要"
-          className="rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
-        >
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+      {/* 顶部单行指标摘要条 */}
+      <section
+        aria-label="两高一弱指标概览摘要"
+        className="rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
+      >
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
             <button
               type="button"
               onClick={() => {
@@ -2429,307 +2409,8 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
                 {kpiStats.totalResolved}
               </strong>
             </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setKpiCollapsed(false)}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 transition-colors shrink-0"
-          >
-            <span>展开指标卡</span>
-            <ChevronDown className="w-3.5 h-3.5" />
-          </button>
-        </section>
-      ) : (
-        <section
-          aria-label="两高一弱待处置与累计已处置概览"
-          className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
-        >
-          {/* 指标 1: 关键漏洞 */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setActiveTab('key-vuln');
-              setDispositionFilter('pending');
-              setVulnRuleFilter('all');
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setActiveTab('key-vuln');
-                setDispositionFilter('pending');
-                setVulnRuleFilter('all');
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              activeTab === 'key-vuln' && dispositionFilter === 'pending'
-                ? 'border-rose-300/90 dark:border-rose-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <ShieldAlert className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                <span>关键漏洞</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">未修复</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {kpiStats.keyVulnOpen}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">条</span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setActiveTab('key-vuln');
-                  setDispositionFilter('pending');
-                  setVulnRuleFilter('no-rule');
-                }}
-                className="text-rose-600 dark:text-rose-400 font-medium hover:underline underline-offset-2"
-              >
-                暂无规则 {kpiStats.keyVulnNoRule}
-              </button>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setActiveTab('key-vuln');
-                  setDispositionFilter('pending');
-                  setVulnRuleFilter('block');
-                }}
-                className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
-              >
-                阻断 {kpiStats.keyVulnBlock}
-              </button>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setActiveTab('key-vuln');
-                  setDispositionFilter('pending');
-                  setVulnRuleFilter('alert');
-                }}
-                className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
-              >
-                告警 {kpiStats.keyVulnAlert}
-              </button>
-            </div>
-          </div>
-
-          {/* 指标 2: 高危端口 */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setActiveTab('high-port');
-              setDispositionFilter('pending');
-              setPortExposureFilter('all');
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setActiveTab('high-port');
-                setDispositionFilter('pending');
-                setPortExposureFilter('all');
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              activeTab === 'high-port' && dispositionFilter === 'pending'
-                ? 'border-violet-300/90 dark:border-violet-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <Network className="w-3.5 h-3.5 text-violet-500 shrink-0" />
-                <span>高危端口</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">待收敛</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {kpiStats.highPortExposed}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">个</span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setActiveTab('high-port');
-                  setDispositionFilter('pending');
-                  setPortExposureFilter('public');
-                }}
-                className="text-rose-600 dark:text-rose-400 font-medium hover:underline underline-offset-2"
-              >
-                互联网暴露 {kpiStats.highPortPublic}
-              </button>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setActiveTab('high-port');
-                  setDispositionFilter('pending');
-                  setPortExposureFilter('lateral');
-                }}
-                className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
-              >
-                横向风险 {kpiStats.highPortLateral}
-              </button>
-            </div>
-          </div>
-
-          {/* 指标 3: 弱口令 */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setActiveTab('weak-pwd');
-              setDispositionFilter('pending');
-              setWeakNotifyFilter('all');
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setActiveTab('weak-pwd');
-                setDispositionFilter('pending');
-                setWeakNotifyFilter('all');
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              activeTab === 'weak-pwd' && dispositionFilter === 'pending'
-                ? 'border-amber-300/90 dark:border-amber-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <KeyRound className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                <span>弱口令</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">待改密</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {kpiStats.weakPwdOpen}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">条</span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setActiveTab('weak-pwd');
-                  setDispositionFilter('pending');
-                  setWeakNotifyFilter('unnotified');
-                }}
-                className="text-amber-600 dark:text-amber-400 font-medium hover:underline underline-offset-2"
-              >
-                未通知 {kpiStats.weakPwdUnnotified}
-              </button>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setActiveTab('weak-pwd');
-                  setDispositionFilter('pending');
-                  setWeakNotifyFilter('notified');
-                }}
-                className="hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
-              >
-                已通知 {kpiStats.weakPwdNotified}
-              </button>
-            </div>
-          </div>
-
-          {/* 指标 4: 累计已处置 */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() =>
-              setDispositionFilter((prev) => (prev === 'resolved' ? 'pending' : 'resolved'))
-            }
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setDispositionFilter((prev) => (prev === 'resolved' ? 'pending' : 'resolved'));
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              dispositionFilter === 'resolved'
-                ? 'border-emerald-300/90 dark:border-emerald-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span>累计已处置</span>
-              </span>
-              <span className="text-[11px] text-emerald-600 dark:text-emerald-400">
-                {dispositionFilter === 'resolved' ? '正在查看已处置' : '点击查看已处置'}
-              </span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums leading-none">
-                {kpiStats.totalResolved}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">项已闭环</span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setActiveTab('key-vuln');
-                  setDispositionFilter('resolved');
-                  setVulnRuleFilter('all');
-                }}
-                className="hover:text-emerald-600 dark:hover:text-emerald-400 hover:underline underline-offset-2 transition-colors"
-              >
-                漏洞已修复 {kpiStats.keyVulnsResolved}
-              </button>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setActiveTab('high-port');
-                  setDispositionFilter('resolved');
-                  setPortExposureFilter('all');
-                }}
-                className="hover:text-emerald-600 dark:hover:text-emerald-400 hover:underline underline-offset-2 transition-colors"
-              >
-                端口已收敛 {kpiStats.portsConverged}
-              </button>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setActiveTab('weak-pwd');
-                  setDispositionFilter('resolved');
-                  setWeakNotifyFilter('all');
-                }}
-                className="hover:text-emerald-600 dark:hover:text-emerald-400 hover:underline underline-offset-2 transition-colors"
-              >
-                弱口令已关闭 {kpiStats.weakPwdsResolved}
-              </button>
-            </div>
-          </div>
-        </section>
-      )}
+        </div>
+      </section>
 
       {/* 底部：风险资产总览（拆分为关键漏洞 / 高危端口 / 弱口令三个独立单条治理列表） */}
       <TwoHighOneWeakListSection

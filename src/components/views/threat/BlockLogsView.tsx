@@ -3,8 +3,6 @@ import {
   Activity,
   Ban,
   Check,
-  ChevronDown,
-  ChevronUp,
   Copy,
   Network,
   RotateCcw,
@@ -85,13 +83,7 @@ function getPolicyActionStyle(action: PolicyBlockLog['action']) {
   };
 }
 
-function PolicyLogsSection({
-  kpiCollapsed,
-  onExpandKpi,
-}: {
-  kpiCollapsed: boolean;
-  onExpandKpi: () => void;
-}) {
+function PolicyLogsSection() {
   const { addWhitelistIp, whitelist } = useThreatEngine();
   const whitelistSet = useMemo(() => new Set(whitelist.map((w) => w.ip)), [whitelist]);
 
@@ -333,13 +325,12 @@ function PolicyLogsSection({
 
   return (
     <div className="space-y-4">
-      {/* 可折叠概览区（对齐攻击面） */}
-      {kpiCollapsed ? (
-        <section
-          aria-label="策略阻断概览收起摘要"
-          className="rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] flex flex-wrap items-center justify-between gap-2.5"
-        >
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+      {/* 顶部单行指标摘要条 */}
+      <section
+        aria-label="策略阻断概览摘要"
+        className="rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] flex flex-wrap items-center justify-between gap-2.5"
+      >
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
             <button
               type="button"
               onClick={() => setActionFilter('all')}
@@ -404,151 +395,8 @@ function PolicyLogsSection({
               </strong>
               <span className="text-slate-400 font-mono">/ {stats.ndrCount}</span>
             </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={onExpandKpi}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 transition-colors shrink-0 cursor-pointer"
-          >
-            <span>展开指标卡</span>
-            <ChevronDown className="w-3.5 h-3.5" />
-          </button>
-        </section>
-      ) : (
-        <section
-          aria-label="策略阻断审计概览"
-          className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
-        >
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => setActionFilter((prev) => (prev === '阻断' ? 'all' : '阻断'))}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setActionFilter((prev) => (prev === '阻断' ? 'all' : '阻断'));
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl ${
-              actionFilter === '阻断'
-                ? 'border-violet-300/90 dark:border-violet-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <ShieldBan className="w-3.5 h-3.5 text-violet-500" />
-                <span>纯策略阻断</span>
-              </span>
-              <span className="text-[11px]">共 {stats.total} 条</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {stats.blockCount}
-              </strong>
-              <span className="text-xs text-slate-400">条命中</span>
-            </div>
-          </div>
-
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() =>
-              setActionFilter((prev) => (prev === '告警并阻断' ? 'all' : '告警并阻断'))
-            }
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setActionFilter((prev) => (prev === '告警并阻断' ? 'all' : '告警并阻断'));
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl ${
-              actionFilter === '告警并阻断'
-                ? 'border-rose-300/90 dark:border-rose-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <ShieldAlert className="w-3.5 h-3.5 text-rose-500" />
-                <span>告警并阻断</span>
-              </span>
-              <span className="text-[11px] text-rose-500">高优先级</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-rose-600 dark:text-rose-400 tabular-nums leading-none">
-                {stats.alertBlockCount}
-              </strong>
-              <span className="text-xs text-slate-400">条命中</span>
-            </div>
-          </div>
-
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => setActionFilter((prev) => (prev === '隔离' ? 'all' : '隔离'))}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setActionFilter((prev) => (prev === '隔离' ? 'all' : '隔离'));
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl ${
-              actionFilter === '隔离'
-                ? 'border-amber-300/90 dark:border-amber-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <Ban className="w-3.5 h-3.5 text-amber-500" />
-                <span>主机隔离执行</span>
-              </span>
-              <span className="text-[11px]">自动遏制</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-amber-600 dark:text-amber-400 tabular-nums leading-none">
-                {stats.isolateCount}
-              </strong>
-              <span className="text-xs text-slate-400">条记录</span>
-            </div>
-          </div>
-
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => setSensorFilter((prev) => (prev === 'AGENT' ? 'all' : 'AGENT'))}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setSensorFilter((prev) => (prev === 'AGENT' ? 'all' : 'AGENT'));
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl ${
-              sensorFilter === 'AGENT'
-                ? 'border-sky-300/90 dark:border-sky-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <Server className="w-3.5 h-3.5 text-sky-500" />
-                <span>Agent / NDR 执行</span>
-              </span>
-              <span className="text-[11px] text-emerald-600 dark:text-emerald-400">
-                已加白 {stats.whitelistedCount}
-              </span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {stats.agentCount}
-              </strong>
-              <span className="text-xs text-slate-400 font-mono">/ NDR {stats.ndrCount}</span>
-            </div>
-          </div>
-        </section>
-      )}
+        </div>
+      </section>
 
       {/* 两层磨砂过滤工具栏 + 表格 + 胶囊分页 */}
       <div className="space-y-3">
@@ -768,13 +616,7 @@ function PolicyLogsSection({
   );
 }
 
-function NdrLogsSection({
-  kpiCollapsed,
-  onExpandKpi,
-}: {
-  kpiCollapsed: boolean;
-  onExpandKpi: () => void;
-}) {
+function NdrLogsSection() {
   const { addWhitelistIp, whitelist } = useThreatEngine();
   const whitelistSet = useMemo(() => new Set(whitelist.map((w) => w.ip)), [whitelist]);
 
@@ -983,13 +825,12 @@ function NdrLogsSection({
 
   return (
     <div className="space-y-4">
-      {/* 可折叠概览区 */}
-      {kpiCollapsed ? (
-        <section
-          aria-label="NDR 阻断概览收起摘要"
-          className="rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] flex flex-wrap items-center justify-between gap-2.5"
-        >
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+      {/* 顶部单行指标摘要条 */}
+      <section
+        aria-label="NDR 阻断概览摘要"
+        className="rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] flex flex-wrap items-center justify-between gap-2.5"
+      >
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
             <button
               type="button"
               onClick={() => setProtocolFilter('all')}
@@ -1050,128 +891,8 @@ function NdrLogsSection({
                 {stats.uniqueSrc}
               </strong>
             </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={onExpandKpi}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 transition-colors shrink-0 cursor-pointer"
-          >
-            <span>展开指标卡</span>
-            <ChevronDown className="w-3.5 h-3.5" />
-          </button>
-        </section>
-      ) : (
-        <section
-          aria-label="NDR 阻断日志概览"
-          className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
-        >
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => setProtocolFilter('all')}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setProtocolFilter('all');
-              }
-            }}
-            className="rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]"
-          >
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <Activity className="w-3.5 h-3.5 text-rose-500" />
-                <span>NDR 实时阻断</span>
-              </span>
-              <span className="text-[11px]">五元组审计</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-rose-600 dark:text-rose-400 tabular-nums leading-none">
-                {stats.total}
-              </strong>
-              <span className="text-xs text-slate-400">条拦截</span>
-            </div>
-          </div>
-
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => setProtocolFilter((prev) => (prev === 'TCP' ? 'all' : 'TCP'))}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setProtocolFilter((prev) => (prev === 'TCP' ? 'all' : 'TCP'));
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl ${
-              protocolFilter === 'TCP'
-                ? 'border-violet-300/90 dark:border-violet-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <Network className="w-3.5 h-3.5 text-violet-500" />
-                <span>TCP 协议阻断</span>
-              </span>
-              <span className="text-[11px]">RST / Drop</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {stats.tcpCount}
-              </strong>
-              <span className="text-xs text-slate-400">条</span>
-            </div>
-          </div>
-
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => setProtocolFilter((prev) => (prev === 'UDP' ? 'all' : 'UDP'))}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setProtocolFilter((prev) => (prev === 'UDP' ? 'all' : 'UDP'));
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl ${
-              protocolFilter === 'UDP'
-                ? 'border-sky-300/90 dark:border-sky-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <Network className="w-3.5 h-3.5 text-sky-500" />
-                <span>UDP 协议阻断</span>
-              </span>
-              <span className="text-[11px]">ICMP {stats.icmpCount}</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {stats.udpCount}
-              </strong>
-              <span className="text-xs text-slate-400">条</span>
-            </div>
-          </div>
-
-          <div className="rounded-2xl px-4 py-3.5 text-left border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border-slate-200/90 dark:border-white/[0.08]">
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <ShieldBan className="w-3.5 h-3.5 text-amber-500" />
-                <span>独立攻击源 IP</span>
-              </span>
-              <span className="text-[11px]">去重统计</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {stats.uniqueSrc}
-              </strong>
-              <span className="text-xs text-slate-400">个源</span>
-            </div>
-          </div>
-        </section>
-      )}
+        </div>
+      </section>
 
       {/* 两层磨砂过滤工具栏 + 磨砂表格 + 胶囊分页 */}
       <div className="space-y-3">
@@ -1351,7 +1072,6 @@ function NdrLogsSection({
 export function BlockLogsView({ activeSubId, onTabNavigate }: BlockLogsViewProps) {
   const tab = resolveTab(activeSubId);
   const [localTab, setLocalTab] = useState<BlockLogsTab>(tab);
-  const [kpiCollapsed, setKpiCollapsed] = useState(true);
 
   useEffect(() => {
     setLocalTab(tab);
@@ -1371,21 +1091,6 @@ export function BlockLogsView({ activeSubId, onTabNavigate }: BlockLogsViewProps
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <AegisButton
-            variant="ghost"
-            size="table"
-            leftIcon={
-              kpiCollapsed ? (
-                <ChevronDown className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronUp className="w-3.5 h-3.5" />
-              )
-            }
-            onClick={() => setKpiCollapsed((prev) => !prev)}
-          >
-            {kpiCollapsed ? '展开概览' : '收起概览'}
-          </AegisButton>
-
           <AegisTabs
             variant="segmented"
             ariaLabel="阻断日志类型"
@@ -1402,17 +1107,7 @@ export function BlockLogsView({ activeSubId, onTabNavigate }: BlockLogsViewProps
         </div>
       </div>
 
-      {localTab === 'policy' ? (
-        <PolicyLogsSection
-          kpiCollapsed={kpiCollapsed}
-          onExpandKpi={() => setKpiCollapsed(false)}
-        />
-      ) : (
-        <NdrLogsSection
-          kpiCollapsed={kpiCollapsed}
-          onExpandKpi={() => setKpiCollapsed(false)}
-        />
-      )}
+      {localTab === 'policy' ? <PolicyLogsSection /> : <NdrLogsSection />}
     </div>
   );
 }

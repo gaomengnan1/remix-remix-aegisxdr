@@ -4,8 +4,6 @@ import {
   ArrowUpFromLine,
   Ban,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Search,
   Shield,
   ShieldCheck,
@@ -102,7 +100,6 @@ export function PolicyTableView() {
 
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [kpiCollapsed, setKpiCollapsed] = useState(true);
 
   const kpiStats = useMemo(() => {
     let allow = 0;
@@ -259,28 +256,13 @@ export function PolicyTableView() {
             Agent 微隔离策略 · 规则 / 方向 / 协议与五元组
           </span>
         </div>
-        <AegisButton
-          variant="ghost"
-          size="table"
-          leftIcon={
-            kpiCollapsed ? (
-              <ChevronDown className="w-3.5 h-3.5" />
-            ) : (
-              <ChevronUp className="w-3.5 h-3.5" />
-            )
-          }
-          onClick={() => setKpiCollapsed((prev) => !prev)}
-        >
-          {kpiCollapsed ? '展开概览' : '收起概览'}
-        </AegisButton>
       </div>
 
-      {kpiCollapsed ? (
-        <section
-          aria-label="策略列表概览收起摘要"
-          className="shrink-0 rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
-        >
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+      <section
+        aria-label="策略列表概览摘要"
+        className="shrink-0 rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
+      >
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
             <button
               type="button"
               onClick={resetFilters}
@@ -350,157 +332,8 @@ export function PolicyTableView() {
                 {kpiStats.hitSum.toLocaleString()}
               </strong>
             </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setKpiCollapsed(false)}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 transition-colors shrink-0"
-          >
-            <span>展开指标卡</span>
-            <ChevronDown className="w-3.5 h-3.5" />
-          </button>
-        </section>
-      ) : (
-        <section
-          aria-label="策略全局统计概览"
-          className="shrink-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
-        >
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={resetFilters}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                resetFilters();
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              activeFilterCount === 0
-                ? 'border-violet-300/90 dark:border-violet-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <Shield className="w-3.5 h-3.5 text-violet-500 shrink-0" />
-                <span>策略总数</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                {kpiStats.agents} 个 Agent
-              </span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {kpiStats.total}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">条</span>
-            </div>
-            <div className="mt-2.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              含方向 / 协议完整规则台账
-            </div>
-          </div>
-
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setActionFilter((prev) => (prev === '允许' ? 'all' : '允许'));
-              setPage(1);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setActionFilter((prev) => (prev === '允许' ? 'all' : '允许'));
-                setPage(1);
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              actionFilter === '允许'
-                ? 'border-emerald-300/90 dark:border-emerald-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span>允许策略</span>
-              </span>
-              <span className="text-[11px] text-emerald-600/80 dark:text-emerald-400/80">放行</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums leading-none">
-                {kpiStats.allow}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">条</span>
-            </div>
-            <div className="mt-2.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              占全量{' '}
-              {kpiStats.total > 0 ? Math.round((kpiStats.allow / kpiStats.total) * 100) : 0}%
-            </div>
-          </div>
-
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setActionFilter((prev) => (prev === '拒绝' ? 'all' : '拒绝'));
-              setPage(1);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setActionFilter((prev) => (prev === '拒绝' ? 'all' : '拒绝'));
-                setPage(1);
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              actionFilter === '拒绝'
-                ? 'border-rose-300/90 dark:border-rose-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <Ban className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                <span>拒绝策略</span>
-              </span>
-              <span className="text-[11px] text-rose-600/80 dark:text-rose-400/80">拦截</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-rose-600 dark:text-rose-400 tabular-nums leading-none">
-                {kpiStats.deny}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">条</span>
-            </div>
-            <div className="mt-2.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              占全量{' '}
-              {kpiStats.total > 0 ? Math.round((kpiStats.deny / kpiStats.total) * 100) : 0}%
-            </div>
-          </div>
-
-          <div className="rounded-2xl px-4 py-3.5 text-left border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border-slate-200/90 dark:border-white/[0.08]">
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <CheckCircle2 className="w-3.5 h-3.5 text-violet-500 shrink-0" />
-                <span>累计命中</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">全量统计</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {kpiStats.hitSum.toLocaleString()}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">次</span>
-            </div>
-            <div className="mt-2.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              均值{' '}
-              {kpiStats.total > 0 ? Math.round(kpiStats.hitSum / kpiStats.total).toLocaleString() : 0}{' '}
-              次 / 条
-            </div>
-          </div>
-        </section>
-      )}
+        </div>
+      </section>
 
       <div className="shrink-0 rounded-2xl backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] bg-white/85 dark:bg-[#161F33]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] overflow-hidden">
         <div className="px-4 py-2.5 flex flex-wrap items-center gap-2.5">

@@ -6,8 +6,6 @@ import {
   Bell,
   Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Clock,
   Columns2,
   Copy,
@@ -361,7 +359,6 @@ export function DetectionRulesView() {
 
   const [activeTab, setActiveTab] = useState<'rules' | 'custom'>('rules');
   const [displayStyle, setDisplayStyle] = useState<RuleDisplayStyle>('split');
-  const [kpiCollapsed, setKpiCollapsed] = useState(true);
 
   useEffect(() => {
     if (!pendingRuleLibraryTab) return;
@@ -2040,20 +2037,6 @@ export function DetectionRulesView() {
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <AegisButton
-            variant="ghost"
-            size="table"
-            leftIcon={
-              kpiCollapsed ? (
-                <ChevronDown className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronUp className="w-3.5 h-3.5" />
-              )
-            }
-            onClick={() => setKpiCollapsed((prev) => !prev)}
-          >
-            {kpiCollapsed ? '展开概览' : '收起概览'}
-          </AegisButton>
-          <AegisButton
             variant="default"
             size="table"
             leftIcon={<History className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />}
@@ -2064,13 +2047,12 @@ export function DetectionRulesView() {
         </div>
       </div>
 
-      {/* 顶部 4 指标概览：与资产列表等页面统一，默认收起为单行摘要条 */}
-      {kpiCollapsed ? (
-        <section
-          aria-label="检测规则概览收起摘要"
-          className="shrink-0 rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
-        >
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+      {/* 顶部单行指标摘要条 */}
+      <section
+        aria-label="检测规则概览摘要"
+        className="shrink-0 rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
+      >
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
             <button
               type="button"
               onClick={() => {
@@ -2176,187 +2158,8 @@ export function DetectionRulesView() {
                 (封禁 {customStats.banCount} · 隔离 {customStats.isolateCount})
               </span>
             </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setKpiCollapsed(false)}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 transition-colors shrink-0"
-          >
-            <span>展开指标卡</span>
-            <ChevronDown className="w-3.5 h-3.5" />
-          </button>
-        </section>
-      ) : (
-        <section
-          aria-label="检测规则全局统计概览"
-          className="shrink-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
-        >
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setActiveTab('rules');
-              setActionFilter('all');
-              setVerifyFilter('all');
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setActiveTab('rules');
-                setActionFilter('all');
-                setVerifyFilter('all');
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              activeTab === 'rules' && actionFilter === 'all' && verifyFilter === 'all'
-                ? 'border-violet-300/90 dark:border-violet-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <Shield className="w-3.5 h-3.5 text-violet-500 shrink-0" />
-                <span>威胁检测规则</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">库内规则</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {rules.length}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">条</span>
-            </div>
-            <div className="mt-2.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              启用 {ruleStats.enabledCount} · 停用 {rules.length - ruleStats.enabledCount}
-            </div>
-          </div>
-
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setActiveTab('rules');
-              setActionFilter((prev) => (prev === 'BLOCK' ? 'all' : 'BLOCK'));
-              setVerifyFilter('all');
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setActiveTab('rules');
-                setActionFilter((prev) => (prev === 'BLOCK' ? 'all' : 'BLOCK'));
-                setVerifyFilter('all');
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/50 ${
-              activeTab === 'rules' && actionFilter === 'BLOCK'
-                ? 'border-rose-300/90 dark:border-rose-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <Ban className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                <span>强制拒绝</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">处置动作</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-rose-600 dark:text-rose-400 tabular-nums leading-none">
-                {ruleStats.blockCount}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">条</span>
-            </div>
-            <div className="mt-2.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              累计命中 {ruleStats.totalTriggered} 次
-            </div>
-          </div>
-
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setActiveTab('rules');
-              setActionFilter('all');
-              setVerifyFilter((prev) => (prev === 'need_verify' ? 'all' : 'need_verify'));
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setActiveTab('rules');
-                setActionFilter('all');
-                setVerifyFilter((prev) => (prev === 'need_verify' ? 'all' : 'need_verify'));
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/50 ${
-              activeTab === 'rules' && verifyFilter === 'need_verify'
-                ? 'border-amber-300/90 dark:border-amber-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                <span>待验证 / 异常</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">验证闭环</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong
-                className={`font-mono text-2xl font-semibold tabular-nums leading-none ${
-                  ruleStats.needVerifyCount > 0
-                    ? 'text-amber-600 dark:text-amber-400'
-                    : 'text-emerald-600 dark:text-emerald-400'
-                }`}
-              >
-                {ruleStats.needVerifyCount}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">条</span>
-            </div>
-            <div className="mt-2.5 text-[11px] text-slate-500 dark:text-slate-400">
-              点击快速筛选待测项
-            </div>
-          </div>
-
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setActiveTab('custom');
-              setCustomTypeFilter('all');
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setActiveTab('custom');
-                setCustomTypeFilter('all');
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500/50 ${
-              activeTab === 'custom'
-                ? 'border-sky-300/90 dark:border-sky-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <Layers className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-                <span>自定义防护规则</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">联动策略</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {customRules.length}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">条</span>
-            </div>
-            <div className="mt-2.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              封禁 {customStats.banCount} · 隔离 {customStats.isolateCount}
-            </div>
-          </div>
-        </section>
-      )}
+        </div>
+      </section>
 
       {/* 统一主工作区 */}
       <div className="min-h-0 flex-1 flex flex-col overflow-hidden rounded-[22px] border border-slate-200/85 dark:border-white/[0.09] bg-white/90 dark:bg-[#172136]/86 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_14px_36px_-18px_rgba(15,23,42,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_16px_40px_-18px_rgba(0,0,0,0.72)]">

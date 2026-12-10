@@ -5,8 +5,6 @@ import {
   Boxes,
   Check,
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Cloud,
   Copy,
   Cpu,
@@ -248,7 +246,6 @@ export function AssetListView() {
   const tableContainerRef = useRef<HTMLDivElement>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const importFileRef = useRef<HTMLInputElement>(null);
-  const [kpiCollapsed, setKpiCollapsed] = useState(true);
   const [zombiePanelOpen, setZombiePanelOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [selectionMode, setSelectionMode] = useState(false);
@@ -1120,20 +1117,6 @@ export function AssetListView() {
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <AegisButton
-            variant="ghost"
-            size="table"
-            leftIcon={
-              kpiCollapsed ? (
-                <ChevronDown className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronUp className="w-3.5 h-3.5" />
-              )
-            }
-            onClick={() => setKpiCollapsed((prev) => !prev)}
-          >
-            {kpiCollapsed ? '展开概览' : '收起概览'}
-          </AegisButton>
           <span ref={zombieButtonRef} className="inline-flex">
             <AegisButton
               variant={zombiePanelOpen ? 'primary' : 'default'}
@@ -1259,13 +1242,12 @@ export function AssetListView() {
         </div>
       </div>
 
-      {/* 顶部 4 指标概览：与两高一弱页面统一，默认收起为单行摘要条，支持一键展开 */}
-      {kpiCollapsed ? (
-        <section
-          aria-label="资产列表概览收起摘要"
-          className="shrink-0 rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
-        >
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+      {/* 顶部单行指标摘要条 */}
+      <section
+        aria-label="资产列表概览摘要"
+        className="shrink-0 rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
+      >
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
             <button
               type="button"
               onClick={resetFilters}
@@ -1345,293 +1327,8 @@ export function AssetListView() {
                 (未安装 {kpiStats.uninstalledAgents})
               </span>
             </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setKpiCollapsed(false)}
-            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 transition-colors shrink-0"
-          >
-            <span>展开指标卡</span>
-            <ChevronDown className="w-3.5 h-3.5" />
-          </button>
-        </section>
-      ) : (
-        <section
-          aria-label="资产全局统计概览"
-          className="shrink-0 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
-        >
-          {/* 指标 1: 资产总数 */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setCriticalityFilter('all');
-              setPage(1);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setCriticalityFilter('all');
-                setPage(1);
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              criticalityFilter === 'all' && riskLevelFilter === 'all' && agentInstallFilter === 'all'
-                ? 'border-violet-300/90 dark:border-violet-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <Server className="w-3.5 h-3.5 text-violet-500 shrink-0" />
-                <span>资产总数</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                {kpiStats.subnetCount} 个安全域
-              </span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {kpiStats.total}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">项</span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setCriticalityFilter((prev) => (prev === '核心' ? 'all' : '核心'));
-                  setPage(1);
-                }}
-                className="text-rose-600 dark:text-rose-400 font-medium hover:underline underline-offset-2"
-              >
-                核心 {kpiStats.coreCount}
-              </button>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setCriticalityFilter((prev) => (prev === '重要' ? 'all' : '重要'));
-                  setPage(1);
-                }}
-                className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
-              >
-                重要 {kpiStats.importantCount}
-              </button>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setCriticalityFilter((prev) => (prev === '一般' ? 'all' : '一般'));
-                  setPage(1);
-                }}
-                className="hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
-              >
-                一般 {kpiStats.generalCount}
-              </button>
-            </div>
-          </div>
-
-          {/* 指标 2: 风险分布 */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setRiskLevelFilter((prev) => (prev === 'high' ? 'all' : 'high'));
-              setPage(1);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setRiskLevelFilter((prev) => (prev === 'high' ? 'all' : 'high'));
-                setPage(1);
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              riskLevelFilter === 'high'
-                ? 'border-rose-300/90 dark:border-rose-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <ShieldAlert className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                <span>高风险资产</span>
-              </span>
-              <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
-                均分 {kpiStats.avgRiskScore}
-              </span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {kpiStats.highRiskCount}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">台</span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setRiskLevelFilter((prev) => (prev === 'high' ? 'all' : 'high'));
-                  setPage(1);
-                }}
-                className="text-rose-600 dark:text-rose-400 font-medium hover:underline underline-offset-2"
-              >
-                高风险 {kpiStats.highRiskCount}
-              </button>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setRiskLevelFilter((prev) => (prev === 'medium' ? 'all' : 'medium'));
-                  setPage(1);
-                }}
-                className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
-              >
-                中风险 {kpiStats.mediumRiskCount}
-              </button>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setRiskLevelFilter((prev) => (prev === 'low' ? 'all' : 'low'));
-                  setPage(1);
-                }}
-                className="hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
-              >
-                低风险 {kpiStats.lowRiskCount}
-              </button>
-            </div>
-          </div>
-
-          {/* 指标 3: 开放端口 */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setSortKey('ports');
-              setSortOrder('desc');
-              setPage(1);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setSortKey('ports');
-                setSortOrder('desc');
-                setPage(1);
-              }
-            }}
-            className="rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15] bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60"
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <Hash className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                <span>开放端口</span>
-              </span>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">点击按端口降序</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-slate-900 dark:text-white tabular-nums leading-none">
-                {kpiStats.totalPorts}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">个</span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <span className="text-rose-600 dark:text-rose-400 font-medium">
-                公网暴露 {kpiStats.publicPorts}
-              </span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <span>内网端口 {Math.max(0, kpiStats.totalPorts - kpiStats.publicPorts)}</span>
-            </div>
-          </div>
-
-          {/* 指标 4: Agent 纳管 */}
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => {
-              setAgentInstallFilter((prev) => (prev === 'installed' ? 'all' : 'installed'));
-              setPage(1);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setAgentInstallFilter((prev) => (prev === 'installed' ? 'all' : 'installed'));
-                setPage(1);
-              }
-            }}
-            className={`rounded-2xl px-4 py-3.5 text-left transition-all cursor-pointer border bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              agentInstallFilter !== 'all'
-                ? 'border-emerald-300/90 dark:border-emerald-500/45 shadow-sm'
-                : 'border-slate-200/90 dark:border-white/[0.08] hover:border-slate-300 dark:hover:border-white/[0.15]'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span>Agent 覆盖</span>
-              </span>
-              <span className="text-[11px] font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
-                {kpiStats.total > 0
-                  ? `${Math.round((kpiStats.installedAgents / kpiStats.total) * 100)}%`
-                  : '0%'}
-              </span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <strong className="font-mono text-2xl font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums leading-none">
-                {kpiStats.onlineAgents}
-              </strong>
-              <span className="text-xs text-slate-400 dark:text-slate-500">台在线</span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-2 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setAgentInstallFilter((prev) => (prev === 'online' ? 'all' : 'online'));
-                  setPage(1);
-                }}
-                className="text-emerald-600 dark:text-emerald-400 font-medium hover:underline underline-offset-2"
-              >
-                在线 {kpiStats.onlineAgents}
-              </button>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setAgentInstallFilter((prev) => (prev === 'offline' ? 'all' : 'offline'));
-                  setPage(1);
-                }}
-                className="hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
-              >
-                离线 {kpiStats.offlineAgents}
-              </button>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setAgentInstallFilter((prev) =>
-                    prev === 'not_installed' ? 'all' : 'not_installed'
-                  );
-                  setPage(1);
-                }}
-                className="hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
-              >
-                未安装 {kpiStats.uninstalledAgents}
-              </button>
-            </div>
-          </div>
-        </section>
-      )}
+        </div>
+      </section>
 
       {learningPhase === 'learning' && (
         <div className="shrink-0 rounded-xl border border-violet-300/75 dark:border-violet-400/25 bg-violet-50/70 dark:bg-violet-500/[0.08] px-4 py-2 flex flex-wrap items-center justify-between gap-3">
