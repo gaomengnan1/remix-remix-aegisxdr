@@ -288,7 +288,7 @@ export const WEAKPASS_PORT_TEMPLATES: PortTemplateOption[] = [
 /** 弱口令扫描：内置字典预览（编辑入口提示） */
 export const WEAKPASS_BUILTIN_DICTIONARY = {
   label: '内置字典',
-  editHint: '弱口令字典请在「设置 → 通用配置 → Hawk系统维护」中编辑，保存后需重启引擎生效',
+  editHint: '弱口令字典请在「设置 → Hawk 管理」中编辑，保存后需重启引擎生效',
   usernames: [
     'user',
     'root',

@@ -53,6 +53,7 @@ const SECONDARY_ICONS: Record<SecondaryMenuId, React.ComponentType<{ className?:
   'component-monitor': Activity,
   'ndr-config': Radar,
   'agent-management': HardDrive,
+  'hawk-management': ScanSearch,
   'general-config': SlidersHorizontal,
   'model-management': Cpu,
   'user-management': Users,

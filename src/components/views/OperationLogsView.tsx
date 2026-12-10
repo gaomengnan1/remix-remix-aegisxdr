@@ -26,6 +26,7 @@ const MODULE_OPTIONS: { value: 'all' | AuditModule; label: string }[] = [
   { value: 'NDR 配置', label: 'NDR 配置' },
   { value: '系统状态', label: '系统状态' },
   { value: 'Agent 管理', label: 'Agent 管理' },
+  { value: 'Hawk 管理', label: 'Hawk 管理' },
   { value: '威胁告警', label: '威胁告警' },
   { value: '阻断日志', label: '阻断日志' },
   { value: '扫描任务', label: '扫描任务' },

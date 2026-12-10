@@ -20,6 +20,7 @@ import { AgentManagementView } from './AgentManagementView';
 import { ComponentMonitorView } from './ComponentMonitorView';
 import { ComponentShowcaseView } from './ComponentShowcaseView';
 import { GeneralConfigView } from './GeneralConfigView';
+import { HawkManagementView } from './HawkManagementView';
 import { ModelManagementView } from './ModelManagementView';
 import { OperationLogsView } from './OperationLogsView';
 import { SystemStatusView } from './SystemStatusView';
@@ -76,6 +77,10 @@ export function ConfigView({ activeSubId, onNavigate }: ConfigViewProps) {
 
   if (activeSubId === 'agent-management') {
     return <AgentManagementView />;
+  }
+
+  if (activeSubId === 'hawk-management') {
+    return <HawkManagementView />;
   }
 
   const handleAutoDetectConfig = () => {

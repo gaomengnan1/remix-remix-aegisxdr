@@ -5,6 +5,7 @@ export type AuditModule =
   | '组件监控'
   | 'NDR 配置'
   | 'Agent 管理'
+  | 'Hawk 管理'
   | '通用配置'
   | '模型管理'
   | '用户管理'

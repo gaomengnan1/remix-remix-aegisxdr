@@ -33,6 +33,7 @@ export type SecondaryMenuId =
   | 'component-monitor'
   | 'ndr-config'
   | 'agent-management'
+  | 'hawk-management'
   | 'general-config'
   | 'model-management'
   | 'user-management'
@@ -172,6 +173,11 @@ export const MENU_STRUCTURE: PrimaryMenuItem[] = [
       },
       { id: 'ndr-config', label: 'NDR 配置', description: '旁路镜像网卡、协议解析与保留策略' },
       { id: 'agent-management', label: 'Agent 管理', description: '版本更新推送与多平台安装卸载' },
+      {
+        id: 'hawk-management',
+        label: 'Hawk 管理',
+        description: '扫描引擎状态、授权激活、插件更新与参数维护',
+      },
       {
         id: 'general-config',
         label: '通用配置',
