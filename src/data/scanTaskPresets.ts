@@ -1,11 +1,16 @@
 import { AssetListRecord } from './assetListData';
 import { parseCidrOrIp } from './baselineLearning';
 
+export type SubnetNetworkType = '内网' | '公网';
+
 export interface SubnetCatalogItem {
   id: string;
   name: string;
   cidr: string;
   zone: string;
+  networkType?: SubnetNetworkType;
+  vlan?: string;
+  passiveDiscovery?: boolean;
 }
 
 export interface PortTemplateOption {

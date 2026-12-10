@@ -134,7 +134,7 @@ export const MENU_STRUCTURE: PrimaryMenuItem[] = [
     hasSubmenu: true,
     subtitle: '网段、域名、端口、字典与检测规则对象管理',
     secondaryItems: [
-      { id: 'obj-asset-subnet', label: '资产网段', description: '子网名称、地址与安全域对照' },
+      { id: 'obj-asset-subnet', label: '资产网段', description: '手动维护子网、安全域与 VLAN' },
       { id: 'obj-domain-resource', label: '域名资源', description: '业务域名与解析/归属管理' },
       { id: 'obj-high-risk-port', label: '高风险端口配置', description: '高危端口清单与处置策略' },
       { id: 'obj-asset-category', label: '资产分类', description: '资产字段字典与取值范围' },

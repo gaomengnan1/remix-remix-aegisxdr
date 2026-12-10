@@ -29,7 +29,7 @@ import {
   ZombieConfig,
 } from '../data/assetListData';
 import { OBJECT_SUBNETS } from '../data/objectCatalogData';
-import { SubnetCatalogItem } from '../data/scanTaskPresets';
+import { SubnetCatalogItem, SubnetNetworkType } from '../data/scanTaskPresets';
 import {
   BaselineAccessRelation,
   formatBaselineTime,
@@ -226,12 +226,37 @@ interface RiskDiscoveryContextValue {
   // 资产台账与基线学习期（手动开始、手动结束，不设到期日）
   assetList: AssetListRecord[];
   assetSubnets: string[];
+  /** 手动维护的资产网段台账（不含资产自动推导段） */
+  managedSubnets: SubnetCatalogItem[];
   subnetCatalog: SubnetCatalogItem[];
-  addSubnetCatalogItem: (input: { name: string; cidr: string; zone: string }) => {
+  addSubnetCatalogItem: (input: {
+    name: string;
+    cidr: string;
+    zone: string;
+    networkType?: SubnetNetworkType;
+    vlan?: string;
+    passiveDiscovery?: boolean;
+  }) => {
     ok: boolean;
     error?: string;
     item?: SubnetCatalogItem;
   };
+  updateSubnetCatalogItem: (
+    id: string,
+    input: {
+      name: string;
+      cidr: string;
+      zone: string;
+      networkType?: SubnetNetworkType;
+      vlan?: string;
+      passiveDiscovery?: boolean;
+    }
+  ) => {
+    ok: boolean;
+    error?: string;
+    item?: SubnetCatalogItem;
+  };
+  deleteSubnetCatalogItem: (id: string) => { ok: boolean; error?: string };
   learningPhase: LearningPhase;
   learningStartedAt: string | null;
   learningEndedAt: string | null;
@@ -302,9 +327,12 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
   const [customSubnets, setCustomSubnets] = useState<SubnetCatalogItem[]>(() =>
     OBJECT_SUBNETS.map((s) => ({
       id: s.id,
-      name: s.zone ? `${s.zone}网段` : s.name,
+      name: s.name,
       cidr: s.cidr,
       zone: s.zone,
+      networkType: s.networkType,
+      vlan: s.vlan,
+      passiveDiscovery: s.passiveDiscovery,
     }))
   );
   const [learningPhase, setLearningPhase] = useState<LearningPhase>('learning');
@@ -356,10 +384,23 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
   }, [customSubnets, assetSubnets]);
 
   const addSubnetCatalogItem = useCallback(
-    (input: { name: string; cidr: string; zone: string }) => {
+    (input: {
+      name: string;
+      cidr: string;
+      zone: string;
+      networkType?: SubnetNetworkType;
+      vlan?: string;
+      passiveDiscovery?: boolean;
+    }) => {
       const name = input.name.trim();
       const rawCidr = input.cidr.trim();
-      const zone = input.zone.trim() || '默认安全域';
+      const zone = input.zone.trim();
+      const vlan = input.vlan?.trim() || undefined;
+      const networkType: SubnetNetworkType = input.networkType === '公网' ? '公网' : '内网';
+      const passiveDiscovery = input.passiveDiscovery ?? true;
+      if (!zone) {
+        return { ok: false, error: '请选择或输入安全域' };
+      }
       if (!name) {
         return { ok: false, error: '请输入子网名称' };
       }
@@ -368,7 +409,7 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
         return { ok: false, error: '请输入合法网段格式（如 10.88.0.0/24）' };
       }
       const normalizedCidr = parsed.normalized;
-      if (subnetCatalog.some((s) => s.cidr === normalizedCidr)) {
+      if (customSubnets.some((s) => s.cidr === normalizedCidr)) {
         return { ok: false, error: `子网地址 ${normalizedCidr} 已存在` };
       }
       const item: SubnetCatalogItem = {
@@ -376,11 +417,76 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
         name,
         cidr: normalizedCidr,
         zone,
+        networkType,
+        vlan,
+        passiveDiscovery,
       };
       setCustomSubnets((prev) => [item, ...prev]);
       return { ok: true, item };
     },
-    [subnetCatalog]
+    [customSubnets]
+  );
+
+  const updateSubnetCatalogItem = useCallback(
+    (
+      id: string,
+      input: {
+        name: string;
+        cidr: string;
+        zone: string;
+        networkType?: SubnetNetworkType;
+        vlan?: string;
+        passiveDiscovery?: boolean;
+      }
+    ) => {
+      const target = customSubnets.find((s) => s.id === id);
+      if (!target) {
+        return { ok: false, error: '网段不存在或不可编辑' };
+      }
+      const name = input.name.trim();
+      const rawCidr = input.cidr.trim();
+      const zone = input.zone.trim();
+      const vlan = input.vlan?.trim() || undefined;
+      const networkType: SubnetNetworkType = input.networkType === '公网' ? '公网' : '内网';
+      const passiveDiscovery = input.passiveDiscovery ?? true;
+      if (!zone) {
+        return { ok: false, error: '请选择或输入安全域' };
+      }
+      if (!name) {
+        return { ok: false, error: '请输入子网名称' };
+      }
+      const parsed = parseCidrOrIp(rawCidr);
+      if (!parsed || !rawCidr.includes('/') || parsed.prefix < 8 || parsed.prefix > 32) {
+        return { ok: false, error: '请输入合法网段格式（如 10.88.0.0/24）' };
+      }
+      const normalizedCidr = parsed.normalized;
+      if (customSubnets.some((s) => s.id !== id && s.cidr === normalizedCidr)) {
+        return { ok: false, error: `子网地址 ${normalizedCidr} 已存在` };
+      }
+      const item: SubnetCatalogItem = {
+        ...target,
+        name,
+        cidr: normalizedCidr,
+        zone,
+        networkType,
+        vlan,
+        passiveDiscovery,
+      };
+      setCustomSubnets((prev) => prev.map((s) => (s.id === id ? item : s)));
+      return { ok: true, item };
+    },
+    [customSubnets]
+  );
+
+  const deleteSubnetCatalogItem = useCallback(
+    (id: string) => {
+      if (!customSubnets.some((s) => s.id === id)) {
+        return { ok: false, error: '网段不存在或不可删除' };
+      }
+      setCustomSubnets((prev) => prev.filter((s) => s.id !== id));
+      return { ok: true };
+    },
+    [customSubnets]
   );
 
   const appendLearningEvent = useCallback(
@@ -1501,8 +1607,11 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
         deleteVulnRecords,
         assetList,
         assetSubnets,
+        managedSubnets: customSubnets,
         subnetCatalog,
         addSubnetCatalogItem,
+        updateSubnetCatalogItem,
+        deleteSubnetCatalogItem,
         learningPhase,
         learningStartedAt,
         learningEndedAt,

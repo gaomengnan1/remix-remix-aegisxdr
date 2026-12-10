@@ -4,6 +4,7 @@ import {
   ChevronDown,
   LogOut,
   Moon,
+  Orbit,
   Settings,
   Sun,
 } from 'lucide-react';
@@ -24,6 +25,9 @@ interface TopCapsuleNavProps {
   onLogout: () => void;
   userName: string;
 }
+
+/** 三维风险拓扑工作台独立页（新标签打开） */
+export const NETWORK_GOVERNANCE_APP_PATH = '/network-governance';
 
 export function TopCapsuleNav({
   activePrimaryId,
@@ -152,73 +156,85 @@ export function TopCapsuleNav({
 
         {/* Right: Settings, Theme Toggle, Current User Capsule */}
         <div className={`${capsuleBaseClass} gap-1 p-1.5 shrink-0`}>
-          {/* Settings: 点击直接跳转到设置首个二级菜单（系统状态） */}
-          <button
-            type="button"
-            onClick={() => onNavigate('config', 'system-status')}
-            aria-label="设置"
-            title="进入系统设置"
-            className={`p-2 rounded-full transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
-              activePrimaryId === 'config'
-                ? 'text-violet-700 dark:text-violet-300 bg-violet-500/[0.12] dark:bg-white/10'
-                : 'text-slate-600 dark:text-slate-300 hover:text-violet-800 dark:hover:text-white hover:bg-violet-500/[0.08] dark:hover:bg-white/10'
-            }`}
-          >
-            <Settings className="w-4 h-4" />
-          </button>
+            {/* 三维风险拓扑可视化工作台入口（新标签页） */}
+            <a
+              href={NETWORK_GOVERNANCE_APP_PATH}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="打开风险可视化工作台（新标签页）"
+              title="网络风险治理与主动防护 · 三维拓扑（新标签页）"
+              className="p-2 rounded-full text-slate-600 dark:text-slate-300 hover:text-violet-800 dark:hover:text-white hover:bg-violet-500/[0.08] dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60"
+            >
+              <Orbit className="w-4 h-4" />
+            </a>
 
-          {/* Light / Dark Theme Toggle */}
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            aria-label={theme === 'dark' ? '切换为浅色模式' : '切换为深色模式'}
-            title={theme === 'dark' ? '切换为浅色模式' : '切换为深色模式'}
-            className="p-2 rounded-full text-slate-600 dark:text-slate-300 hover:text-violet-800 dark:hover:text-white hover:bg-violet-500/[0.08] dark:hover:bg-white/10 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60"
-          >
-            {theme === 'dark' ? (
-              <Sun className="w-4 h-4" />
-            ) : (
-              <Moon className="w-4 h-4" />
-            )}
-          </button>
-
-          <span
-            aria-hidden="true"
-            className="h-4 w-px bg-slate-900/10 dark:bg-white/15 mx-0.5 shrink-0"
-          />
-
-          {/* Current Logged-in User */}
-          <div ref={userMenuRef} className="relative">
+            {/* Settings: 点击直接跳转到设置首个二级菜单（系统状态） */}
             <button
               type="button"
-              onClick={() => setUserMenuOpen((v) => !v)}
-              className="inline-flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full hover:bg-violet-500/[0.08] dark:hover:bg-white/10 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60"
+              onClick={() => onNavigate('config', 'system-status')}
+              aria-label="设置"
+              title="进入系统设置"
+              className={`p-2 rounded-full transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 ${
+                activePrimaryId === 'config'
+                  ? 'text-violet-700 dark:text-violet-300 bg-violet-500/[0.12] dark:bg-white/10'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-violet-800 dark:hover:text-white hover:bg-violet-500/[0.08] dark:hover:bg-white/10'
+              }`}
             >
-              <span className="w-6 h-6 rounded-full bg-gradient-to-br from-violet-600 to-purple-800 text-white text-[11px] font-semibold flex items-center justify-center shrink-0 shadow-xs">
-                {userName.slice(0, 1)}
-              </span>
-              <span className="text-xs font-medium text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                {userName}
-              </span>
-              <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
+              <Settings className="w-4 h-4" />
             </button>
 
-            {userMenuOpen && (
-              <div className="absolute right-0 mt-2.5 w-36 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200 dark:border-slate-800 shadow-xl p-1.5 text-left z-50">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUserMenuOpen(false);
-                    onLogout();
-                  }}
-                  className="w-full inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-colors"
-                >
-                  <LogOut className="w-3.5 h-3.5 shrink-0" />
-                  <span>退出登录</span>
-                </button>
-              </div>
-            )}
-          </div>
+            {/* Light / Dark Theme Toggle */}
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label={theme === 'dark' ? '切换为浅色模式' : '切换为深色模式'}
+              title={theme === 'dark' ? '切换为浅色模式' : '切换为深色模式'}
+              className="p-2 rounded-full text-slate-600 dark:text-slate-300 hover:text-violet-800 dark:hover:text-white hover:bg-violet-500/[0.08] dark:hover:bg-white/10 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60"
+            >
+              {theme === 'dark' ? (
+                <Sun className="w-4 h-4" />
+              ) : (
+                <Moon className="w-4 h-4" />
+              )}
+            </button>
+
+            <span
+              aria-hidden="true"
+              className="h-4 w-px bg-slate-900/10 dark:bg-white/15 mx-0.5 shrink-0"
+            />
+
+            {/* Current Logged-in User */}
+            <div ref={userMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setUserMenuOpen((v) => !v)}
+                className="inline-flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full hover:bg-violet-500/[0.08] dark:hover:bg-white/10 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60"
+              >
+                <span className="w-6 h-6 rounded-full bg-gradient-to-br from-violet-600 to-purple-800 text-white text-[11px] font-semibold flex items-center justify-center shrink-0 shadow-xs">
+                  {userName.slice(0, 1)}
+                </span>
+                <span className="text-xs font-medium text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                  {userName}
+                </span>
+                <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
+              </button>
+
+              {userMenuOpen && (
+                <div className="absolute right-0 mt-2.5 w-36 rounded-2xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200 dark:border-slate-800 shadow-xl p-1.5 text-left z-50">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUserMenuOpen(false);
+                      onLogout();
+                    }}
+                    className="w-full inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-colors"
+                  >
+                    <LogOut className="w-3.5 h-3.5 shrink-0" />
+                    <span>退出登录</span>
+                  </button>
+                </div>
+              )}
+            </div>
         </div>
       </div>
     </header>

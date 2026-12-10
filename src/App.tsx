@@ -7,7 +7,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { SettingsModal } from './components/common/SettingsModal';
 import { SecondaryUnderlay } from './components/layout/SecondaryUnderlay';
-import { TopCapsuleNav } from './components/layout/TopCapsuleNav';
+import {
+  NETWORK_GOVERNANCE_APP_PATH,
+  TopCapsuleNav,
+} from './components/layout/TopCapsuleNav';
 import { AssetsView } from './components/views/AssetsView';
 import { ConfigView } from './components/views/ConfigView';
 import { IncidentView } from './components/views/IncidentView';
@@ -20,12 +23,42 @@ import { AuditLogProvider } from './context/AuditLogContext';
 import { IncidentProvider } from './context/IncidentContext';
 import { RiskDiscoveryProvider, useRiskDiscovery } from './context/RiskDiscoveryContext';
 import { ThreatEngineProvider } from './context/ThreatEngineContext';
+import { NetworkGovernanceWorkbench } from './modules/network-governance';
 import { MENU_STRUCTURE, PrimaryMenuId, SecondaryMenuId } from './types/navigation';
 
 const DRAWER_EXPANDED_WIDTH = 212;
 const DRAWER_COLLAPSED_WIDTH = 72;
 
+function isNetworkGovernanceStandaloneRoute() {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname.replace(/\/+$/, '') || '/';
+  return (
+    path === NETWORK_GOVERNANCE_APP_PATH ||
+    path.endsWith(NETWORK_GOVERNANCE_APP_PATH) ||
+    new URLSearchParams(window.location.search).get('app') === 'network-governance'
+  );
+}
+
+function closeOrLeaveNetworkGovernance() {
+  window.close();
+  // 若浏览器拦截 close，则回到主平台首页
+  window.setTimeout(() => {
+    if (!window.closed) {
+      window.location.assign('/');
+    }
+  }, 120);
+}
+
 export default function App() {
+  if (isNetworkGovernanceStandaloneRoute()) {
+    if (typeof document !== 'undefined') {
+      document.title = '网络风险治理与主动防护工作台';
+    }
+    return (
+      <NetworkGovernanceWorkbench onExit={closeOrLeaveNetworkGovernance} />
+    );
+  }
+
   return (
     <AuditLogProvider>
       <RiskDiscoveryProvider>
@@ -314,17 +347,19 @@ function AppShell() {
               activePrimaryId === 'assets' && assetsSubId === 'policy-table';
             const isAssetsLedgerPage =
               isAssetListPage || isVulnListPage || isPolicyListPage;
+            const isObjectsPage = activePrimaryId === 'objects';
             const isFillHeightPage =
               isViewportLockedPage ||
               isWorkbenchPage ||
               isIncidentPage ||
-              isAssetsLedgerPage;
+              isAssetsLedgerPage ||
+              isObjectsPage;
             return (
               <main
                 className={
                   isFillHeightPage
                     ? `flex-1 min-h-0 overflow-y-auto lg:overflow-hidden workspace-scroll flex flex-col ${
-                        isIncidentPage || isAssetsLedgerPage
+                        isIncidentPage || isAssetsLedgerPage || isObjectsPage
                           ? 'px-6 lg:px-10 pb-4 pt-[86px]'
                           : isWorkbenchPage
                             ? 'px-6 lg:px-10 pb-4 pt-[86px]'

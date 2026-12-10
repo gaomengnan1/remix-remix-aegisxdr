@@ -1,11 +1,19 @@
 /** 对象模块静态台账（Mock） */
 
+export type ObjectSubnetNetworkType = '内网' | '公网';
+
 export interface ObjectSubnetRow {
   id: string;
+  /** 子网名称，如 DEV10 */
   name: string;
-  networkType: '内网' | '外网' | 'DMZ';
+  networkType: ObjectSubnetNetworkType;
   cidr: string;
+  /** 安全域 */
   zone: string;
+  /** VLAN（可选） */
+  vlan?: string;
+  /** 是否开启被动发现 */
+  passiveDiscovery: boolean;
 }
 
 export interface ObjectDomainRow {
@@ -46,38 +54,55 @@ export interface ObjectOwnerRow {
 export const OBJECT_SUBNETS: ObjectSubnetRow[] = [
   {
     id: 'sn-1',
-    name: '10.70.70.0/24',
+    name: 'DEV10',
     networkType: '内网',
-    cidr: '10.70.70.0/24',
-    zone: '办公网',
+    cidr: '10.10.10.0/24',
+    zone: 'DEV',
+    vlan: '10',
+    passiveDiscovery: true,
   },
   {
     id: 'sn-2',
-    name: '10.24.18.0/24',
+    name: 'DC90',
     networkType: '内网',
-    cidr: '10.24.18.0/24',
-    zone: '生产核心',
+    cidr: '192.168.90.0/24',
+    zone: 'DC',
+    vlan: '90',
+    passiveDiscovery: true,
   },
   {
     id: 'sn-3',
-    name: '172.16.40.0/24',
+    name: '单主机',
     networkType: '内网',
-    cidr: '172.16.40.0/24',
-    zone: '研发测试',
+    cidr: '172.16.66.16/32',
+    zone: 'DEV',
+    passiveDiscovery: true,
   },
   {
     id: 'sn-4',
-    name: '203.0.113.0/24',
-    networkType: '外网',
-    cidr: '203.0.113.0/24',
-    zone: 'DMZ 接入',
+    name: 'test',
+    networkType: '内网',
+    cidr: '1.1.1.1/32',
+    zone: 'DC',
+    passiveDiscovery: false,
   },
   {
     id: 'sn-5',
-    name: '10.48.12.0/24',
+    name: 'PROD-CORE',
     networkType: '内网',
-    cidr: '10.48.12.0/24',
-    zone: '容器平台',
+    cidr: '10.24.18.0/24',
+    zone: 'PROD',
+    vlan: '18',
+    passiveDiscovery: true,
+  },
+  {
+    id: 'sn-6',
+    name: 'DMZ-EDGE',
+    networkType: '公网',
+    cidr: '203.0.113.0/24',
+    zone: 'DMZ',
+    vlan: '200',
+    passiveDiscovery: true,
   },
 ];
 

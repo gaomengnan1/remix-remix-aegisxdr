@@ -390,6 +390,67 @@
   background-size: 16px 16px;
 }
 
+/* Network Governance Workbench — Aegis Dark Cosmic Glass surfaces */
+.aegis-panel {
+  background: rgba(18, 25, 42, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 20px 44px -12px rgba(4, 8, 18, 0.7);
+}
+
+.aegis-capsule {
+  background: rgba(17, 24, 39, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 12px 32px -8px rgba(4, 8, 18, 0.6);
+}
+
+.aegis-btn-primary {
+  background: linear-gradient(to bottom, #7c3aed, #6d28d9);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 4px 14px -2px rgba(124, 58, 237, 0.48);
+}
+
+.aegis-btn-primary:hover {
+  background: linear-gradient(to bottom, #8b5cf6, #7c3aed);
+}
+
+.aegis-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.aegis-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.aegis-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.22);
+  border-radius: 9999px;
+}
+
+.aegis-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(139, 92, 246, 0.45);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .glass-board-transition {
     transition-duration: 0.01ms !important;
