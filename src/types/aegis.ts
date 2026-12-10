@@ -4,6 +4,9 @@ export type RiskStatus = 'fixed' | 'pending' | 'unfixed' | 'contained' | 'ignore
 
 export type PriorityLevel = 'urgent' | 'high' | 'track';
 
+/** 已下发的威胁检测规则动作；空值表示尚未下发规则 */
+export type DeployedRuleAction = 'ALERT' | 'BLOCK' | 'PASS';
+
 export type ScanTabType = 'asset' | 'vuln' | 'critical_vuln' | 'weakpass';
 
 export type ScanScheduleMode = 'manual' | 'periodic' | 'scheduled';
@@ -67,6 +70,12 @@ export interface VulnerabilityRecord {
   remediationCmd: string;
   summary: string;
   timeline: TimelineEvent[];
+  /**
+   * 已下发的威胁检测规则动作类型。
+   * - ALERT / BLOCK / PASS：已下发对应动作规则
+   * - null / undefined：未下发规则
+   */
+  deployedRuleAction?: DeployedRuleAction | null;
   sourceType?: 'scan' | 'intel-triage';
   sourceLabel?: string;
   verificationHint?: string;

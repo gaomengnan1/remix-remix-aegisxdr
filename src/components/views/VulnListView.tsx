@@ -12,6 +12,10 @@ import {
   Plus,
   ScanSearch,
   Search,
+  Ban,
+  Bell,
+  CircleCheck,
+  Minus,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -38,7 +42,11 @@ import {
   AssetVulnEditStatus,
   useRiskDiscovery,
 } from '../../context/RiskDiscoveryContext';
-import { RiskStatus, VulnerabilityRecord } from '../../types/aegis';
+import {
+  DeployedRuleAction,
+  RiskStatus,
+  VulnerabilityRecord,
+} from '../../types/aegis';
 
 type StatusFilter = 'all' | AssetVulnEditStatus;
 type LevelFilter = 'all' | VulnLevel;
@@ -243,6 +251,64 @@ function RiskStatusBadge({ status }: { status: RiskStatus }) {
     >
       <Icon className={`w-3 h-3 shrink-0 ${cfg.iconCls}`} />
       <span className="text-[11px] font-medium tracking-tight leading-none">{cfg.label}</span>
+    </span>
+  );
+}
+
+const DEPLOYED_RULE_ACTION_META: Record<
+  DeployedRuleAction,
+  {
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    shell: string;
+  }
+> = {
+  ALERT: {
+    label: '告警',
+    icon: Bell,
+    shell:
+      'bg-[#FFF7E6] text-[#D46B08] border-[#FFD591]/80 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-400/25',
+  },
+  BLOCK: {
+    label: '阻断',
+    icon: Ban,
+    shell:
+      'bg-[#FFF1F0] text-[#CF1322] border-[#FFA39E]/80 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25',
+  },
+  PASS: {
+    label: '允许',
+    icon: CircleCheck,
+    shell:
+      'bg-[#F6FFED] text-[#389E0D] border-[#B7EB8F]/80 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25',
+  },
+};
+
+/** 规则类型：空值表示未下发规则 */
+function DeployedRuleActionBadge({
+  action,
+}: {
+  action?: DeployedRuleAction | null;
+}) {
+  if (!action) {
+    return (
+      <span
+        title="未下发威胁检测规则"
+        className="inline-flex items-center gap-1 h-6 px-2 rounded-full border whitespace-nowrap bg-slate-100/90 text-slate-500 border-slate-200/90 dark:bg-white/[0.06] dark:text-slate-400 dark:border-white/10"
+      >
+        <Minus className="w-3 h-3 shrink-0 opacity-70" />
+        <span className="text-[12px] font-medium leading-none">未下发</span>
+      </span>
+    );
+  }
+  const cfg = DEPLOYED_RULE_ACTION_META[action];
+  const Icon = cfg.icon;
+  return (
+    <span
+      title={`规则类型：${cfg.label}`}
+      className={`inline-flex items-center gap-1 h-6 px-2 rounded-full border whitespace-nowrap ${cfg.shell}`}
+    >
+      <Icon className="w-3 h-3 shrink-0" />
+      <span className="text-[12px] font-medium leading-none">{cfg.label}</span>
     </span>
   );
 }
@@ -634,6 +700,12 @@ export function VulnListView() {
         header: '风险状态',
         widthClass: 'w-[90px] whitespace-nowrap',
         render: (row) => <RiskStatusBadge status={row.status} />,
+      },
+      {
+        key: 'deployedRuleAction',
+        header: '规则类型',
+        widthClass: 'w-[96px] whitespace-nowrap',
+        render: (row) => <DeployedRuleActionBadge action={row.deployedRuleAction} />,
       },
       {
         key: 'discoveredAt',
@@ -1288,6 +1360,7 @@ export function VulnListView() {
             <div className="flex flex-wrap items-center gap-2">
               <RiskLevelBadge level={toVulnLevel(detailRow)} />
               <RiskStatusBadge status={detailRow.status} />
+              <DeployedRuleActionBadge action={detailRow.deployedRuleAction} />
               <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                 CVSS {detailRow.cvss.toFixed(1)}
               </span>
@@ -1303,6 +1376,10 @@ export function VulnListView() {
               />
               <DetailField label="资产名称" value={detailRow.assetName} />
               <DetailField label="发现时间" value={detailRow.discoveredAt} mono />
+              <DetailField
+                label="规则类型"
+                value={<DeployedRuleActionBadge action={detailRow.deployedRuleAction} />}
+              />
               <DetailField label="影响组件" value={detailRow.affectedPackage} />
               <DetailField label="修复版本" value={detailRow.fixedVersion} />
               <DetailField label="责任人" value={detailRow.owner} />
