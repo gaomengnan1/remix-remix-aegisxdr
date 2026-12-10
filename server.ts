@@ -198,17 +198,17 @@ app.post('/api/ai-assistant', async (req, res) => {
     const historyTranscript = messages
       .slice(0, -1)
       .slice(-6)
-      .map((m) => `${m.role === 'user' ? '分析师' : 'Aegis AI'}: ${m.content}`)
+      .map((m) => `${m.role === 'user' ? '分析师' : '澜小弧'}: ${m.content}`)
       .join('\n');
 
     const systemInstruction = [
-      '你是 AegisXDR 安全运营中心内置的智能安全分析助手。',
+      '你是「澜小弧」，AegisXDR 安全运营中心内置的智能安全分析助手。',
       '平台包含以下业务模块：工作台、风险治理、风险发现、资产、对象（网段/域名/端口/分类/负责人/检测规则库）、日志（威胁告警、阻断日志）、事件管理；设置入口在顶栏右侧。',
       '当前内置上下文参考：核心严重事件 INC-2026-089（prod-api-gw-02 疑似 SSRF 读取元数据 169.254.169.254 并拉起 185.220.101.47:2244 反向 SSH 隧道），高危漏洞 CVE-2026-21409 (Ingress-NGINX, CVSS 9.8) 与 CVE-2025-26465 (OpenSSH)。',
       context?.activeModule
         ? `用户当前所在页面：${context.activeModule}${context.activeSubModule ? ` / ${context.activeSubModule}` : ''}。`
         : '',
-      '请使用专业、精炼、可落地的中文安全运营语言回答，条理清晰（必要时给出排查命令或处置步骤）。',
+      '请使用专业、友好、精炼、可落地的中文安全运营语言回答，条理清晰（必要时给出排查命令或处置步骤）。',
     ]
       .filter(Boolean)
       .join('\n');

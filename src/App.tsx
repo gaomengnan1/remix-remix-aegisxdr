@@ -5,6 +5,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
+import { LanXiaoHuAssistant } from './components/common/LanXiaoHuAssistant';
 import { SettingsModal } from './components/common/SettingsModal';
 import { SecondaryUnderlay } from './components/layout/SecondaryUnderlay';
 import {
@@ -395,6 +396,23 @@ function AppShell() {
           })()}
         </div>
       </motion.div>
+
+      {/* Global Bottom-Right AI Assistant: 澜小弧 */}
+      <LanXiaoHuAssistant
+        activePrimaryId={activePrimaryId}
+        activeSecondaryId={
+          activePrimary.hasSubmenu ? secondarySelectionByPrimary[activePrimaryId] : undefined
+        }
+        activeModuleLabel={activePrimary.label}
+        activeSubModuleLabel={
+          activePrimary.hasSubmenu
+            ? activePrimary.secondaryItems.find(
+                (item) => item.id === secondarySelectionByPrimary[activePrimaryId]
+              )?.label
+            : undefined
+        }
+        theme={theme}
+      />
 
       {/* System Settings Modal */}
       <SettingsModal

@@ -1407,6 +1407,7 @@ export const CosmicAccessRelation3D = forwardRef<
     const light = themeMode === 'light';
     scene.background = new THREE.Color(light ? 0xf7f9fc : 0x070614);
     scene.fog = new THREE.FogExp2(light ? 0xf7f9fc : 0x070614, light ? 0.0011 : 0.0018);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = light ? 1.04 : 1.24;
     if (guideMat) {
       guideMat.color.setHex(light ? 0x94a3b8 : 0x64748b);
