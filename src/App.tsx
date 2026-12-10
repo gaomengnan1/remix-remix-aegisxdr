@@ -305,17 +305,23 @@ function AppShell() {
               vulnIntelLayoutMode === 'legacy';
             const isWorkbenchPage = activePrimaryId === 'workbench';
             const isIncidentPage = activePrimaryId === 'incident';
+            const assetsSubId = secondarySelectionByPrimary.assets || 'asset-list';
             const isAssetListPage =
-              activePrimaryId === 'assets' &&
-              (secondarySelectionByPrimary.assets || 'asset-list') === 'asset-list';
+              activePrimaryId === 'assets' && assetsSubId === 'asset-list';
+            const isVulnListPage =
+              activePrimaryId === 'assets' && assetsSubId === 'vuln-list';
+            const isAssetsLedgerPage = isAssetListPage || isVulnListPage;
             const isFillHeightPage =
-              isViewportLockedPage || isWorkbenchPage || isIncidentPage || isAssetListPage;
+              isViewportLockedPage ||
+              isWorkbenchPage ||
+              isIncidentPage ||
+              isAssetsLedgerPage;
             return (
               <main
                 className={
                   isFillHeightPage
                     ? `flex-1 min-h-0 overflow-y-auto lg:overflow-hidden workspace-scroll flex flex-col ${
-                        isIncidentPage || isAssetListPage
+                        isIncidentPage || isAssetsLedgerPage
                           ? 'px-6 lg:px-10 pb-4 pt-[86px]'
                           : isWorkbenchPage
                             ? 'px-6 lg:px-10 pb-4 pt-[86px]'
