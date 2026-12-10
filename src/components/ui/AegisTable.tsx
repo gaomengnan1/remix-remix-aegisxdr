@@ -80,6 +80,8 @@ interface AegisTableProps<T> {
   emptyText?: string;
   /** 占满父级剩余高度并在表内滚动（表头吸顶），用于一屏自适应页面 */
   fillHeight?: boolean;
+  /** 可展开表格的初始展开行。传入空数组时默认全部收起。 */
+  defaultExpandedKeys?: string[];
   /** 可选自定义行样式（如僵尸资产视觉区分） */
   rowClassName?: (row: T) => string;
   /** 可选行操作按钮中性色降权（避免和风险主色抢注意力） */
@@ -530,6 +532,7 @@ export function AegisTable<T>({
   onSort,
   emptyText = '暂无数据',
   fillHeight = false,
+  defaultExpandedKeys,
   rowClassName,
   rowActionsNeutral,
   tableClassName = '',
@@ -537,7 +540,11 @@ export function AegisTable<T>({
 }: AegisTableProps<T>) {
   const prefersReducedMotion = useReducedMotion();
   const [expandedKeys, setExpandedKeys] = useState<string[]>(() =>
-    data[0] ? [rowKey(data[0])] : []
+    defaultExpandedKeys !== undefined
+      ? defaultExpandedKeys
+      : data[0]
+        ? [rowKey(data[0])]
+        : []
   );
 
   const effectiveColumns = useMemo<AegisTableColumn<T>[]>(() => {

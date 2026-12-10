@@ -89,8 +89,8 @@ const INITIAL_EASM_TASKS: EasmScanTask[] = [
   {
     id: 'EASM-20261201-01',
     ipRange: '203.0.113.10/29',
-    portMode: 'top100',
-    portLabel: 'Top 100 高危端口',
+    portMode: 'custom',
+    portLabel: '21, 22, 23, 80, 443, 1433, 3306, 3389, 5432, 6379, 8080, 8443, 9000, 9200, 27017',
     probeTag: 'EASM-NTA-8821',
     ntaVerified: true,
     status: 'completed',
@@ -114,6 +114,48 @@ const INITIAL_EASM_TASKS: EasmScanTask[] = [
     foundCount: 0,
     mergedCount: 0,
     errorMessage: 'EASM 调度网关返回 HTTP 504，未能收取探测回包。',
+  },
+  {
+    id: 'EASM-20261128-01',
+    ipRange: '198.51.100.0/26',
+    portMode: 'top100',
+    portLabel: 'Top 100 高危端口',
+    probeTag: 'EASM-NTA-6932',
+    ntaVerified: true,
+    status: 'completed',
+    progress: 100,
+    stageText: '已完成：核验 14 个公网映射，未新增盲区暴露',
+    startedAt: '11-28 15:20',
+    foundCount: 0,
+    mergedCount: 0,
+  },
+  {
+    id: 'EASM-20261125-04',
+    ipRange: '203.0.113.64/26',
+    portMode: 'custom',
+    portLabel: '80, 443, 8000-8090, 8443, 9000-9010',
+    probeTag: 'EASM-NTA-6190',
+    ntaVerified: true,
+    status: 'completed',
+    progress: 100,
+    stageText: '已完成：识别 1 条边缘测试网关映射并合并台账',
+    startedAt: '11-25 11:05',
+    foundCount: 1,
+    mergedCount: 1,
+  },
+  {
+    id: 'EASM-20261120-02',
+    ipRange: '192.0.2.0/24',
+    portMode: 'all',
+    portLabel: '1–65535 全端口',
+    probeTag: 'EASM-NTA-5408',
+    ntaVerified: true,
+    status: 'completed',
+    progress: 100,
+    stageText: '已完成：周期性双向 NAT 补盲复核完成',
+    startedAt: '11-20 09:30',
+    foundCount: 0,
+    mergedCount: 0,
   },
 ];
 
@@ -349,6 +391,16 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
   const [easmTaskFilter, setEasmTaskFilter] = useState<'all' | 'running' | 'completed' | 'failed'>('all');
   const [easmDockVisible, setEasmDockVisible] = useState(true);
   const [easmDockExpanded, setEasmDockExpanded] = useState(false);
+  const [easmTasksExpanded, setEasmTasksExpanded] = useState(true);
+  const [allTasksDrawerOpen, setAllTasksDrawerOpen] = useState(false);
+  const [taskHistorySearch, setTaskHistorySearch] = useState('');
+  const [taskHistoryStatus, setTaskHistoryStatus] = useState<'all' | EasmScanTask['status']>('all');
+  const [taskHistoryPage, setTaskHistoryPage] = useState(1);
+  const [hoveredPortTooltip, setHoveredPortTooltip] = useState<{
+    text: string;
+    top: number;
+    left: number;
+  } | null>(null);
 
   // Filters, sort, selection & pagination
   const [searchQuery, setSearchQuery] = useState('');
@@ -365,6 +417,7 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
   const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const tableFitRef = useRef<HTMLDivElement>(null);
 
   // Drawer tabs & endpoint copy feedback
   const [drawerTab, setDrawerTab] = useState<'vulns' | 'pentest'>('vulns');
@@ -592,6 +645,25 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
   }, [filteredAssets, page, pageSize, totalPages]);
 
   useEffect(() => {
+    const el = tableFitRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const updateFitRows = (availableHeight: number) => {
+      if (window.innerWidth < 1024) {
+        setPageSize((prev) => (prev === 5 ? prev : 5));
+        return;
+      }
+      const fit = Math.max(2, Math.min(12, Math.floor((availableHeight - 42) / 60)));
+      setPageSize((prev) => (prev === fit ? prev : fit));
+    };
+    updateFitRows(el.clientHeight);
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) updateFitRows(entry.contentRect.height);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
     setPage(1);
   }, [
     searchQuery,
@@ -771,6 +843,7 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
     setDiscoveryMenuOpen(false);
     setSelectedAssetId(null);
     setEasmTasksDrawerOpen(false);
+    setAllTasksDrawerOpen(false);
     setPentestModalOpen(false);
     setEasmSubmitAttempted(false);
     setEasmApiError(null);
@@ -944,9 +1017,10 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
         ...prev,
       ]);
       setEasmDrawerOpen(false);
+      setEasmTasksExpanded(true);
       setEasmDockVisible(true);
       setEasmDockExpanded(false);
-      pushToast('info', `EASM 任务 ${taskId} 已发起`, '可在右下角实时查看进行中的扫描进度。');
+      pushToast('info', `EASM 任务 ${taskId} 已发起`, '可在上方 EASM 扫描任务列表中实时查看进度。');
       runEasmTaskLifecycle(taskId, easmIpRange.trim(), probeTag);
     }, 500);
   };
@@ -965,6 +1039,7 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
           : t
       )
     );
+    setEasmTasksExpanded(true);
     setEasmDockVisible(true);
     pushToast('info', `重试任务 ${task.id}`);
     runEasmTaskLifecycle(task.id, task.ipRange, task.probeTag);
@@ -1256,6 +1331,49 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
   const runningTasksCount = runningTasks.length;
   const failedTasksCount = scanTasks.filter((t) => t.status === 'failed').length;
   const completedTasksCount = scanTasks.filter((t) => t.status === 'completed').length;
+  const orderedScanTasks = useMemo(() => {
+    const running = scanTasks.filter((t) => t.status === 'running');
+    const rest = scanTasks.filter((t) => t.status !== 'running');
+    return [...running, ...rest];
+  }, [scanTasks]);
+  const MAX_INLINE_SCAN_TASKS = 6;
+  const inlineScanTasks = useMemo(
+    () => orderedScanTasks.slice(0, MAX_INLINE_SCAN_TASKS),
+    [orderedScanTasks],
+  );
+  const filteredTaskHistory = useMemo(() => {
+    const q = taskHistorySearch.trim().toLowerCase();
+    return orderedScanTasks.filter((t) => {
+      if (taskHistoryStatus !== 'all' && t.status !== taskHistoryStatus) return false;
+      if (!q) return true;
+      return (
+        t.ipRange.toLowerCase().includes(q) ||
+        t.portLabel.toLowerCase().includes(q) ||
+        t.stageText.toLowerCase().includes(q) ||
+        (t.errorMessage || '').toLowerCase().includes(q)
+      );
+    });
+  }, [orderedScanTasks, taskHistorySearch, taskHistoryStatus]);
+  const taskHistoryPageSize = 8;
+  const taskHistoryTotalPages = Math.max(1, Math.ceil(filteredTaskHistory.length / taskHistoryPageSize));
+  const pagedTaskHistory = useMemo(() => {
+    const safePage = Math.min(taskHistoryPage, taskHistoryTotalPages);
+    const start = (safePage - 1) * taskHistoryPageSize;
+    return filteredTaskHistory.slice(start, start + taskHistoryPageSize);
+  }, [filteredTaskHistory, taskHistoryPage, taskHistoryTotalPages]);
+
+  useEffect(() => {
+    setTaskHistoryPage(1);
+  }, [taskHistorySearch, taskHistoryStatus]);
+
+  const showPortHoverTooltip = (el: HTMLElement, text: string) => {
+    const rect = el.getBoundingClientRect();
+    setHoveredPortTooltip({
+      text,
+      top: rect.bottom + 6,
+      left: Math.max(12, Math.min(rect.left, window.innerWidth - 340)),
+    });
+  };
   const filteredDrawerTasks = useMemo(
     () =>
       scanTasks.filter((t) =>
@@ -1264,46 +1382,16 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
     [scanTasks, easmTaskFilter]
   );
   const hasOverlayOpen =
-    Boolean(selectedAsset) || easmDrawerOpen || easmTasksDrawerOpen || pentestModalOpen;
+    Boolean(selectedAsset) || easmDrawerOpen || easmTasksDrawerOpen || allTasksDrawerOpen || pentestModalOpen;
 
   return (
-    <div className="space-y-4">
+    <div className="flex min-w-0 flex-col gap-4 lg:min-h-0 lg:flex-1 lg:overflow-hidden">
+      <div className="shrink-0">
       <PageHeader
-        title="暴露面"
-        subtitle="互联网可达资产发现、双向 NAT 补盲与风险闭环处置"
+        title="互联网暴露面"
+        subtitle="外部可达资产发现、双向 NAT 补盲与风险闭环处置"
         actions={
           <div className="flex items-center gap-2">
-            <AegisButton
-              variant="default"
-              leftIcon={
-                <Radar
-                  className={`w-3.5 h-3.5 ${
-                    runningTasksCount > 0
-                      ? 'animate-spin text-violet-600 dark:text-violet-400'
-                      : 'text-slate-600 dark:text-slate-300'
-                  }`}
-                  style={runningTasksCount > 0 ? { animationDuration: '2.6s' } : undefined}
-                />
-              }
-              onClick={openEasmTasksDrawer}
-            >
-              {runningTasksCount > 0
-                ? `EASM 扫描任务 (${scanTasks.length} · ${runningTasksCount} 进行中)`
-                : `EASM 扫描任务 (${scanTasks.length})`}
-            </AegisButton>
-
-            <AegisButton
-              variant="default"
-              leftIcon={<Crosshair className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />}
-              onClick={() => {
-                setDiscoveryMenuOpen(false);
-                setEasmTasksDrawerOpen(false);
-                setPentestModalOpen(true);
-              }}
-            >
-              持续渗透测试
-            </AegisButton>
-
             <div className="relative" ref={discoveryMenuRef}>
               <AegisButton
                 variant="primary"
@@ -1397,19 +1485,15 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
           </div>
         }
       />
+      </div>
 
-      {/* 1. 单行轻量状态条（将 NDR 三态监测与双向 NAT 盲区整合为一条紧凑带） */}
-      <div
-        className={`rounded-2xl border px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] transition-colors duration-200 ${passiveMeta.pillClass}`}
-      >
-        {/* 左侧：NDR 被动流量分析三态即时播报 */}
+      <section aria-label="监测状态与扫描任务" className="shrink-0 space-y-2.5">
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_auto] gap-2.5 items-stretch">
+          <div
+            className={`rounded-2xl border px-4 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] transition-colors duration-200 ${passiveMeta.pillClass}`}
+          >
         <div className="flex items-center gap-2 min-w-0 flex-1">
-          <span className="relative flex h-2 w-2 shrink-0">
-            {passiveStatus === 'healthy' && !prefersReducedMotion && (
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60" />
-            )}
-            <span className={`relative inline-flex rounded-full h-2 w-2 ${passiveMeta.dotClass}`} />
-          </span>
+          <span className={`w-2 h-2 rounded-full shrink-0 ${passiveMeta.dotClass}`} />
           <PassiveIcon className={`w-3.5 h-3.5 shrink-0 ${passiveMeta.textClass}`} />
           <AnimatePresence mode="wait" initial={false}>
             <motion.span
@@ -1508,12 +1592,223 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
             显示 NAT 提示
           </button>
         )}
-      </div>
+          </div>
+
+          <div
+            title="跨网持续评估接入状态 · 最后评估时间：2026-12-03 14:26"
+            className="rounded-2xl bg-white/82 dark:bg-[#172136]/75 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] px-3.5 py-2 flex items-center justify-between xl:justify-start gap-2.5 text-xs whitespace-nowrap shrink-0"
+          >
+            <div className="flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span className="font-medium text-slate-700 dark:text-slate-200">持续评估服务</span>
+              <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
+                ·
+              </span>
+              <span className="font-semibold text-emerald-700 dark:text-emerald-400">已接入</span>
+            </div>
+            <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
+              |
+            </span>
+            <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+              最近评估 2026-12-03 14:26
+            </span>
+          </div>
+        </div>
+
+        <article
+          id="exposure-easm-tasks"
+          className="rounded-2xl bg-white/82 dark:bg-[#172136]/75 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] overflow-hidden"
+        >
+          <header
+            className={`px-4 py-2 flex items-center justify-between gap-3 ${
+              easmTasksExpanded ? 'border-b border-slate-200/70 dark:border-white/[0.07]' : ''
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Radar
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  runningTasksCount > 0
+                    ? 'animate-spin text-violet-600 dark:text-violet-400'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+                style={runningTasksCount > 0 ? { animationDuration: '2.6s' } : undefined}
+              />
+              <h2 className="text-xs font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                EASM 扫描任务
+              </h2>
+              <span className="text-slate-300 dark:text-slate-600 hidden sm:inline" aria-hidden="true">
+                ·
+              </span>
+              <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
+                共 {scanTasks.length} 个 · {runningTasksCount} 进行中 · {completedTasksCount} 已完成 ·{' '}
+                {failedTasksCount} 异常
+              </p>
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              {scanTasks.length > 3 && (
+                <button
+                  type="button"
+                  onClick={() => setAllTasksDrawerOpen(true)}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap"
+                >
+                  <span>全部记录 ({scanTasks.length})</span>
+                  <ArrowUpRight className="w-3 h-3" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setEasmTasksExpanded((prev) => !prev)}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition-colors whitespace-nowrap"
+              >
+                <span>{easmTasksExpanded ? '收起' : '展开'}</span>
+                {easmTasksExpanded ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+          </header>
+
+          {easmTasksExpanded &&
+            (inlineScanTasks.length === 0 ? (
+              <p className="px-4 py-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                暂无 EASM 扫描任务
+              </p>
+            ) : (
+              <>
+                <div
+                  onScroll={() => setHoveredPortTooltip(null)}
+                  className="max-h-[122px] overflow-y-auto workspace-scroll divide-y divide-slate-200/70 dark:divide-white/[0.07]"
+                >
+                  {inlineScanTasks.map((task) => {
+                    const statusMeta =
+                      task.status === 'completed'
+                        ? {
+                            label: '已完成',
+                            dot: 'bg-emerald-500',
+                            cls: 'text-emerald-700 dark:text-emerald-400',
+                          }
+                        : task.status === 'running'
+                          ? {
+                              label: '进行中',
+                              dot: 'bg-violet-500',
+                              cls: 'text-violet-700 dark:text-violet-300',
+                            }
+                          : {
+                              label: '异常中断',
+                              dot: 'bg-rose-500',
+                              cls: 'text-rose-600 dark:text-rose-400',
+                            };
+                    return (
+                      <div
+                        key={task.id}
+                        className="min-h-[40px] px-4 py-2 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-4 gap-y-1.5 hover:bg-slate-900/[0.015] dark:hover:bg-white/[0.02] transition-colors"
+                      >
+                        <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-2.5 gap-y-1 min-w-0 flex-1">
+                          <span
+                            className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 ${statusMeta.cls}`}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusMeta.dot}`} />
+                            {statusMeta.label}
+                          </span>
+                          <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white whitespace-nowrap shrink-0">
+                            {task.ipRange}
+                          </span>
+                          <div className="inline-flex items-center gap-1 min-w-0 max-w-[220px] sm:max-w-[250px] shrink-0">
+                            <span className="text-[11px] text-slate-400 dark:text-slate-500 shrink-0">
+                              端口
+                            </span>
+                            <span
+                              tabIndex={0}
+                              onMouseEnter={(e) => showPortHoverTooltip(e.currentTarget, task.portLabel)}
+                              onMouseLeave={() => setHoveredPortTooltip(null)}
+                              onFocus={(e) => showPortHoverTooltip(e.currentTarget, task.portLabel)}
+                              onBlur={() => setHoveredPortTooltip(null)}
+                              className="truncate text-xs font-mono text-slate-600 dark:text-slate-300 cursor-default hover:text-slate-900 dark:hover:text-white transition-colors"
+                            >
+                              {task.portLabel}
+                            </span>
+                          </div>
+                          <span className="hidden md:inline text-slate-300 dark:text-slate-600 shrink-0" aria-hidden="true">
+                            ·
+                          </span>
+                          <p
+                            title={task.errorMessage || task.stageText}
+                            className={`text-xs truncate min-w-0 flex-1 ${
+                              task.status === 'failed'
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-slate-500 dark:text-slate-400'
+                            }`}
+                          >
+                            {task.errorMessage || task.stageText}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0 ml-auto">
+                          <div className="flex items-center gap-2 shrink-0">
+                            <div className="w-16 h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden shrink-0">
+                              <div
+                                className={`h-full rounded-full transition-all duration-300 ${
+                                  task.status === 'failed'
+                                    ? 'bg-rose-500'
+                                    : task.status === 'completed'
+                                      ? 'bg-emerald-500'
+                                      : 'bg-violet-600 dark:bg-violet-400'
+                                }`}
+                                style={{ width: `${task.progress}%` }}
+                              />
+                            </div>
+                            <span className="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-200 tabular-nums w-8 text-right shrink-0">
+                              {task.progress}%
+                            </span>
+                          </div>
+                          {task.status === 'failed' && (
+                            <AegisButton
+                              variant="danger"
+                              size="table"
+                              leftIcon={<RotateCcw className="w-3 h-3" />}
+                              onClick={() => handleRetryEasmTask(task)}
+                            >
+                              重试
+                            </AegisButton>
+                          )}
+                          {task.status === 'completed' && task.foundCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setSourceFilter('easm')}
+                              className="text-[11px] font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap shrink-0"
+                            >
+                              定位资产
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                {scanTasks.length > MAX_INLINE_SCAN_TASKS && (
+                  <div className="px-4 py-1.5 border-t border-slate-200/60 dark:border-white/[0.06] bg-slate-50/50 dark:bg-white/[0.015] flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>
+                      当前仅展示最近 {MAX_INLINE_SCAN_TASKS} 条活动任务，历史归档共 {scanTasks.length} 条
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setAllTasksDrawerOpen(true)}
+                      className="font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap"
+                    >
+                      在任务记录抽屉中查看全部 →
+                    </button>
+                  </div>
+                )}
+              </>
+            ))}
+        </article>
+      </section>
 
       {/* 2. 统一风险研判与闭环主工作区（筛选 + 可展开研判列表 + 分页） */}
-      <div className="space-y-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
         {/* 结构化过滤工具栏：第一行精准检索与维度下拉，第二行多选复选排查与未闭环快筛 */}
-        <div className="rounded-2xl bg-white/82 dark:bg-[#172136]/75 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] p-3 space-y-2.5">
+        <div className="shrink-0 rounded-2xl bg-white/82 dark:bg-[#172136]/75 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] p-3 space-y-2.5">
           {/* 第一行：搜索 + 漏洞等级 / 闭环状态 / 来源 / 时间 */}
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex-1 min-w-[220px]">
@@ -1724,7 +2019,7 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
               animate={{ opacity: 1, y: 0 }}
               exit={prefersReducedMotion ? undefined : { opacity: 0, y: -6 }}
               transition={{ duration: 0.16 }}
-              className="rounded-xl border border-violet-300/80 dark:border-violet-500/35 bg-violet-50/75 dark:bg-violet-500/[0.1] backdrop-blur-xl px-4 py-2 flex flex-wrap items-center justify-between gap-3"
+              className="shrink-0 rounded-xl border border-violet-300/80 dark:border-violet-500/35 bg-violet-50/75 dark:bg-violet-500/[0.1] backdrop-blur-xl px-4 py-2 flex flex-wrap items-center justify-between gap-3"
             >
               <span className="text-xs font-medium text-slate-800 dark:text-slate-100 tabular-nums">
                 已勾选 <strong className="font-mono">{selectedRowKeys.length}</strong> 项暴露资产
@@ -1760,6 +2055,7 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
         </AnimatePresence>
 
         {filteredAssets.length === 0 ? (
+          <div className="flex min-h-0 flex-1 flex-col justify-center">
           <AegisEmptyState
             variant="glass"
             title="暂无匹配的暴露资产与风险记录"
@@ -1767,10 +2063,14 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
             actionLabel="重置全部筛选"
             onAction={resetFilters}
           />
+          </div>
         ) : (
-          <>
+          <div className="flex min-h-0 flex-1 flex-col gap-3">
+            <div ref={tableFitRef} className="flex min-h-0 flex-1 flex-col">
             <AegisTable
               variant="expandable"
+              fillHeight
+              defaultExpandedKeys={[]}
               className="[&_th]:px-2.5 [&_td]:px-2.5 [&_th]:py-2.5 [&_td]:py-2.5 [&_th]:align-middle [&_td]:align-middle [&_th:first-child]:pl-3 [&_td:first-child]:pl-3 [&_th:last-child]:pr-3.5 [&_td:last-child]:pr-3.5"
               selectable
               selectedKeys={selectedRowKeys}
@@ -2269,7 +2569,9 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
                 );
               }}
             />
+            </div>
 
+            <div className="shrink-0">
             <AegisPagination
               variant="capsule-bar"
               currentPage={Math.min(page, totalPages)}
@@ -2282,7 +2584,8 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
                 setPage(1);
               }}
             />
-          </>
+            </div>
+          </div>
         )}
       </div>
 
@@ -3787,6 +4090,160 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
             })}
           </div>,
           document.body
+        )}
+
+      <AegisDrawer
+        open={allTasksDrawerOpen}
+        onClose={() => setAllTasksDrawerOpen(false)}
+        size="lg"
+        title="EASM 扫描任务记录"
+        subtitle={`共 ${scanTasks.length} 条主动补盲扫描记录 · 支持检索与状态筛选`}
+        footerLeft={
+          <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+            进行中 {runningTasksCount} · 已完成 {completedTasksCount} · 异常 {failedTasksCount}
+          </span>
+        }
+        footer={
+          <div className="flex items-center gap-2">
+            <AegisButton variant="default" onClick={() => setAllTasksDrawerOpen(false)}>
+              关闭
+            </AegisButton>
+            <AegisButton
+              variant="primary"
+              leftIcon={<Plus className="w-3.5 h-3.5" />}
+              onClick={openEasmAuthDrawer}
+            >
+              新建 EASM 扫描
+            </AegisButton>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div className="space-y-2.5">
+            <AegisInput
+              prefixIcon={<Search className="w-3.5 h-3.5" />}
+              placeholder="搜索网段、端口或描述信息..."
+              value={taskHistorySearch}
+              onChange={(e) => setTaskHistorySearch(e.target.value)}
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <AegisTabs
+                variant="segmented"
+                value={taskHistoryStatus}
+                onChange={(v) => setTaskHistoryStatus(v as 'all' | EasmScanTask['status'])}
+                ariaLabel="筛选扫描任务状态"
+                items={[
+                  { id: 'all', label: '全部', count: scanTasks.length },
+                  { id: 'running', label: '进行中', count: runningTasksCount },
+                  { id: 'completed', label: '已完成', count: completedTasksCount },
+                  { id: 'failed', label: '异常', count: failedTasksCount },
+                ]}
+              />
+              <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500 tabular-nums">
+                命中 {filteredTaskHistory.length} 条
+              </span>
+            </div>
+          </div>
+          {pagedTaskHistory.length === 0 ? (
+            <AegisEmptyState
+              variant="glass"
+              title="暂无匹配的扫描任务记录"
+              description="当前筛选条件未命中历史扫描任务。"
+              actionLabel="重置筛选"
+              onAction={() => {
+                setTaskHistorySearch('');
+                setTaskHistoryStatus('all');
+              }}
+            />
+          ) : (
+            <div className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] overflow-hidden divide-y divide-slate-200/70 dark:divide-white/[0.07] bg-white/80 dark:bg-white/[0.02]">
+              {pagedTaskHistory.map((task) => (
+                <div
+                  key={task.id}
+                  className="px-4 py-3.5 space-y-2 hover:bg-slate-900/[0.012] dark:hover:bg-white/[0.02]"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
+                        {task.status === 'completed' ? '已完成' : task.status === 'running' ? '进行中' : '异常中断'}
+                      </span>
+                      <span className="font-mono text-[13px] font-semibold text-slate-900 dark:text-white truncate">
+                        {task.ipRange}
+                      </span>
+                    </div>
+                    <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+                      {task.progress}% · {task.startedAt}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 break-words">
+                    端口 {task.portLabel}
+                  </p>
+                  <div className="flex items-start justify-between gap-3">
+                    <p
+                      className={`text-xs leading-relaxed ${
+                        task.status === 'failed' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'
+                      }`}
+                    >
+                      {task.errorMessage || task.stageText}
+                    </p>
+                    {task.status === 'failed' && (
+                      <AegisButton
+                        variant="danger"
+                        size="table"
+                        leftIcon={<RotateCcw className="w-3 h-3" />}
+                        onClick={() => handleRetryEasmTask(task)}
+                      >
+                        重试
+                      </AegisButton>
+                    )}
+                    {task.status === 'completed' && task.foundCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSourceFilter('easm');
+                          setAllTasksDrawerOpen(false);
+                        }}
+                        className="text-[11px] font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap shrink-0"
+                      >
+                        定位资产
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {filteredTaskHistory.length > taskHistoryPageSize && (
+            <AegisPagination
+              variant="minimal"
+              currentPage={taskHistoryPage}
+              totalPages={taskHistoryTotalPages}
+              pageSize={taskHistoryPageSize}
+              totalItems={filteredTaskHistory.length}
+              onPageChange={setTaskHistoryPage}
+            />
+          )}
+        </div>
+      </AegisDrawer>
+
+      {hoveredPortTooltip &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="tooltip"
+            style={{
+              position: 'fixed',
+              top: hoveredPortTooltip.top,
+              left: hoveredPortTooltip.left,
+            }}
+            className="z-[960] max-w-xs rounded-xl border border-slate-200/90 dark:border-white/[0.12] bg-white/96 dark:bg-[#141D2F]/96 backdrop-blur-xl shadow-lg px-3 py-2 pointer-events-none space-y-1"
+          >
+            <p className="text-[10px] font-medium text-slate-400 dark:text-slate-500">全部扫描端口</p>
+            <p className="font-mono text-[11px] text-slate-800 dark:text-slate-100 leading-relaxed break-words">
+              {hoveredPortTooltip.text}
+            </p>
+          </div>,
+          document.body,
         )}
 
       <AegisToastViewport

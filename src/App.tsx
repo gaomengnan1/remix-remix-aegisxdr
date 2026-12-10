@@ -354,6 +354,9 @@ function AppShell() {
             const isScanTaskPage =
               activePrimaryId === 'risk' &&
               (secondarySelectionByPrimary.risk || 'vuln-intel') === 'scan-tasks';
+            const isExposurePage =
+              activePrimaryId === 'risk-governance' &&
+              (secondarySelectionByPrimary['risk-governance'] || 'two-high-one-weak') === 'exposure';
             const isFillHeightPage =
               isViewportLockedPage ||
               isWorkbenchPage ||
@@ -361,7 +364,8 @@ function AppShell() {
               isAssetsLedgerPage ||
               isNetworkTrafficPage ||
               isObjectsPage ||
-              isScanTaskPage;
+              isScanTaskPage ||
+              isExposurePage;
             return (
               <main
                 className={
@@ -369,7 +373,11 @@ function AppShell() {
                     ? `flex-1 min-h-0 overflow-y-auto lg:overflow-hidden workspace-scroll flex flex-col ${
                         isNetworkTrafficPage
                           ? 'px-4 lg:px-5 pb-3 pt-[82px]'
-                          : isIncidentPage || isAssetsLedgerPage || isObjectsPage || isScanTaskPage
+                          : isIncidentPage ||
+                              isAssetsLedgerPage ||
+                              isObjectsPage ||
+                              isScanTaskPage ||
+                              isExposurePage
                             ? 'px-6 lg:px-10 pb-4 pt-[86px]'
                             : isWorkbenchPage
                               ? 'px-6 lg:px-10 pb-4 pt-[86px]'
