@@ -46,7 +46,10 @@ export type RiskUiEdition = 'classic' | 'refined';
 export type VulnIntelLayoutMode = 'legacy' | 'split';
 export type VulnIntelTargetTab = 'intel-db' | 'triage-queue';
 /** 资产漏洞列表可编辑状态 */
-export type AssetVulnEditStatus = Extract<RiskStatus, 'unfixed' | 'fixed' | 'ignored'>;
+export type AssetVulnEditStatus = Extract<
+  RiskStatus,
+  'unfixed' | 'fixed' | 'contained' | 'ignored'
+>;
 
 export interface IngestVulnsResult {
   addedCount: number;
@@ -65,6 +68,19 @@ export interface AddAssetInput {
   owner: string;
   source?: AssetSource;
   agentStatus?: AssetListRecord['agentStatus'];
+}
+
+export interface AddVulnInput {
+  title: string;
+  cveId: string;
+  assetIp: string;
+  assetName?: string;
+  ports: string[];
+  severity: VulnerabilityRecord['severity'];
+  /** 关键漏洞对应 priority=urgent + severity=critical */
+  asKeyVuln?: boolean;
+  status?: AssetVulnEditStatus;
+  summary?: string;
 }
 
 export interface AddAssetResult {
@@ -172,6 +188,8 @@ interface RiskDiscoveryContextValue {
   ingestVulnsFromIntel: (records: VulnerabilityRecord[]) => IngestVulnsResult;
   updateAssetVulnPatchStatus: (id: string, nextStatus: AssetVulnRecord['patchStatus']) => void;
   updateVulnStatus: (ids: string[], nextStatus: AssetVulnEditStatus) => void;
+  addVulnRecord: (input: AddVulnInput) => VulnerabilityRecord;
+  deleteVulnRecords: (ids: string[]) => number;
 
   // 资产台账与基线学习期（手动开始、手动结束，不设到期日）
   assetList: AssetListRecord[];
@@ -1129,7 +1147,13 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
     if (ids.length === 0) return;
     const idSet = new Set(ids);
     const nowLabel =
-      nextStatus === 'fixed' ? '已修复' : nextStatus === 'ignored' ? '已忽略' : '未修复';
+      nextStatus === 'fixed'
+        ? '已修复'
+        : nextStatus === 'contained'
+          ? '已收敛'
+          : nextStatus === 'ignored'
+            ? '已忽略'
+            : '未修复';
     const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
 
     setVulnRecords((prev) =>
@@ -1147,7 +1171,7 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
               action: `将漏洞状态更新为「${nowLabel}」`,
               detail: `人工调整状态：${item.status} → ${nextStatus}`,
               tone:
-                nextStatus === 'fixed'
+                nextStatus === 'fixed' || nextStatus === 'contained'
                   ? 'success'
                   : nextStatus === 'ignored'
                     ? 'neutral'
@@ -1160,10 +1184,74 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
     );
 
     const assetPatch: AssetVulnRecord['patchStatus'] =
-      nextStatus === 'fixed' ? '已下发补丁' : nextStatus === 'ignored' ? '已忽略' : '待修复';
+      nextStatus === 'fixed' || nextStatus === 'contained'
+        ? '已下发补丁'
+        : nextStatus === 'ignored'
+          ? '已忽略'
+          : '待修复';
     setAssetVulns((prev) =>
       prev.map((item) => (idSet.has(item.id) ? { ...item, patchStatus: assetPatch } : item))
     );
+  }, []);
+
+  const addVulnRecord = useCallback((input: AddVulnInput) => {
+    const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    const severity = input.asKeyVuln || input.severity === 'critical' ? 'critical' : input.severity;
+    // key-vuln → critical + urgent；紧急 → critical + high；其余按 severity
+    const priority = input.asKeyVuln
+      ? 'urgent'
+      : severity === 'critical' || severity === 'high'
+        ? 'high'
+        : 'track';
+    const record: VulnerabilityRecord = {
+      id: `vul-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      cveId: input.cveId.trim() || 'CVE-PENDING',
+      title: input.title.trim(),
+      severity,
+      cvss: severity === 'critical' ? 9.0 : severity === 'high' ? 7.5 : severity === 'medium' ? 5.5 : 3.0,
+      cvssVector: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H',
+      status: input.status ?? 'unfixed',
+      priority,
+      assetName: input.assetName?.trim() || input.assetIp.trim(),
+      assetIp: input.assetIp.trim(),
+      os: '未知',
+      ports: input.ports.filter(Boolean),
+      managed: true,
+      businessUnit: '未分组',
+      exposure: '内网核心',
+      owner: '安全运营',
+      slaRemainingHours: severity === 'critical' ? 24 : 72,
+      discoveredAt: stamp,
+      cwe: 'CWE-000',
+      affectedPackage: '待确认',
+      fixedVersion: '待确认',
+      remediationCmd: `核查 ${input.assetIp.trim()} 并按厂商公告完成加固`,
+      summary: input.summary?.trim() || '人工录入的漏洞风险记录，待补充研判细节。',
+      timeline: [
+        {
+          id: `t-add-${Date.now()}`,
+          timestamp: stamp,
+          actor: '安全运营',
+          role: '人工录入',
+          action: '新增漏洞记录',
+          detail: `录入 ${input.cveId || '未标注 CVE'} 至资产 ${input.assetIp.trim()}`,
+          tone: 'neutral',
+        },
+      ],
+      sourceType: 'scan',
+      sourceLabel: '人工添加',
+    };
+
+    setVulnRecords((prev) => [record, ...prev]);
+    return record;
+  }, []);
+
+  const deleteVulnRecords = useCallback((ids: string[]) => {
+    if (ids.length === 0) return 0;
+    const idSet = new Set(ids);
+    setVulnRecords((prev) => prev.filter((item) => !idSet.has(item.id)));
+    setAssetVulns((prev) => prev.filter((item) => !idSet.has(item.id)));
+    return ids.length;
   }, []);
 
   return (
@@ -1205,6 +1293,8 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
         ingestVulnsFromIntel,
         updateAssetVulnPatchStatus,
         updateVulnStatus,
+        addVulnRecord,
+        deleteVulnRecords,
         assetList,
         assetSubnets,
         subnetCatalog,

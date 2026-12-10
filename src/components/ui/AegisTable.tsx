@@ -20,6 +20,15 @@ export const AEGIS_GLASS_TABLE_SPEC = {
   inlineActionMaxCount: 3,
 } as const;
 
+export interface AegisTableRowActionChild<T> {
+  id: string;
+  label: string;
+  disabled?: boolean;
+  /** 当前是否选中（二级菜单勾选态） */
+  checked?: boolean | ((row: T) => boolean);
+  onClick: (row: T) => void;
+}
+
 export interface AegisTableRowAction<T> {
   id: string;
   label: string;
@@ -27,7 +36,12 @@ export interface AegisTableRowAction<T> {
   icon?: React.ReactNode;
   disabled?: boolean;
   hidden?: (row: T) => boolean;
-  onClick: (row: T) => void;
+  /** 有 children 时可不传；点击仅用于展开二级菜单 */
+  onClick?: (row: T) => void;
+  /** 二级操作菜单（如更改状态） */
+  children?:
+    | AegisTableRowActionChild<T>[]
+    | ((row: T) => AegisTableRowActionChild<T>[]);
 }
 
 export interface AegisTableColumn<T> {
@@ -141,6 +155,14 @@ interface TableRowActionsCellProps<T> {
   neutral?: boolean;
 }
 
+function resolveActionChildren<T>(
+  act: AegisTableRowAction<T>,
+  row: T
+): AegisTableRowActionChild<T>[] {
+  if (!act.children) return [];
+  return typeof act.children === 'function' ? act.children(row) : act.children;
+}
+
 function TableRowActionsCell<T>({
   row,
   actions,
@@ -148,33 +170,59 @@ function TableRowActionsCell<T>({
 }: TableRowActionsCellProps<T>) {
   const prefersReducedMotion = useReducedMotion();
   const [open, setOpen] = useState(false);
-  const [menuPos, setMenuPos] = useState<{ top: number; left: number; openUp: boolean }>({
+  const [submenuId, setSubmenuId] = useState<string | null>(null);
+  const [menuPos, setMenuPos] = useState<{
+    top: number;
+    left: number;
+    openUp: boolean;
+    openLeft: boolean;
+  }>({
     top: 0,
     left: 0,
     openUp: false,
+    openLeft: true,
   });
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const submenuRef = useRef<HTMLDivElement>(null);
 
   const visibleActions = useMemo(
     () => actions.filter((a) => !a.hidden?.(row)),
     [actions, row]
   );
+  const hasNestedActions = visibleActions.some((a) => resolveActionChildren(a, row).length > 0);
+  // 含二级菜单时强制收起，避免平铺无法承载子级
+  const useCollapsedMenu =
+    visibleActions.length > AEGIS_GLASS_TABLE_SPEC.inlineActionMaxCount || hasNestedActions;
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setSubmenuId(null);
+      return;
+    }
 
     const updatePosition = () => {
       const btn = triggerRef.current;
       if (!btn) return;
       const rect = btn.getBoundingClientRect();
       const menuWidth = 192;
+      const submenuWidth = 168;
       const estMenuHeight = visibleActions.length * 36 + 44;
-      const openUp = window.innerHeight - rect.bottom < estMenuHeight + 12 && rect.top > estMenuHeight;
+      const openUp =
+        window.innerHeight - rect.bottom < estMenuHeight + 12 && rect.top > estMenuHeight;
+      const preferredLeft = Math.max(
+        12,
+        Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12)
+      );
+      // 优先把二级菜单开在左侧（靠近表格右缘时更稳妥）
+      const openLeft = preferredLeft + menuWidth + submenuWidth + 8 > window.innerWidth
+        ? true
+        : preferredLeft > submenuWidth + 20;
       setMenuPos({
         top: openUp ? rect.top - 6 : rect.bottom + 6,
-        left: Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12)),
+        left: preferredLeft,
         openUp,
+        openLeft,
       });
     };
 
@@ -184,16 +232,27 @@ function TableRowActionsCell<T>({
       const target = e.target as Node;
       if (
         triggerRef.current?.contains(target) ||
-        menuRef.current?.contains(target)
+        menuRef.current?.contains(target) ||
+        submenuRef.current?.contains(target)
       ) {
         return;
       }
       setOpen(false);
+      setSubmenuId(null);
     };
     const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        if (submenuId) {
+          setSubmenuId(null);
+          return;
+        }
+        setOpen(false);
+      }
     };
-    const handleScroll = () => setOpen(false);
+    const handleScroll = () => {
+      setOpen(false);
+      setSubmenuId(null);
+    };
 
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEsc);
@@ -205,14 +264,14 @@ function TableRowActionsCell<T>({
       window.removeEventListener('scroll', handleScroll, true);
       window.removeEventListener('resize', updatePosition);
     };
-  }, [open, visibleActions.length]);
+  }, [open, visibleActions.length, submenuId]);
 
   if (visibleActions.length === 0) {
     return <span className="text-xs text-slate-400 dark:text-slate-500">—</span>;
   }
 
-  // 规范：操作不超过三个（<= 3）时，统一以轻量按钮平铺展示
-  if (visibleActions.length <= AEGIS_GLASS_TABLE_SPEC.inlineActionMaxCount) {
+  // 规范：操作不超过三个且无二级菜单时，统一以轻量按钮平铺展示
+  if (!useCollapsedMenu) {
     return (
       <div
         className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap"
@@ -233,7 +292,7 @@ function TableRowActionsCell<T>({
               key={act.id}
               type="button"
               disabled={act.disabled}
-              onClick={() => act.onClick(row)}
+              onClick={() => act.onClick?.(row)}
               className={`inline-flex items-center gap-1 h-[26px] px-2.5 rounded-lg text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:border-violet-500 disabled:opacity-45 disabled:pointer-events-none ${toneClass}`}
             >
               {act.icon && <span className="w-3 h-3 shrink-0 flex items-center">{act.icon}</span>}
@@ -245,9 +304,65 @@ function TableRowActionsCell<T>({
     );
   }
 
-  // 规范：超过三个操作（> 3）时，全部收起展示
+  // 规范：超过三个操作或含二级菜单时，全部收起展示
   const normalActions = visibleActions.filter((a) => a.tone !== 'danger');
   const dangerActions = visibleActions.filter((a) => a.tone === 'danger');
+  const activeSubAction = submenuId
+    ? visibleActions.find((a) => a.id === submenuId) ?? null
+    : null;
+  const submenuItems = activeSubAction ? resolveActionChildren(activeSubAction, row) : [];
+  const submenuLeft = menuPos.openLeft
+    ? menuPos.left - 168 - 6
+    : menuPos.left + 192 + 6;
+
+  const renderMenuItem = (act: AegisTableRowAction<T>) => {
+    const children = resolveActionChildren(act, row);
+    const hasChildren = children.length > 0;
+    const isSubOpen = submenuId === act.id;
+    const isPrimary = act.tone === 'primary';
+    const isDanger = act.tone === 'danger';
+
+    return (
+      <button
+        key={act.id}
+        type="button"
+        role="menuitem"
+        aria-haspopup={hasChildren ? 'menu' : undefined}
+        aria-expanded={hasChildren ? isSubOpen : undefined}
+        disabled={act.disabled}
+        onClick={() => {
+          if (hasChildren) {
+            setSubmenuId((prev) => (prev === act.id ? null : act.id));
+            return;
+          }
+          setOpen(false);
+          setSubmenuId(null);
+          act.onClick?.(row);
+        }}
+        className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium transition-colors duration-120 focus-visible:outline-none disabled:opacity-45 disabled:pointer-events-none ${
+          isDanger
+            ? 'text-rose-600 dark:text-rose-400 hover:bg-rose-500/[0.09] dark:hover:bg-rose-500/[0.14] focus-visible:bg-rose-500/[0.09]'
+            : isSubOpen || isPrimary
+            ? 'text-violet-700 dark:text-violet-300 bg-violet-500/[0.10] dark:bg-violet-500/[0.16]'
+            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100/90 dark:hover:bg-white/[0.07] focus-visible:bg-slate-100/90 dark:focus-visible:bg-white/[0.07]'
+        }`}
+      >
+        {act.icon && (
+          <span className="w-3.5 h-3.5 shrink-0 flex items-center justify-center opacity-80">
+            {act.icon}
+          </span>
+        )}
+        <span className="truncate flex-1 text-left">{act.label}</span>
+        {hasChildren ? (
+          <ChevronRight
+            className={`w-3.5 h-3.5 shrink-0 opacity-70 transition-transform ${
+              menuPos.openLeft ? 'rotate-180' : ''
+            }`}
+          />
+        ) : null}
+      </button>
+    );
+  };
 
   return (
     <div
@@ -277,90 +392,115 @@ function TableRowActionsCell<T>({
         createPortal(
           <AnimatePresence>
             {open && (
-              <motion.div
-                ref={menuRef}
-                role="menu"
-                initial={
-                  prefersReducedMotion
-                    ? false
-                    : { opacity: 0, y: menuPos.openUp ? 4 : -4, scale: 0.97 }
-                }
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={
-                  prefersReducedMotion
-                    ? undefined
-                    : { opacity: 0, y: menuPos.openUp ? 4 : -4, scale: 0.97 }
-                }
-                transition={{ duration: 0.13 }}
-                style={{
-                  position: 'fixed',
-                  top: menuPos.top,
-                  left: menuPos.left,
-                  transform: menuPos.openUp ? 'translateY(-100%)' : undefined,
-                }}
-                className="w-48 rounded-2xl bg-white/95 dark:bg-[#162033]/96 backdrop-blur-2xl border border-slate-200/90 dark:border-white/[0.11] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_16px_38px_-12px_rgba(15,23,42,0.18),0_4px_12px_-4px_rgba(15,23,42,0.06)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_20px_44px_-12px_rgba(0,0,0,0.82),0_4px_12px_-2px_rgba(0,0,0,0.45)] p-2 z-50 text-left"
-              >
-                <div className="px-2.5 pt-0.5 pb-1.5 mb-1 border-b border-slate-200/65 dark:border-white/[0.06] flex items-center justify-between text-[11px] font-medium text-slate-400 dark:text-slate-500 select-none">
-                  <span>可执行操作</span>
-                  <span className="font-mono tabular-nums">{visibleActions.length} 项</span>
-                </div>
-
-                <div className="space-y-0.5">
-                  {normalActions.map((act) => (
-                    <button
-                      key={act.id}
-                      type="button"
-                      role="menuitem"
-                      disabled={act.disabled}
-                      onClick={() => {
-                        setOpen(false);
-                        act.onClick(row);
-                      }}
-                      className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium transition-colors duration-120 focus-visible:outline-none disabled:opacity-45 disabled:pointer-events-none ${
-                        act.tone === 'primary'
-                          ? 'text-violet-700 dark:text-violet-300 hover:bg-violet-500/[0.10] dark:hover:bg-violet-500/[0.16] focus-visible:bg-violet-500/[0.10]'
-                          : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100/90 dark:hover:bg-white/[0.07] focus-visible:bg-slate-100/90 dark:focus-visible:bg-white/[0.07]'
-                      }`}
-                    >
-                      {act.icon && (
-                        <span className="w-3.5 h-3.5 shrink-0 flex items-center justify-center opacity-80">
-                          {act.icon}
-                        </span>
-                      )}
-                      <span className="truncate">{act.label}</span>
-                    </button>
-                  ))}
-                </div>
-
-                {dangerActions.length > 0 && normalActions.length > 0 && (
-                  <div className="my-1.5 mx-1 h-px bg-slate-200/70 dark:bg-white/[0.07]" />
-                )}
-
-                {dangerActions.length > 0 && (
-                  <div className="space-y-0.5">
-                    {dangerActions.map((act) => (
-                      <button
-                        key={act.id}
-                        type="button"
-                        role="menuitem"
-                        disabled={act.disabled}
-                        onClick={() => {
-                          setOpen(false);
-                          act.onClick(row);
-                        }}
-                        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/[0.09] dark:hover:bg-rose-500/[0.14] focus-visible:outline-none focus-visible:bg-rose-500/[0.09] transition-colors duration-120 disabled:opacity-45 disabled:pointer-events-none"
-                      >
-                        {act.icon && (
-                          <span className="w-3.5 h-3.5 shrink-0 flex items-center justify-center opacity-85">
-                            {act.icon}
-                          </span>
-                        )}
-                        <span className="truncate">{act.label}</span>
-                      </button>
-                    ))}
+              <>
+                <motion.div
+                  ref={menuRef}
+                  role="menu"
+                  initial={
+                    prefersReducedMotion
+                      ? false
+                      : { opacity: 0, y: menuPos.openUp ? 4 : -4, scale: 0.97 }
+                  }
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={
+                    prefersReducedMotion
+                      ? undefined
+                      : { opacity: 0, y: menuPos.openUp ? 4 : -4, scale: 0.97 }
+                  }
+                  transition={{ duration: 0.13 }}
+                  style={{
+                    position: 'fixed',
+                    top: menuPos.top,
+                    left: menuPos.left,
+                    transform: menuPos.openUp ? 'translateY(-100%)' : undefined,
+                  }}
+                  className="w-48 rounded-2xl bg-white/95 dark:bg-[#162033]/96 backdrop-blur-2xl border border-slate-200/90 dark:border-white/[0.11] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_16px_38px_-12px_rgba(15,23,42,0.18),0_4px_12px_-4px_rgba(15,23,42,0.06)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_20px_44px_-12px_rgba(0,0,0,0.82),0_4px_12px_-2px_rgba(0,0,0,0.45)] p-2 z-50 text-left"
+                >
+                  <div className="px-2.5 pt-0.5 pb-1.5 mb-1 border-b border-slate-200/65 dark:border-white/[0.06] flex items-center justify-between text-[11px] font-medium text-slate-400 dark:text-slate-500 select-none">
+                    <span>可执行操作</span>
+                    <span className="font-mono tabular-nums">{visibleActions.length} 项</span>
                   </div>
+
+                  <div className="space-y-0.5">{normalActions.map(renderMenuItem)}</div>
+
+                  {dangerActions.length > 0 && normalActions.length > 0 && (
+                    <div className="my-1.5 mx-1 h-px bg-slate-200/70 dark:bg-white/[0.07]" />
+                  )}
+
+                  {dangerActions.length > 0 && (
+                    <div className="space-y-0.5">{dangerActions.map(renderMenuItem)}</div>
+                  )}
+                </motion.div>
+
+                {submenuItems.length > 0 && (
+                  <motion.div
+                    ref={submenuRef}
+                    role="menu"
+                    initial={
+                      prefersReducedMotion
+                        ? false
+                        : {
+                            opacity: 0,
+                            x: menuPos.openLeft ? 6 : -6,
+                            scale: 0.97,
+                          }
+                    }
+                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                    exit={
+                      prefersReducedMotion
+                        ? undefined
+                        : {
+                            opacity: 0,
+                            x: menuPos.openLeft ? 6 : -6,
+                            scale: 0.97,
+                          }
+                    }
+                    transition={{ duration: 0.12 }}
+                    style={{
+                      position: 'fixed',
+                      top: menuPos.top,
+                      left: Math.max(12, Math.min(submenuLeft, window.innerWidth - 180)),
+                      transform: menuPos.openUp ? 'translateY(-100%)' : undefined,
+                    }}
+                    className="w-[168px] rounded-2xl bg-white/95 dark:bg-[#162033]/96 backdrop-blur-2xl border border-slate-200/90 dark:border-white/[0.11] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_16px_38px_-12px_rgba(15,23,42,0.18)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_20px_44px_-12px_rgba(0,0,0,0.82)] p-1.5 z-[51] text-left"
+                  >
+                    <div className="space-y-0.5">
+                      {submenuItems.map((child) => {
+                        const checked =
+                          typeof child.checked === 'function'
+                            ? child.checked(row)
+                            : Boolean(child.checked);
+                        return (
+                          <button
+                            key={child.id}
+                            type="button"
+                            role="menuitemradio"
+                            aria-checked={checked}
+                            disabled={child.disabled}
+                            onClick={() => {
+                              setOpen(false);
+                              setSubmenuId(null);
+                              child.onClick(row);
+                            }}
+                            className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-[13px] font-medium transition-colors duration-120 focus-visible:outline-none disabled:opacity-45 disabled:pointer-events-none ${
+                              checked
+                                ? 'text-violet-700 dark:text-violet-300 bg-violet-500/[0.10] dark:bg-violet-500/[0.16]'
+                                : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100/90 dark:hover:bg-white/[0.07]'
+                            }`}
+                          >
+                            <span className="truncate flex-1 text-left">{child.label}</span>
+                            {checked ? (
+                              <Check className="w-3.5 h-3.5 shrink-0 text-violet-600 dark:text-violet-300" />
+                            ) : (
+                              <span className="w-3.5 h-3.5 shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </motion.div>
                 )}
-              </motion.div>
+              </>
             )}
           </AnimatePresence>,
           document.body
@@ -407,7 +547,7 @@ export function AegisTable<T>({
       header: rowActionsHeader,
       align: 'right',
       width: 'minmax(120px, 1.05fr)',
-      widthClass: 'w-[1%] whitespace-nowrap',
+      widthClass: 'w-[1%] whitespace-nowrap pl-2 pr-3',
       columnClassName:
         'sticky right-0 z-[2] shadow-[-10px_0_14px_-12px_rgba(15,23,42,0.14)] dark:shadow-[-10px_0_16px_-12px_rgba(0,0,0,0.55)]',
       render: (row) => {
@@ -862,15 +1002,15 @@ export function AegisTable<T>({
                         <td
                           key={col.key}
                           className={`${cellPadding} ${alignClass} ${borderedCol} ${
-                            col.columnClassName || ''
-                          } ${
+                            col.widthClass || ''
+                          } ${col.columnClassName || ''} ${
                             isActionCol
                               ? actionStickyBg({
                                   isSelected,
                                   isFocused,
                                   isNeutral: rowActionsNeutral?.(row) ?? false,
                                 })
-                              : ''
+                              : 'min-w-0'
                           } text-slate-700 dark:text-slate-300 tabular-nums`}
                         >
                           {col.render(row)}
