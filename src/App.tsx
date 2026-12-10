@@ -310,7 +310,10 @@ function AppShell() {
               activePrimaryId === 'assets' && assetsSubId === 'asset-list';
             const isVulnListPage =
               activePrimaryId === 'assets' && assetsSubId === 'vuln-list';
-            const isAssetsLedgerPage = isAssetListPage || isVulnListPage;
+            const isPolicyListPage =
+              activePrimaryId === 'assets' && assetsSubId === 'policy-table';
+            const isAssetsLedgerPage =
+              isAssetListPage || isVulnListPage || isPolicyListPage;
             const isFillHeightPage =
               isViewportLockedPage ||
               isWorkbenchPage ||
