@@ -14,11 +14,18 @@ import {
   ASSET_LIST_RECORDS,
   AssetCategory,
   AssetCriticality,
+  AssetCustomFieldDef,
+  AssetCustomFieldType,
+  AssetImportanceLevel,
   AssetListRecord,
   AssetSource,
   computeAssetRiskScore,
+  DEFAULT_CUSTOM_FIELD_CATEGORIES,
   DEFAULT_ZOMBIE_CONFIG,
   evaluateZombieFields,
+  INITIAL_ASSET_CUSTOM_FIELDS,
+  mapCriticalityToImportance,
+  mapImportanceToCriticality,
   ZombieConfig,
 } from '../data/assetListData';
 import { OBJECT_SUBNETS } from '../data/objectCatalogData';
@@ -46,10 +53,7 @@ export type RiskUiEdition = 'classic' | 'refined';
 export type VulnIntelLayoutMode = 'legacy' | 'split';
 export type VulnIntelTargetTab = 'intel-db' | 'triage-queue';
 /** 资产漏洞列表可编辑状态 */
-export type AssetVulnEditStatus = Extract<
-  RiskStatus,
-  'unfixed' | 'fixed' | 'contained' | 'ignored'
->;
+export type AssetVulnEditStatus = Extract<RiskStatus, 'unfixed' | 'fixed' | 'ignored'>;
 
 export interface IngestVulnsResult {
   addedCount: number;
@@ -59,28 +63,19 @@ export interface IngestVulnsResult {
 
 export interface AddAssetInput {
   ip: string;
-  name: string;
+  name?: string;
+  systemName: string;
+  securityZone?: string;
   subnet?: string;
-  os: string;
+  os?: string;
   osHost?: string;
-  category: AssetCategory;
-  criticality: AssetCriticality;
+  category?: AssetCategory;
+  criticality?: AssetCriticality;
+  importanceLevel: AssetImportanceLevel;
   owner: string;
   source?: AssetSource;
   agentStatus?: AssetListRecord['agentStatus'];
-}
-
-export interface AddVulnInput {
-  title: string;
-  cveId: string;
-  assetIp: string;
-  assetName?: string;
-  ports: string[];
-  severity: VulnerabilityRecord['severity'];
-  /** 关键漏洞对应 priority=urgent + severity=critical */
-  asKeyVuln?: boolean;
-  status?: AssetVulnEditStatus;
-  summary?: string;
+  customFields?: Record<string, string>;
 }
 
 export interface AddAssetResult {
@@ -94,20 +89,41 @@ export interface AddAssetResult {
 export interface UpdateAssetInput {
   id: string;
   ip: string;
-  name: string;
+  name?: string;
+  systemName: string;
+  securityZone?: string;
   subnet: string;
-  os: string;
+  os?: string;
   osHost?: string;
-  category: AssetCategory;
-  criticality: AssetCriticality;
+  category?: AssetCategory;
+  criticality?: AssetCriticality;
+  importanceLevel: AssetImportanceLevel;
   owner: string;
   agentStatus: AssetListRecord['agentStatus'];
+  customFields?: Record<string, string>;
 }
 
 export interface UpdateAssetResult {
   ok: boolean;
   error?: string;
   asset?: AssetListRecord;
+}
+
+export interface SaveCustomFieldInput {
+  label: string;
+  category?: string;
+  fieldType: AssetCustomFieldType;
+  options?: string[];
+  required: boolean;
+  placeholder?: string;
+  defaultValue?: string;
+  description?: string;
+}
+
+export interface CustomFieldMutationResult {
+  ok: boolean;
+  error?: string;
+  field?: AssetCustomFieldDef;
 }
 
 export interface PublicSourceMutationResult {
@@ -188,8 +204,6 @@ interface RiskDiscoveryContextValue {
   ingestVulnsFromIntel: (records: VulnerabilityRecord[]) => IngestVulnsResult;
   updateAssetVulnPatchStatus: (id: string, nextStatus: AssetVulnRecord['patchStatus']) => void;
   updateVulnStatus: (ids: string[], nextStatus: AssetVulnEditStatus) => void;
-  addVulnRecord: (input: AddVulnInput) => VulnerabilityRecord;
-  deleteVulnRecords: (ids: string[]) => number;
 
   // 资产台账与基线学习期（手动开始、手动结束，不设到期日）
   assetList: AssetListRecord[];
@@ -212,6 +226,12 @@ interface RiskDiscoveryContextValue {
   addAssetRecord: (input: AddAssetInput) => AddAssetResult;
   updateAssetRecord: (input: UpdateAssetInput) => UpdateAssetResult;
   deleteAssetRecord: (id: string) => AssetListRecord | null;
+  // 资产自定义字段管理（仅用户自定义字段可增删改，系统自带字段只读）
+  customAssetFields: AssetCustomFieldDef[];
+  customFieldCategories: string[];
+  addCustomAssetField: (input: SaveCustomFieldInput) => CustomFieldMutationResult;
+  updateCustomAssetField: (id: string, input: SaveCustomFieldInput) => CustomFieldMutationResult;
+  deleteCustomAssetField: (id: string) => AssetCustomFieldDef | null;
   // 僵尸资产配置与详情乐观验证同步
   zombieConfig: ZombieConfig;
   zombieSyncCache: Record<string, ZombieSyncCacheEntry>;
@@ -284,6 +304,9 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
   const [zombieConfig, setZombieConfig] = useState<ZombieConfig>(DEFAULT_ZOMBIE_CONFIG);
   const [zombieSyncCache, setZombieSyncCache] = useState<Record<string, ZombieSyncCacheEntry>>(
     {}
+  );
+  const [customAssetFields, setCustomAssetFields] = useState<AssetCustomFieldDef[]>(
+    INITIAL_ASSET_CUSTOM_FIELDS
   );
 
   // 资产子网始终由资产列表自动同步，不可手动编辑
@@ -389,11 +412,31 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
       const rawSubnet = input.subnet?.trim() || inferSubnet24FromIp(cleanIp);
       const parsedSubnet = parseCidrOrIp(rawSubnet);
       if (!parsedSubnet) {
-        return { ok: false, error: '子网格式不正确，请输入如 198.51.100.0/24' };
+        return { ok: false, error: '安全域（子网）格式不正确，请输入如 198.51.100.0/24' };
       }
       const normalizedSubnet = parsedSubnet.normalized.includes('/')
         ? parsedSubnet.normalized
         : `${parsedSubnet.normalized}/24`;
+
+      const matchedCatalog = subnetCatalog.find((s) => s.cidr === normalizedSubnet);
+      const cleanZone =
+        input.securityZone?.trim() ||
+        matchedCatalog?.zone ||
+        (isRfc1918Ip(cleanIp) ? '内网业务区' : 'DMZ 接入区');
+      const cleanSystemName = input.systemName.trim();
+      if (!cleanSystemName) {
+        return { ok: false, error: '请输入所属系统名称' };
+      }
+      const cleanOwner = input.owner.trim();
+      if (!cleanOwner) {
+        return { ok: false, error: '请输入资产负责人' };
+      }
+
+      const importanceLevel: AssetImportanceLevel =
+        input.importanceLevel ||
+        (input.criticality ? mapCriticalityToImportance(input.criticality) : '二级');
+      const resolvedCriticality =
+        input.criticality ?? mapImportanceToCriticality(importanceLevel);
 
       const inRfc1918 = isRfc1918Ip(cleanIp);
       const subnetAlreadyExists = assetSubnets.includes(normalizedSubnet);
@@ -413,17 +456,25 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
         },
       ];
       const baseCriticalityScore =
-        input.criticality === '核心' ? 26 : input.criticality === '重要' ? 16 : 8;
+        resolvedCriticality === '核心' ? 26 : resolvedCriticality === '重要' ? 16 : 8;
       const agentStatusVal = input.agentStatus ?? '未部署';
       const agentPenalty = agentStatusVal === '未部署' ? 22 : agentStatusVal === '离线' ? 14 : 0;
       const initialRiskScore = Math.min(96, Math.max(8, baseCriticalityScore + agentPenalty + 4));
 
+      const cleanCustomFields: Record<string, string> = {};
+      Object.entries(input.customFields ?? {}).forEach(([fieldId, val]) => {
+        const trimmed = String(val ?? '').trim();
+        if (trimmed) cleanCustomFields[fieldId] = trimmed;
+      });
+
       const newAsset: AssetListRecord = {
         id: `AST-${Date.now().toString().slice(-4)}`,
         ip: cleanIp,
-        name: input.name.trim() || `host-${cleanIp.replace(/\./g, '-')}`,
+        name: input.name?.trim() || `host-${cleanIp.replace(/\./g, '-')}`,
+        systemName: cleanSystemName,
+        securityZone: cleanZone,
         subnet: normalizedSubnet,
-        os: input.os.trim() || 'Linux 5.15 LTS',
+        os: input.os?.trim() || 'Linux 5.15 LTS',
         osHost: input.osHost?.trim() || 'linux-custom',
         source: input.source ?? 'cmdb',
         baseRiskScore: initialRiskScore,
@@ -432,11 +483,13 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
         discoveredHoursAgo: 0,
         updatedAt: nowShort,
         updatedMinutesAgo: 0,
-        category: input.category,
-        criticality: input.criticality,
-        owner: input.owner.trim() || '安全运营部',
+        category: input.category ?? '主机',
+        criticality: resolvedCriticality,
+        importanceLevel,
+        owner: cleanOwner,
         agentStatus: agentStatusVal,
         ports: initialPorts,
+        customFields: cleanCustomFields,
         isZombie: 0,
         noAccessZombie: 0,
         inactivePortZombie: 0,
@@ -475,7 +528,7 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
         subnetAdded: !inRfc1918 && !subnetAlreadyExists,
       };
     },
-    [assetSubnets, appendLearningEvent]
+    [assetSubnets, subnetCatalog, appendLearningEvent]
   );
 
   const updateAssetRecord = useCallback(
@@ -497,30 +550,49 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
       const normalizedSubnet = parsedSubnet.normalized.includes('/')
         ? parsedSubnet.normalized
         : `${parsedSubnet.normalized}/24`;
-      const cleanName = input.name.trim() || existing.name;
-      const cleanOs = input.os.trim() || existing.os;
+      const matchedCatalog = subnetCatalog.find((s) => s.cidr === normalizedSubnet);
+      const cleanZone =
+        input.securityZone?.trim() ||
+        matchedCatalog?.zone ||
+        existing.securityZone;
+      const cleanSystemName = input.systemName.trim() || existing.systemName;
+      const cleanName = input.name?.trim() || existing.name;
+      const cleanOs = input.os?.trim() || existing.os;
       const cleanOsHost = input.osHost?.trim() || existing.osHost;
       const cleanOwner = input.owner.trim() || existing.owner;
+      const importanceLevel = input.importanceLevel || existing.importanceLevel;
+      const resolvedCriticality =
+        input.criticality ?? mapImportanceToCriticality(importanceLevel);
       const nowShort = formatBaselineTime().slice(0, 16);
 
       const nextBaseRiskScore = computeAssetRiskScore({
-        criticality: input.criticality,
+        criticality: resolvedCriticality,
         ports: existing.ports,
         agentStatus: input.agentStatus,
         os: cleanOs,
+      });
+
+      const nextCustomFields: Record<string, string> = {};
+      Object.entries(input.customFields ?? existing.customFields).forEach(([fieldId, val]) => {
+        const trimmed = String(val ?? '').trim();
+        if (trimmed) nextCustomFields[fieldId] = trimmed;
       });
 
       const updatedAsset: AssetListRecord = {
         ...existing,
         ip: cleanIp,
         name: cleanName,
+        systemName: cleanSystemName,
+        securityZone: cleanZone,
         subnet: normalizedSubnet,
         os: cleanOs,
         osHost: cleanOsHost,
-        category: input.category,
-        criticality: input.criticality,
+        category: input.category ?? existing.category,
+        criticality: resolvedCriticality,
+        importanceLevel,
         owner: cleanOwner,
         agentStatus: input.agentStatus,
+        customFields: nextCustomFields,
         baseRiskScore: nextBaseRiskScore,
         riskScore: existing.inactivePortZombie === 1 ? 0 : nextBaseRiskScore,
         updatedAt: nowShort,
@@ -531,7 +603,7 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
 
       return { ok: true, asset: updatedAsset };
     },
-    [assetList]
+    [assetList, subnetCatalog]
   );
 
   const deleteAssetRecord = useCallback(
@@ -548,6 +620,120 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
       return target;
     },
     [assetList]
+  );
+
+  const customFieldCategories = useMemo(() => {
+    const set = new Set<string>(DEFAULT_CUSTOM_FIELD_CATEGORIES);
+    customAssetFields.forEach((f) => {
+      if (f.category.trim()) set.add(f.category.trim());
+    });
+    return Array.from(set);
+  }, [customAssetFields]);
+
+  const addCustomAssetField = useCallback(
+    (input: SaveCustomFieldInput): CustomFieldMutationResult => {
+      const cleanLabel = input.label.trim();
+      if (!cleanLabel) {
+        return { ok: false, error: '请输入字段名称' };
+      }
+      if (
+        customAssetFields.some(
+          (f) => f.label.trim().toLowerCase() === cleanLabel.toLowerCase()
+        )
+      ) {
+        return { ok: false, error: `自定义字段「${cleanLabel}」已存在，请更换名称` };
+      }
+      const cleanCategory = input.category?.trim() || '自定义扩展';
+      const cleanedOptions =
+        input.fieldType === 'select'
+          ? (input.options ?? []).map((o) => o.trim()).filter(Boolean)
+          : undefined;
+      if (input.fieldType === 'select' && (!cleanedOptions || cleanedOptions.length === 0)) {
+        return { ok: false, error: '下拉选项类型至少需要配置 1 个可选值' };
+      }
+
+      const nowShort = formatBaselineTime().slice(0, 16);
+      const newField: AssetCustomFieldDef = {
+        id: `cf-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        key: `custom_${Date.now().toString(36)}`,
+        label: cleanLabel,
+        category: cleanCategory,
+        fieldType: input.fieldType,
+        options: cleanedOptions,
+        required: Boolean(input.required),
+        placeholder: input.placeholder?.trim() || undefined,
+        defaultValue: input.defaultValue?.trim() || undefined,
+        description: input.description?.trim() || undefined,
+        createdAt: nowShort,
+        updatedAt: nowShort,
+      };
+      setCustomAssetFields((prev) => [...prev, newField]);
+      return { ok: true, field: newField };
+    },
+    [customAssetFields]
+  );
+
+  const updateCustomAssetField = useCallback(
+    (id: string, input: SaveCustomFieldInput): CustomFieldMutationResult => {
+      const existing = customAssetFields.find((f) => f.id === id);
+      if (!existing) {
+        return { ok: false, error: '未找到要编辑的自定义字段' };
+      }
+      const cleanLabel = input.label.trim();
+      if (!cleanLabel) {
+        return { ok: false, error: '请输入字段名称' };
+      }
+      if (
+        customAssetFields.some(
+          (f) => f.id !== id && f.label.trim().toLowerCase() === cleanLabel.toLowerCase()
+        )
+      ) {
+        return { ok: false, error: `自定义字段「${cleanLabel}」已存在，请更换名称` };
+      }
+      const cleanCategory = input.category?.trim() || existing.category || '自定义扩展';
+      const cleanedOptions =
+        input.fieldType === 'select'
+          ? (input.options ?? []).map((o) => o.trim()).filter(Boolean)
+          : undefined;
+      if (input.fieldType === 'select' && (!cleanedOptions || cleanedOptions.length === 0)) {
+        return { ok: false, error: '下拉选项类型至少需要配置 1 个可选值' };
+      }
+
+      const nowShort = formatBaselineTime().slice(0, 16);
+      const updated: AssetCustomFieldDef = {
+        ...existing,
+        label: cleanLabel,
+        category: cleanCategory,
+        fieldType: input.fieldType,
+        options: cleanedOptions,
+        required: Boolean(input.required),
+        placeholder: input.placeholder?.trim() || undefined,
+        defaultValue: input.defaultValue?.trim() || undefined,
+        description: input.description?.trim() || undefined,
+        updatedAt: nowShort,
+      };
+      setCustomAssetFields((prev) => prev.map((f) => (f.id === id ? updated : f)));
+      return { ok: true, field: updated };
+    },
+    [customAssetFields]
+  );
+
+  const deleteCustomAssetField = useCallback(
+    (id: string): AssetCustomFieldDef | null => {
+      const target = customAssetFields.find((f) => f.id === id) ?? null;
+      if (!target) return null;
+      setCustomAssetFields((prev) => prev.filter((f) => f.id !== id));
+      setAssetList((prev) =>
+        prev.map((asset) => {
+          if (!asset.customFields || !(id in asset.customFields)) return asset;
+          const nextCustom = { ...asset.customFields };
+          delete nextCustom[id];
+          return { ...asset, customFields: nextCustom };
+        })
+      );
+      return target;
+    },
+    [customAssetFields]
   );
 
   /**
@@ -1147,13 +1333,7 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
     if (ids.length === 0) return;
     const idSet = new Set(ids);
     const nowLabel =
-      nextStatus === 'fixed'
-        ? '已修复'
-        : nextStatus === 'contained'
-          ? '已收敛'
-          : nextStatus === 'ignored'
-            ? '已忽略'
-            : '未修复';
+      nextStatus === 'fixed' ? '已修复' : nextStatus === 'ignored' ? '已忽略' : '未修复';
     const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
 
     setVulnRecords((prev) =>
@@ -1171,7 +1351,7 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
               action: `将漏洞状态更新为「${nowLabel}」`,
               detail: `人工调整状态：${item.status} → ${nextStatus}`,
               tone:
-                nextStatus === 'fixed' || nextStatus === 'contained'
+                nextStatus === 'fixed'
                   ? 'success'
                   : nextStatus === 'ignored'
                     ? 'neutral'
@@ -1184,74 +1364,10 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
     );
 
     const assetPatch: AssetVulnRecord['patchStatus'] =
-      nextStatus === 'fixed' || nextStatus === 'contained'
-        ? '已下发补丁'
-        : nextStatus === 'ignored'
-          ? '已忽略'
-          : '待修复';
+      nextStatus === 'fixed' ? '已下发补丁' : nextStatus === 'ignored' ? '已忽略' : '待修复';
     setAssetVulns((prev) =>
       prev.map((item) => (idSet.has(item.id) ? { ...item, patchStatus: assetPatch } : item))
     );
-  }, []);
-
-  const addVulnRecord = useCallback((input: AddVulnInput) => {
-    const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
-    const severity = input.asKeyVuln || input.severity === 'critical' ? 'critical' : input.severity;
-    // key-vuln → critical + urgent；紧急 → critical + high；其余按 severity
-    const priority = input.asKeyVuln
-      ? 'urgent'
-      : severity === 'critical' || severity === 'high'
-        ? 'high'
-        : 'track';
-    const record: VulnerabilityRecord = {
-      id: `vul-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      cveId: input.cveId.trim() || 'CVE-PENDING',
-      title: input.title.trim(),
-      severity,
-      cvss: severity === 'critical' ? 9.0 : severity === 'high' ? 7.5 : severity === 'medium' ? 5.5 : 3.0,
-      cvssVector: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H',
-      status: input.status ?? 'unfixed',
-      priority,
-      assetName: input.assetName?.trim() || input.assetIp.trim(),
-      assetIp: input.assetIp.trim(),
-      os: '未知',
-      ports: input.ports.filter(Boolean),
-      managed: true,
-      businessUnit: '未分组',
-      exposure: '内网核心',
-      owner: '安全运营',
-      slaRemainingHours: severity === 'critical' ? 24 : 72,
-      discoveredAt: stamp,
-      cwe: 'CWE-000',
-      affectedPackage: '待确认',
-      fixedVersion: '待确认',
-      remediationCmd: `核查 ${input.assetIp.trim()} 并按厂商公告完成加固`,
-      summary: input.summary?.trim() || '人工录入的漏洞风险记录，待补充研判细节。',
-      timeline: [
-        {
-          id: `t-add-${Date.now()}`,
-          timestamp: stamp,
-          actor: '安全运营',
-          role: '人工录入',
-          action: '新增漏洞记录',
-          detail: `录入 ${input.cveId || '未标注 CVE'} 至资产 ${input.assetIp.trim()}`,
-          tone: 'neutral',
-        },
-      ],
-      sourceType: 'scan',
-      sourceLabel: '人工添加',
-    };
-
-    setVulnRecords((prev) => [record, ...prev]);
-    return record;
-  }, []);
-
-  const deleteVulnRecords = useCallback((ids: string[]) => {
-    if (ids.length === 0) return 0;
-    const idSet = new Set(ids);
-    setVulnRecords((prev) => prev.filter((item) => !idSet.has(item.id)));
-    setAssetVulns((prev) => prev.filter((item) => !idSet.has(item.id)));
-    return ids.length;
   }, []);
 
   return (
@@ -1293,8 +1409,6 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
         ingestVulnsFromIntel,
         updateAssetVulnPatchStatus,
         updateVulnStatus,
-        addVulnRecord,
-        deleteVulnRecords,
         assetList,
         assetSubnets,
         subnetCatalog,
@@ -1311,6 +1425,11 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
         addAssetRecord,
         updateAssetRecord,
         deleteAssetRecord,
+        customAssetFields,
+        customFieldCategories,
+        addCustomAssetField,
+        updateCustomAssetField,
+        deleteCustomAssetField,
         zombieConfig,
         zombieSyncCache,
         updateZombieConfig,

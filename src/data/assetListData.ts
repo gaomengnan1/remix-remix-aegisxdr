@@ -9,6 +9,251 @@ export type AssetCategory = '主机' | '容器' | '数据库' | '网关' | '中�
 
 export type AssetCriticality = '核心' | '重要' | '一般';
 
+export type AssetImportanceLevel = '一级' | '二级' | '三级' | '重点';
+
+export const ASSET_IMPORTANCE_LEVELS: AssetImportanceLevel[] = [
+  '重点',
+  '一级',
+  '二级',
+  '三级',
+];
+
+export function mapCriticalityToImportance(
+  criticality: AssetCriticality
+): AssetImportanceLevel {
+  if (criticality === '核心') return '重点';
+  if (criticality === '重要') return '二级';
+  return '三级';
+}
+
+export function mapImportanceToCriticality(
+  level: AssetImportanceLevel
+): AssetCriticality {
+  if (level === '重点' || level === '一级') return '核心';
+  if (level === '二级') return '重要';
+  return '一般';
+}
+
+export type AssetCustomFieldType = 'text' | 'textarea' | 'select' | 'number' | 'date';
+
+export const DEFAULT_CUSTOM_FIELD_CATEGORIES = [
+  '业务属性',
+  '运维管理',
+  '安全合规',
+  '其他扩展',
+] as const;
+
+export interface AssetCustomFieldDef {
+  id: string;
+  key: string;
+  label: string;
+  category: string;
+  fieldType: AssetCustomFieldType;
+  options?: string[];
+  required: boolean;
+  placeholder?: string;
+  defaultValue?: string;
+  description?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SystemAssetFieldDef {
+  key: string;
+  label: string;
+  category: '核心标识' | '台账属性' | '安全态势';
+  fieldTypeLabel: string;
+  showInTable: boolean;
+  showInForm: boolean;
+  showInDetail: boolean;
+  note: string;
+}
+
+export const SYSTEM_ASSET_FIELDS: SystemAssetFieldDef[] = [
+  {
+    key: 'ip',
+    label: '资产 IP',
+    category: '核心标识',
+    fieldTypeLabel: 'IPv4 地址',
+    showInTable: true,
+    showInForm: true,
+    showInDetail: true,
+    note: '台账唯一检索与流量定位主键',
+  },
+  {
+    key: 'subnet',
+    label: '安全域',
+    category: '核心标识',
+    fieldTypeLabel: '安全域 / 网段',
+    showInTable: true,
+    showInForm: true,
+    showInDetail: true,
+    note: '关联网络分区与基线学习范围',
+  },
+  {
+    key: 'systemName',
+    label: '系统名称',
+    category: '台账属性',
+    fieldTypeLabel: '单行文本',
+    showInTable: false,
+    showInForm: true,
+    showInDetail: true,
+    note: '资产所属业务系统或应用平台名称',
+  },
+  {
+    key: 'owner',
+    label: '资产负责人',
+    category: '台账属性',
+    fieldTypeLabel: '人员 / 团队',
+    showInTable: true,
+    showInForm: true,
+    showInDetail: true,
+    note: '安全响应与漏洞工单默认责任主体',
+  },
+  {
+    key: 'importanceLevel',
+    label: '资产重要等级',
+    category: '台账属性',
+    fieldTypeLabel: '等级枚举',
+    showInTable: true,
+    showInForm: true,
+    showInDetail: true,
+    note: '一级 / 二级 / 三级 / 重点，影响风险权重',
+  },
+  {
+    key: 'name',
+    label: '资产名称',
+    category: '核心标识',
+    fieldTypeLabel: '主机 / 实例名',
+    showInTable: true,
+    showInForm: true,
+    showInDetail: true,
+    note: '主机名、容器节点名或设备标识',
+  },
+  {
+    key: 'riskScore',
+    label: '风险值',
+    category: '安全态势',
+    fieldTypeLabel: '动态评分 (0-100)',
+    showInTable: true,
+    showInForm: false,
+    showInDetail: true,
+    note: '结合端口暴露、Agent 状态与等级实时计算',
+  },
+  {
+    key: 'ports',
+    label: '开放端口',
+    category: '安全态势',
+    fieldTypeLabel: '端口协议清单',
+    showInTable: true,
+    showInForm: false,
+    showInDetail: true,
+    note: '探针与主动扫描自动汇总',
+  },
+  {
+    key: 'os',
+    label: '操作系统',
+    category: '台账属性',
+    fieldTypeLabel: '系统指纹文本',
+    showInTable: true,
+    showInForm: true,
+    showInDetail: true,
+    note: '主列表展示操作系统与指纹识别结果',
+  },
+  {
+    key: 'agentStatus',
+    label: 'Agent 状态',
+    category: '安全态势',
+    fieldTypeLabel: '状态枚举',
+    showInTable: true,
+    showInForm: true,
+    showInDetail: true,
+    note: '在线 / 离线 / 未部署，终端安全探针状态',
+  },
+  {
+    key: 'source',
+    label: '发现方式',
+    category: '安全态势',
+    fieldTypeLabel: '来源枚举',
+    showInTable: true,
+    showInForm: false,
+    showInDetail: true,
+    note: 'Agent / 主动扫描 / 流量解析等入库渠道',
+  },
+  {
+    key: 'discoveredAt',
+    label: '发现时间',
+    category: '安全态势',
+    fieldTypeLabel: '时间戳',
+    showInTable: true,
+    showInForm: false,
+    showInDetail: true,
+    note: '首次纳入资产台账时间',
+  },
+  {
+    key: 'updatedAt',
+    label: '更新时间',
+    category: '安全态势',
+    fieldTypeLabel: '时间戳',
+    showInTable: true,
+    showInForm: false,
+    showInDetail: true,
+    note: '最近一次属性或状态变更时间',
+  },
+];
+
+export const INITIAL_ASSET_CUSTOM_FIELDS: AssetCustomFieldDef[] = [
+  {
+    id: 'cf-biz-line',
+    key: 'biz_line',
+    label: '所属业务条线',
+    category: '业务属性',
+    fieldType: 'select',
+    options: ['核心交易线', '支付清结算', '数据中台', '内部办公支撑'],
+    required: false,
+    placeholder: '请选择所属业务条线',
+    description: '用于业务维度统计与变更通知抄送',
+    createdAt: '2026-12-01 10:00',
+    updatedAt: '2026-12-01 10:00',
+  },
+  {
+    id: 'cf-idc-location',
+    key: 'idc_location',
+    label: '机房 / 可用区',
+    category: '运维管理',
+    fieldType: 'text',
+    required: false,
+    placeholder: '如：华北2-可用区A / B04 机柜',
+    description: '记录物理部署机房或云可用区位置',
+    createdAt: '2026-12-01 10:05',
+    updatedAt: '2026-12-01 10:05',
+  },
+  {
+    id: 'cf-mlps-level',
+    key: 'mlps_level',
+    label: '等保定级',
+    category: '安全合规',
+    fieldType: 'select',
+    options: ['等保三级', '等保二级', '等保一级', '等保四级', '暂未定级'],
+    required: false,
+    placeholder: '请选择等保定级',
+    description: '等保合规基线核查依据',
+    createdAt: '2026-12-02 14:20',
+    updatedAt: '2026-12-02 14:20',
+  },
+  {
+    id: 'cf-maint-note',
+    key: 'maint_note',
+    label: '运维备注',
+    category: '运维管理',
+    fieldType: 'textarea',
+    required: false,
+    placeholder: '补充维护窗口、联系人或特殊放行说明',
+    createdAt: '2026-12-03 09:30',
+    updatedAt: '2026-12-03 09:30',
+  },
+];
+
 export interface AssetPortRecord {
   port: number;
   protocol: 'TCP' | 'UDP';
@@ -47,6 +292,10 @@ export interface AssetListRecord {
   ip: string;
   /** 资产名称 */
   name: string;
+  /** 所属系统名称 */
+  systemName: string;
+  /** 安全域名称（如 生产核心 / DMZ 接入 / 办公网） */
+  securityZone: string;
   /** 安全域（子网） */
   subnet: string;
   /** 操作系统 */
@@ -69,9 +318,13 @@ export interface AssetListRecord {
   updatedMinutesAgo: number;
   category: AssetCategory;
   criticality: AssetCriticality;
+  /** 资产重要等级（一级 / 二级 / 三级 / 重点） */
+  importanceLevel: AssetImportanceLevel;
   owner: string;
   agentStatus: '在线' | '离线' | '未部署';
   ports: AssetPortRecord[];
+  /** 用户自定义扩展字段值（按自定义字段 ID 存储，详情与编辑弹框联动） */
+  customFields: Record<string, string>;
   /** 是否僵尸资产（后端按阈值算好：0 / 1） */
   isZombie: 0 | 1;
   /** 原因一：无访问流量（0 / 1） */
@@ -421,6 +674,77 @@ function buildPorts(
   });
 }
 
+function inferSeedSecurityZone(seed: AssetSeed): string {
+  if (seed.subnet.startsWith('47.104.') || seed.subnet.startsWith('203.0.113.')) {
+    return 'DMZ 接入区';
+  }
+  if (seed.subnet.startsWith('172.16.')) return '办公接入网';
+  if (seed.subnet.startsWith('192.168.')) return '研发测试区';
+  if (seed.subnet === '10.24.31.0/24') return '容器平台区';
+  if (seed.subnet.startsWith('10.10.')) return '带外管理区';
+  return '生产核心区';
+}
+
+function inferSeedSystemName(seed: AssetSeed): string {
+  if (seed.name.startsWith('prod-api-gw')) return '统一 API 网关系统';
+  if (seed.name.startsWith('k8s-')) return '容器云调度平台';
+  if (seed.name.startsWith('db-ledger')) return '核心账务数据库系统';
+  if (seed.name.startsWith('redis-cache')) return '分布式缓存服务';
+  if (seed.name.startsWith('jumpbox-')) return '堡垒机与运维跳板系统';
+  if (seed.name.startsWith('FIN-WS-') || seed.name.startsWith('HR-WS-')) return '企业终端办公系统';
+  if (seed.name.startsWith('ci-runner') || seed.name.startsWith('jenkins')) return 'CI/CD 持续集成平台';
+  if (seed.name.startsWith('oss-')) return '对象存储与静态门户系统';
+  if (seed.name.startsWith('billing-')) return '计费与清结算系统';
+  if (seed.name.startsWith('msg-center') || seed.name.startsWith('mq-broker')) return '企业消息中间件平台';
+  if (seed.name.startsWith('search-node')) return '智能检索与推荐系统';
+  if (seed.name.startsWith('test-env')) return '集成测试验证环境';
+  if (seed.name.startsWith('mgmt-')) return '基础设施带外管理平台';
+  if (seed.name.startsWith('sec-scanner') || seed.name.startsWith('waf-')) return '安全防御与探测平台';
+  if (seed.name.startsWith('vpn-') || seed.name.startsWith('branch-router')) return '广域网边界接入系统';
+  if (seed.name.startsWith('ai-')) return 'AI 算法训练与推理平台';
+  if (seed.name.startsWith('legacy-erp')) return 'ERP 核心业务系统';
+  if (seed.name.startsWith('log-collector')) return '统一日志审计平台';
+  return '办公内网通用系统';
+}
+
+function inferSeedImportanceLevel(seed: AssetSeed, index: number): AssetImportanceLevel {
+  if (seed.criticality === '核心') {
+    return index < 3 ? '重点' : '一级';
+  }
+  if (seed.criticality === '重要') return '二级';
+  return '三级';
+}
+
+function inferSeedCustomFields(seed: AssetSeed, index: number): Record<string, string> {
+  if (index > 11) return {};
+  const bizLine =
+    seed.owner.includes('架构') || seed.owner.includes('计费')
+      ? '核心交易线'
+      : seed.owner.includes('数据')
+      ? '支付清结算'
+      : seed.owner.includes('财务') || seed.owner.includes('人力')
+      ? '内部办公支撑'
+      : '数据中台';
+  const idc =
+    seed.subnet.startsWith('47.104.') || seed.subnet.startsWith('203.0.113.')
+      ? '华东1-边界机房 / E02 机柜'
+      : '华北2-可用区A / B04 机柜';
+  const mlps =
+    seed.criticality === '核心'
+      ? '等保三级'
+      : seed.criticality === '重要'
+      ? '等保二级'
+      : '等保一级';
+  return {
+    'cf-biz-line': bizLine,
+    'cf-idc-location': idc,
+    'cf-mlps-level': mlps,
+    ...(index < 4
+      ? { 'cf-maint-note': '核心生产节点，变更需提前在每周四 02:00 窗口审批执行。' }
+      : {}),
+  };
+}
+
 export const ASSET_LIST_RECORDS: AssetListRecord[] = ASSET_SEEDS.map((seed, index) => {
   const profile = ZOMBIE_PROFILE_BY_NAME[seed.name] ?? {
     noAccessDays: index % 5,
@@ -442,6 +766,8 @@ export const ASSET_LIST_RECORDS: AssetListRecord[] = ASSET_SEEDS.map((seed, inde
     id: `AST-${String(index + 1).padStart(3, '0')}`,
     ip: seed.ip,
     name: seed.name,
+    systemName: inferSeedSystemName(seed),
+    securityZone: inferSeedSecurityZone(seed),
     subnet: seed.subnet,
     os: seed.os,
     osHost: seed.osHost,
@@ -454,9 +780,11 @@ export const ASSET_LIST_RECORDS: AssetListRecord[] = ASSET_SEEDS.map((seed, inde
     updatedMinutesAgo,
     category: seed.category,
     criticality: seed.criticality,
+    importanceLevel: inferSeedImportanceLevel(seed, index),
     owner: seed.owner,
     agentStatus: seed.agentStatus,
     ports,
+    customFields: inferSeedCustomFields(seed, index),
     isZombie: evaluated.isZombie,
     noAccessZombie: evaluated.noAccessZombie,
     inactivePortZombie: evaluated.inactivePortZombie,

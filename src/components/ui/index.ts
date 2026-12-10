@@ -16,7 +16,6 @@ export { AEGIS_GLASS_TABLE_SPEC, AegisTable } from './AegisTable';
 export type {
   AegisTableColumn,
   AegisTableRowAction,
-  AegisTableRowActionChild,
   AegisTableRowLines,
   AegisTableVariant,
 } from './AegisTable';

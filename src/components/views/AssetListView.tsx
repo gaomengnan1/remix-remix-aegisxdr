@@ -27,6 +27,7 @@ import {
   Server,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   Terminal,
   Trash2,
   Upload,
@@ -49,16 +50,18 @@ import {
   ASSET_OS_FAMILIES,
   AssetCategory,
   AssetCriticality,
+  AssetImportanceLevel,
   AssetListRecord,
-  computeAssetRiskScore,
   getAssetRiskMeta,
   SOURCE_LABEL,
   ZombieConfig,
 } from '../../data/assetListData';
-import { inferSubnet24FromIp, isRfc1918Ip } from '../../data/baselineLearning';
+import { isRfc1918Ip } from '../../data/baselineLearning';
 import { useRiskDiscovery, ZombieVerifyConclusion } from '../../context/RiskDiscoveryContext';
 import { ScanScheduleMode, ScanTabType, ScanTaskRecord } from '../../types/aegis';
 import { AssetAttackPathDrawer } from './AssetAttackPathDrawer';
+import { AssetCustomFieldsModal } from './AssetCustomFieldsModal';
+import { AssetFormModal } from './AssetFormModal';
 import { DeployAgentModal } from './DeployAgentModal';
 import { ScanTaskModals } from './scan-task/ScanTaskModals';
 import { DEFAULT_PORT_LIST, formatDateTime, SCAN_CATEGORIES } from './scan-task/scanTaskMeta';
@@ -113,6 +116,13 @@ const CRITICALITY_TEXT: Record<AssetCriticality, string> = {
   核心: 'text-rose-600 dark:text-rose-400 font-medium',
   重要: 'text-amber-600 dark:text-amber-400 font-medium',
   一般: 'text-slate-500 dark:text-slate-400',
+};
+
+const IMPORTANCE_LEVEL_STYLE: Record<AssetImportanceLevel, string> = {
+  重点: 'text-rose-600 dark:text-rose-400 font-semibold',
+  一级: 'text-violet-600 dark:text-violet-300 font-semibold',
+  二级: 'text-amber-600 dark:text-amber-400 font-medium',
+  三级: 'text-slate-600 dark:text-slate-300',
 };
 
 const AGENT_STATUS_SUB_TEXT: Record<AssetListRecord['agentStatus'], string> = {
@@ -223,10 +233,9 @@ export function AssetListView() {
     setScanTasks,
     assetList,
     assetSubnets,
+    customAssetFields,
     baselineRelations,
     learningPhase,
-    addAssetRecord,
-    updateAssetRecord,
     deleteAssetRecord,
     zombieConfig,
     zombieSyncCache,
@@ -275,26 +284,7 @@ export function AssetListView() {
 
   const [scopeModalOpen, setScopeModalOpen] = useState(false);
   const [addAssetOpen, setAddAssetOpen] = useState(false);
-  const [newAssetIp, setNewAssetIp] = useState('');
-  const [newAssetName, setNewAssetName] = useState('');
-  const [newAssetSubnet, setNewAssetSubnet] = useState('');
-  const [newAssetSubnetEdited, setNewAssetSubnetEdited] = useState(false);
-  const [newAssetOs, setNewAssetOs] = useState('Linux 5.15 LTS');
-  const [newAssetCategory, setNewAssetCategory] = useState<AssetCategory>('主机');
-  const [newAssetCriticality, setNewAssetCriticality] = useState<AssetCriticality>('重要');
-  const [newAssetOwner, setNewAssetOwner] = useState('安全运营部');
-  const [addAssetError, setAddAssetError] = useState<string | null>(null);
-
-  const [editIp, setEditIp] = useState('');
-  const [editName, setEditName] = useState('');
-  const [editSubnet, setEditSubnet] = useState('');
-  const [editOs, setEditOs] = useState('');
-  const [editOsHost, setEditOsHost] = useState('');
-  const [editCategory, setEditCategory] = useState<AssetCategory>('主机');
-  const [editCriticality, setEditCriticality] = useState<AssetCriticality>('重要');
-  const [editOwner, setEditOwner] = useState('');
-  const [editAgentStatus, setEditAgentStatus] = useState<AssetListRecord['agentStatus']>('在线');
-  const [editError, setEditError] = useState<string | null>(null);
+  const [fieldManagerOpen, setFieldManagerOpen] = useState(false);
 
   const detailAsset = useMemo(
     () => assetList.find((a) => a.id === detailAssetId) ?? null,
@@ -346,105 +336,52 @@ export function AssetListView() {
   };
 
   const openAddAssetModal = () => {
-    setNewAssetIp('');
-    setNewAssetName('');
-    setNewAssetSubnet('');
-    setNewAssetSubnetEdited(false);
-    setNewAssetOs('Linux 5.15 LTS');
-    setNewAssetCategory('主机');
-    setNewAssetCriticality('重要');
-    setNewAssetOwner('安全运营部');
-    setAddAssetError(null);
+    setEditingAsset(null);
     setAddAssetOpen(true);
   };
 
-  const handleNewIpChange = (val: string) => {
-    setNewAssetIp(val);
-    setAddAssetError(null);
-    if (!newAssetSubnetEdited) {
-      const inferred = inferSubnet24FromIp(val);
-      setNewAssetSubnet(inferred);
-    }
-  };
-
-  const handleAddAssetSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = addAssetRecord({
-      ip: newAssetIp,
-      name: newAssetName,
-      subnet: newAssetSubnet,
-      os: newAssetOs,
-      category: newAssetCategory,
-      criticality: newAssetCriticality,
-      owner: newAssetOwner,
-    });
-    if (!res.ok) {
-      setAddAssetError(res.error ?? '新增资产失败');
-      return;
-    }
-    setAddAssetOpen(false);
-    setPage(1);
-    const asset = res.asset!;
-    if (res.inRfc1918) {
-      pushToast(
-        'success',
-        `已新增资产 ${asset.ip}`,
-        '已写入资产台账，不自动产生访问关系；该 IP 属 RFC1918 私网，原本已在学习范围内。'
-      );
-    } else if (res.subnetAdded) {
-      pushToast(
-        'success',
-        `已新增资产 ${asset.ip} · 子网已并入学习范围`,
-        `子网 ${asset.subnet} 自保存起自动并入范围（不回溯历史流量），有实际流量且两端都在范围内才写入访问关系。`
-      );
-    } else {
-      pushToast(
-        'success',
-        `已新增资产 ${asset.ip}`,
-        `已写入资产台账（子网 ${asset.subnet} 已在范围内），不自动产生访问关系。`
-      );
-    }
-  };
-
   const openEditAssetModal = (asset: AssetListRecord) => {
+    setAddAssetOpen(false);
     setEditingAsset(asset);
-    setEditIp(asset.ip);
-    setEditName(asset.name);
-    setEditSubnet(asset.subnet);
-    setEditOs(asset.os);
-    setEditOsHost(asset.osHost);
-    setEditCategory(asset.category);
-    setEditCriticality(asset.criticality);
-    setEditOwner(asset.owner);
-    setEditAgentStatus(asset.agentStatus);
-    setEditError(null);
   };
 
-  const handleEditAssetSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingAsset) return;
-    const res = updateAssetRecord({
-      id: editingAsset.id,
-      ip: editIp,
-      name: editName,
-      subnet: editSubnet,
-      os: editOs,
-      osHost: editOsHost,
-      category: editCategory,
-      criticality: editCriticality,
-      owner: editOwner,
-      agentStatus: editAgentStatus,
-    });
-    if (!res.ok) {
-      setEditError(res.error ?? '更新资产失败');
+  const handleAssetFormSaved = (result: {
+    mode: 'add' | 'edit';
+    asset: AssetListRecord;
+    inRfc1918?: boolean;
+    subnetAdded?: boolean;
+  }) => {
+    const { mode, asset, inRfc1918, subnetAdded } = result;
+    if (mode === 'add') {
+      setAddAssetOpen(false);
+      setPage(1);
+      if (inRfc1918) {
+        pushToast(
+          'success',
+          `已新增资产 ${asset.ip}`,
+          '已写入资产台账，不自动产生访问关系；该 IP 属 RFC1918 私网，原本已在学习范围内。'
+        );
+      } else if (subnetAdded) {
+        pushToast(
+          'success',
+          `已新增资产 ${asset.ip} · 子网已并入学习范围`,
+          `子网 ${asset.subnet} 自保存起自动并入范围（不回溯历史流量），有实际流量且两端都在范围内才写入访问关系。`
+        );
+      } else {
+        pushToast(
+          'success',
+          `已新增资产 ${asset.ip}`,
+          `已写入资产台账（子网 ${asset.subnet} 已在范围内），不自动产生访问关系。`
+        );
+      }
       return;
     }
-    const updated = res.asset!;
+
     setEditingAsset(null);
     pushToast(
       'success',
-      `已更新资产 ${updated.name}`,
-      `${updated.ip} · ${updated.subnet} · 当前风险值 ${updated.riskScore}`
+      `已更新资产 ${asset.name}`,
+      `${asset.ip} · ${asset.securityZone} (${asset.subnet}) · 当前风险值 ${asset.riskScore}`
     );
   };
 
@@ -504,22 +441,35 @@ export function AssetListView() {
   };
 
   const handleExportAssets = () => {
-    const rows = filteredAssets.map((a) => ({
-      ip: a.ip,
-      name: a.name,
-      subnet: a.subnet,
-      os: a.os,
-      category: a.category,
-      criticality: a.criticality,
-      owner: a.owner,
-      riskScore: a.riskScore,
-      source: a.source,
-      agentStatus: a.agentStatus,
-      isZombie: a.isZombie,
-      noAccessZombie: a.noAccessZombie,
-      inactivePortZombie: a.inactivePortZombie,
-      lastAccessAt: a.lastAccessAt,
-    }));
+    const rows = filteredAssets.map((a) => {
+      const labeledCustomFields: Record<string, string> = {};
+      customAssetFields.forEach((field) => {
+        const val = a.customFields?.[field.id];
+        if (val && val.trim()) {
+          labeledCustomFields[field.label] = val;
+        }
+      });
+      return {
+        ip: a.ip,
+        name: a.name,
+        systemName: a.systemName,
+        securityZone: a.securityZone,
+        subnet: a.subnet,
+        os: a.os,
+        category: a.category,
+        criticality: a.criticality,
+        importanceLevel: a.importanceLevel,
+        owner: a.owner,
+        riskScore: a.riskScore,
+        source: a.source,
+        agentStatus: a.agentStatus,
+        customFields: labeledCustomFields,
+        isZombie: a.isZombie,
+        noAccessZombie: a.noAccessZombie,
+        inactivePortZombie: a.inactivePortZombie,
+        lastAccessAt: a.lastAccessAt,
+      };
+    });
     const blob = new Blob([JSON.stringify(rows, null, 2)], {
       type: 'application/json;charset=utf-8',
     });
@@ -759,10 +709,13 @@ export function AssetListView() {
       return (
         row.ip.toLowerCase().includes(q) ||
         row.name.toLowerCase().includes(q) ||
+        row.systemName.toLowerCase().includes(q) ||
+        row.securityZone.toLowerCase().includes(q) ||
         row.subnet.toLowerCase().includes(q) ||
         row.os.toLowerCase().includes(q) ||
         row.osHost.toLowerCase().includes(q) ||
         row.owner.toLowerCase().includes(q) ||
+        row.importanceLevel.toLowerCase().includes(q) ||
         String(row.riskScore).includes(q)
       );
     });
@@ -1209,6 +1162,14 @@ export function AssetListView() {
             onClick={() => setDeployAgentOpen(true)}
           >
             AGENT 安装
+          </AegisButton>
+          <AegisButton
+            variant="default"
+            size="table"
+            leftIcon={<SlidersHorizontal className="w-3.5 h-3.5" />}
+            onClick={() => setFieldManagerOpen(true)}
+          >
+            字段管理 ({customAssetFields.length})
           </AegisButton>
           <AegisButton
             variant="default"
@@ -2216,42 +2177,144 @@ export function AssetListView() {
                 )}
               </div>
 
-              {/* 基本属性：单层平铺，发丝线分隔 */}
-              <div className="rounded-2xl border border-slate-200/85 dark:border-white/[0.08] bg-white/70 dark:bg-white/[0.02] divide-y divide-slate-200/70 dark:divide-white/[0.06]">
-                {[
-                  { label: '资产 IP', value: detailAsset.ip, mono: true },
-                  { label: '资产名称', value: detailAsset.name, mono: false },
-                  { label: '安全域（子网）', value: detailAsset.subnet, mono: true },
-                  { label: '操作系统', value: detailAsset.os, mono: false },
-                  { label: '系统指纹', value: detailAsset.osHost, mono: true },
-                  { label: '发现方式', value: SOURCE_LABEL[detailAsset.source], mono: false },
-                  { label: '发现时间', value: detailAsset.discoveredAt, mono: true },
-                  { label: '更新时间', value: detailAsset.updatedAt, mono: true },
-                ].map((item) => (
-                  <div key={item.label} className="px-4 py-2.5 flex items-center justify-between gap-4">
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                      {item.label}
-                    </span>
-                    <span
-                      className={`text-[13px] text-slate-800 dark:text-slate-100 text-right truncate ${
-                        item.mono ? 'font-mono tabular-nums' : ''
-                      }`}
-                    >
-                      {item.value}
+              {/* 基本属性（系统自带字段）：单层平铺，发丝线分隔 */}
+              <div>
+                <div className="flex items-center justify-between gap-3 mb-2">
+                  <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white font-display">
+                    基本属性
+                  </h3>
+                  <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                    系统自带字段（不可删改）
+                  </span>
+                </div>
+                <div className="rounded-2xl border border-slate-200/85 dark:border-white/[0.08] bg-white/70 dark:bg-white/[0.02] divide-y divide-slate-200/70 dark:divide-white/[0.06]">
+                  {[
+                    {
+                      label: '安全域',
+                      value: detailAsset.securityZone
+                        ? `${detailAsset.securityZone}（${detailAsset.subnet}）`
+                        : detailAsset.subnet,
+                      mono: true,
+                    },
+                    { label: '资产 IP', value: detailAsset.ip, mono: true },
+                    { label: '系统名称', value: detailAsset.systemName || '-', mono: false },
+                    { label: '资产负责人', value: detailAsset.owner, mono: false },
+                    {
+                      label: '资产重要等级',
+                      value: detailAsset.importanceLevel,
+                      mono: false,
+                      valueClass: IMPORTANCE_LEVEL_STYLE[detailAsset.importanceLevel],
+                    },
+                    { label: '资产名称', value: detailAsset.name, mono: false },
+                    { label: '操作系统', value: detailAsset.os, mono: false },
+                    { label: '系统指纹', value: detailAsset.osHost, mono: true },
+                    { label: '发现方式', value: SOURCE_LABEL[detailAsset.source], mono: false },
+                    { label: '发现时间', value: detailAsset.discoveredAt, mono: true },
+                    { label: '更新时间', value: detailAsset.updatedAt, mono: true },
+                  ].map((item) => (
+                    <div key={item.label} className="px-4 py-2.5 flex items-center justify-between gap-4">
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        {item.label}
+                      </span>
+                      <span
+                        className={`text-[13px] text-right truncate ${
+                          item.valueClass ?? 'text-slate-800 dark:text-slate-100'
+                        } ${item.mono ? 'font-mono tabular-nums' : ''}`}
+                      >
+                        {item.value}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* 自定义字段（平铺展示，仅详情与编辑弹框呈现） */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-baseline gap-2">
+                    <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white font-display">
+                      自定义字段
+                    </h3>
+                    <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500 tabular-nums">
+                      {customAssetFields.length} 项
                     </span>
                   </div>
-                ))}
+                  <div className="flex items-center gap-3 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditAssetModal(detailAsset)}
+                      className="inline-flex items-center gap-1 text-[11.5px] font-medium text-violet-600 dark:text-violet-300 hover:underline"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      <span>编辑字段值</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFieldManagerOpen(true)}
+                      className="inline-flex items-center gap-1 text-[11.5px] font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:underline"
+                    >
+                      <SlidersHorizontal className="w-3 h-3" />
+                      <span>字段管理</span>
+                    </button>
+                  </div>
+                </div>
+
+                {customAssetFields.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-slate-200 dark:border-white/[0.1] px-4 py-4 flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+                    <span>暂未添加自定义字段，可通过「字段管理」自由新增字段。</span>
+                    <button
+                      type="button"
+                      onClick={() => setFieldManagerOpen(true)}
+                      className="text-violet-600 dark:text-violet-300 font-medium hover:underline whitespace-nowrap"
+                    >
+                      去配置
+                    </button>
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-slate-200/85 dark:border-white/[0.08] bg-white/70 dark:bg-white/[0.02] divide-y divide-slate-200/70 dark:divide-white/[0.06]">
+                    {customAssetFields.map((field) => {
+                      const rawVal = detailAsset.customFields?.[field.id];
+                      const hasValue = Boolean(rawVal && rawVal.trim());
+                      return (
+                        <div
+                          key={field.id}
+                          className="px-4 py-2.5 flex items-start justify-between gap-4"
+                        >
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap pt-0.5">
+                            {field.label}
+                            {field.required && (
+                              <span className="text-rose-500 ml-0.5">*</span>
+                            )}
+                          </span>
+                          <span
+                            className={`text-[12.5px] text-right break-words max-w-[65%] ${
+                              hasValue
+                                ? 'text-slate-800 dark:text-slate-100'
+                                : 'text-slate-400 dark:text-slate-500'
+                            } ${
+                              field.fieldType === 'number' || field.fieldType === 'date'
+                                ? 'font-mono tabular-nums'
+                                : ''
+                            }`}
+                          >
+                            {hasValue ? rawVal : '未填写'}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* 归属与类别 */}
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[11px] text-slate-500 dark:text-slate-400 px-1">
                 <span className={CRITICALITY_TEXT[detailAsset.criticality]}>
-                  {detailAsset.criticality}资产
+                  {detailAsset.criticality}资产（{detailAsset.importanceLevel}）
                 </span>
                 <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
                 <span>{detailAsset.category}</span>
                 <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-                <span>责任人 {detailAsset.owner}</span>
+                <span>资产负责人 {detailAsset.owner}</span>
               </div>
 
               {/* 开放端口清单 */}
@@ -2337,155 +2400,35 @@ export function AssetListView() {
         onConfirmDelete={() => {}}
       />
 
-      <AegisModal
-        open={addAssetOpen}
-        onClose={() => setAddAssetOpen(false)}
-        size="standard"
-        title="新增 IP 资产"
-        subtitle="写入资产台账并自动将该资产子网并入学习范围（不可手改范围外流量的回溯）"
-        footer={
-          <div className="flex items-center justify-end gap-2">
-            <AegisButton variant="default" onClick={() => setAddAssetOpen(false)}>
-              取消
-            </AegisButton>
-            <AegisButton
-              variant="primary"
-              type="submit"
-              form="add-asset-form"
-              disabled={!newAssetIp.trim()}
-            >
-              保存资产
-            </AegisButton>
-          </div>
+      <AssetFormModal
+        open={addAssetOpen || Boolean(editingAsset)}
+        mode={editingAsset ? 'edit' : 'add'}
+        editingAsset={editingAsset}
+        onClose={() => {
+          setAddAssetOpen(false);
+          setEditingAsset(null);
+        }}
+        onOpenFieldManager={() => {
+          setAddAssetOpen(false);
+          setEditingAsset(null);
+          setFieldManagerOpen(true);
+        }}
+        onFieldCreated={(field) =>
+          pushToast(
+            'success',
+            `已新增字段「${field.label}」`,
+            '已加入当前表单，填写后保存即可生效。'
+          )
         }
-      >
-        <form id="add-asset-form" onSubmit={handleAddAssetSubmit} className="space-y-3.5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1">
-              <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
-                资产 IP <span className="text-rose-500">*</span>
-              </span>
-              <input
-                type="text"
-                value={newAssetIp}
-                onChange={(e) => handleNewIpChange(e.target.value)}
-                placeholder="例如 198.51.100.88 或 10.24.99.10"
-                className="h-9 px-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-[12.5px] text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
-                所属子网（保存后自动并入学习范围）
-              </span>
-              <input
-                type="text"
-                value={newAssetSubnet}
-                onChange={(e) => {
-                  setNewAssetSubnet(e.target.value);
-                  setNewAssetSubnetEdited(true);
-                  setAddAssetError(null);
-                }}
-                placeholder="自动推导 /24（如 198.51.100.0/24）"
-                className="h-9 px-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-[12.5px] text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
-              />
-            </label>
-          </div>
+        onSaved={handleAssetFormSaved}
+      />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1">
-              <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
-                资产名称
-              </span>
-              <input
-                type="text"
-                value={newAssetName}
-                onChange={(e) => setNewAssetName(e.target.value)}
-                placeholder="可选，如 partner-edge-node"
-                className="h-9 px-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
-                操作系统
-              </span>
-              <input
-                type="text"
-                value={newAssetOs}
-                onChange={(e) => setNewAssetOs(e.target.value)}
-                className="h-9 px-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
-              />
-            </label>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <label className="flex flex-col gap-1">
-              <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
-                资产类型
-              </span>
-              <AegisSelect
-                variant="standard"
-                value={newAssetCategory}
-                onChange={(v) => setNewAssetCategory(v as AssetCategory)}
-                options={[
-                  { value: '主机', label: '主机' },
-                  { value: '容器', label: '容器' },
-                  { value: '数据库', label: '数据库' },
-                  { value: '网关', label: '网关' },
-                  { value: '中间件', label: '中间件' },
-                ]}
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
-                重要等级
-              </span>
-              <AegisSelect
-                variant="standard"
-                value={newAssetCriticality}
-                onChange={(v) => setNewAssetCriticality(v as AssetCriticality)}
-                options={[
-                  { value: '核心', label: '核心' },
-                  { value: '重要', label: '重要' },
-                  { value: '一般', label: '一般' },
-                ]}
-              />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
-                责任人
-              </span>
-              <input
-                type="text"
-                value={newAssetOwner}
-                onChange={(e) => setNewAssetOwner(e.target.value)}
-                className="h-9 px-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
-              />
-            </label>
-          </div>
-
-          {newAssetIp.trim() && (
-            <div className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/80 dark:bg-slate-900/50 px-3.5 py-2.5 text-[11.5px] text-slate-600 dark:text-slate-300 space-y-1">
-              {isRfc1918Ip(newAssetIp.trim()) ? (
-                <p>
-                  该 IP 属于 <span className="font-semibold text-slate-900 dark:text-white">RFC1918 私网</span>，原本已在学习范围内；保存仅写入资产台账，不自动生成访问关系。
-                </p>
-              ) : (
-                <p>
-                  该 IP 在 RFC1918 之外：保存成功起，子网{' '}
-                  <span className="font-mono font-semibold text-violet-700 dark:text-violet-300">
-                    {newAssetSubnet || inferSubnet24FromIp(newAssetIp.trim())}
-                  </span>{' '}
-                  将自动并入学习范围，之后产生且两端都在范围内的真实流量才入库（不回溯历史流量）。
-                </p>
-              )}
-            </div>
-          )}
-
-          {addAssetError && (
-            <p className="text-[12px] text-rose-600 dark:text-rose-400">{addAssetError}</p>
-          )}
-        </form>
-      </AegisModal>
+      <AssetCustomFieldsModal
+        open={fieldManagerOpen}
+        onClose={() => setFieldManagerOpen(false)}
+        assetList={assetList}
+        onNotify={(tone, title, description) => pushToast(tone, title, description)}
+      />
 
       <AssetAttackPathDrawer
         asset={attackPathAsset}
@@ -2495,211 +2438,6 @@ export function AssetListView() {
         onOpenDetail={(a) => setDetailAssetId(a.id)}
         onOpenDeployAgent={() => setDeployAgentOpen(true)}
       />
-
-      {/* 编辑资产弹窗 */}
-      <AegisModal
-        open={Boolean(editingAsset)}
-        onClose={() => setEditingAsset(null)}
-        size="standard"
-        title="编辑资产"
-        subtitle={editingAsset ? `${editingAsset.name} · ${editingAsset.ip}` : undefined}
-        footer={
-          <div className="flex items-center justify-end gap-2">
-            <AegisButton variant="default" onClick={() => setEditingAsset(null)}>
-              取消
-            </AegisButton>
-            <AegisButton
-              variant="primary"
-              type="submit"
-              form="edit-asset-form"
-              disabled={!editIp.trim()}
-            >
-              保存修改
-            </AegisButton>
-          </div>
-        }
-      >
-        {editingAsset && (() => {
-          const previewScore = computeAssetRiskScore({
-            criticality: editCriticality,
-            ports: editingAsset.ports,
-            agentStatus: editAgentStatus,
-            os: editOs,
-          });
-          const previewMeta = getAssetRiskMeta(previewScore);
-
-          return (
-            <form id="edit-asset-form" onSubmit={handleEditAssetSubmit} className="space-y-3.5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="flex flex-col gap-1">
-                  <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
-                    资产 IP <span className="text-rose-500">*</span>
-                  </span>
-                  <input
-                    type="text"
-                    value={editIp}
-                    onChange={(e) => {
-                      setEditIp(e.target.value);
-                      setEditError(null);
-                    }}
-                    className="h-9 px-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-[12.5px] text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
-                    安全域（子网）
-                  </span>
-                  <input
-                    type="text"
-                    value={editSubnet}
-                    onChange={(e) => {
-                      setEditSubnet(e.target.value);
-                      setEditError(null);
-                    }}
-                    className="h-9 px-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-[12.5px] text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
-                  />
-                </label>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="flex flex-col gap-1">
-                  <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
-                    资产名称
-                  </span>
-                  <input
-                    type="text"
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    className="h-9 px-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
-                    责任人
-                  </span>
-                  <input
-                    type="text"
-                    value={editOwner}
-                    onChange={(e) => setEditOwner(e.target.value)}
-                    className="h-9 px-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
-                  />
-                </label>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="flex flex-col gap-1">
-                  <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
-                    操作系统
-                  </span>
-                  <input
-                    type="text"
-                    value={editOs}
-                    onChange={(e) => setEditOs(e.target.value)}
-                    className="h-9 px-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 text-[12.5px] text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
-                    系统指纹
-                  </span>
-                  <input
-                    type="text"
-                    value={editOsHost}
-                    onChange={(e) => setEditOsHost(e.target.value)}
-                    className="h-9 px-3 rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono text-[12.5px] text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
-                  />
-                </label>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <label className="flex flex-col gap-1">
-                  <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
-                    资产类型
-                  </span>
-                  <AegisSelect
-                    variant="standard"
-                    value={editCategory}
-                    onChange={(v) => setEditCategory(v as AssetCategory)}
-                    options={[
-                      { value: '主机', label: '主机' },
-                      { value: '容器', label: '容器' },
-                      { value: '数据库', label: '数据库' },
-                      { value: '网关', label: '网关' },
-                      { value: '中间件', label: '中间件' },
-                    ]}
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
-                    重要等级
-                  </span>
-                  <AegisSelect
-                    variant="standard"
-                    value={editCriticality}
-                    onChange={(v) => setEditCriticality(v as AssetCriticality)}
-                    options={[
-                      { value: '核心', label: '核心' },
-                      { value: '重要', label: '重要' },
-                      { value: '一般', label: '一般' },
-                    ]}
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-[12px] font-medium text-slate-700 dark:text-slate-200">
-                    Agent 状态
-                  </span>
-                  <AegisSelect
-                    variant="standard"
-                    value={editAgentStatus}
-                    onChange={(v) =>
-                      setEditAgentStatus(v as AssetListRecord['agentStatus'])
-                    }
-                    options={[
-                      { value: '在线', label: 'Agent 已安装（在线）' },
-                      { value: '离线', label: 'Agent 离线' },
-                      { value: '未部署', label: '未安装 Agent' },
-                    ]}
-                  />
-                </label>
-              </div>
-
-              <div className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/80 dark:bg-slate-900/50 px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs">
-                <span className="text-slate-500 dark:text-slate-400">
-                  {editingAsset.inactivePortZombie === 1
-                    ? '当前因「无活跃端口」风险分清零（以下为基础评估分，验证端口存活后恢复）'
-                    : '保存后预计综合风险值（结合端口暴露与 Agent 覆盖动态重算）'}
-                </span>
-                <span className="inline-flex items-center gap-1.5 font-mono tabular-nums shrink-0">
-                  <strong
-                    className={`text-sm font-bold ${
-                      editingAsset.inactivePortZombie === 1
-                        ? 'text-slate-400 dark:text-slate-500'
-                        : previewMeta.textClass
-                    }`}
-                  >
-                    {editingAsset.inactivePortZombie === 1 ? 0 : previewScore}
-                  </strong>
-                  <span
-                    className={`rounded px-1.5 py-[1px] text-[10.5px] font-medium ${
-                      editingAsset.inactivePortZombie === 1
-                        ? 'bg-slate-200/75 dark:bg-white/[0.07] text-slate-500 dark:text-slate-400'
-                        : previewMeta.subtleBgClass
-                    }`}
-                  >
-                    {editingAsset.inactivePortZombie === 1
-                      ? `已清零（基础 ${previewScore}）`
-                      : previewMeta.level}
-                  </span>
-                </span>
-              </div>
-
-              {editError && (
-                <p className="text-[12px] text-rose-600 dark:text-rose-400">{editError}</p>
-              )}
-            </form>
-          );
-        })()}
-      </AegisModal>
 
       {/* 删除资产确认弹窗 */}
       <AegisModal
