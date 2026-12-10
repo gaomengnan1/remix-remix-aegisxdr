@@ -1,16 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Ban,
   Check,
   CheckCircle2,
   Copy,
   Eye,
-  Radar,
+  Layers,
   RotateCcw,
   Search,
-  Server,
   ShieldAlert,
   ShieldCheck,
-  Zap,
 } from 'lucide-react';
 import {
   ScanDispositionStatus,
@@ -139,9 +138,15 @@ function deriveExploitStatus(
   if (banned) return { label: '已封禁', tone: 'done' };
   if (hasConvergedPort) return { label: '已收敛', tone: 'done' };
   if (isolated) return { label: '已隔离', tone: 'done' };
-  if (records.some((r) => r.status === 'pending')) return { label: '未处理', tone: 'pending' };
+  if (records.some((r) => r.status === 'pending')) return { label: '待处置', tone: 'pending' };
   if (records.some((r) => r.status === 'handled')) return { label: '已处置', tone: 'done' };
   return { label: '已忽略', tone: 'ignored' };
+}
+
+function dispositionActionLabel(tone: StatusTone): string {
+  if (tone === 'pending') return '联动处置';
+  if (tone === 'done') return '补充处置';
+  return '重新处置';
 }
 
 function deriveScanStatus(status: ScanDispositionStatus): {
@@ -150,7 +155,7 @@ function deriveScanStatus(status: ScanDispositionStatus): {
 } {
   if (status === 'banned') return { label: '已封禁', tone: 'done' };
   if (status === 'whitelisted') return { label: '已加白', tone: 'done' };
-  if (status === 'pending') return { label: '未处理', tone: 'pending' };
+  if (status === 'pending') return { label: '待处置', tone: 'pending' };
   return { label: '已忽略', tone: 'ignored' };
 }
 
@@ -336,54 +341,75 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
     });
   }, [exploitGroupMap, timeFilteredScanLogs, getIpScanStatus, convergedKeySet]);
 
-  const kpiStats = useMemo(() => {
-    const exploitRows = unifiedRows.filter((r) => r.kind === 'exploit');
-    const scanRows = unifiedRows.filter((r) => r.kind === 'scan');
-    const pendingRows = unifiedRows.filter((r) => r.statusTone === 'pending');
-    const doneRows = unifiedRows.filter((r) => r.statusTone === 'done');
-    const ignoredRows = unifiedRows.filter((r) => r.statusTone === 'ignored');
-    const agentCapable = unifiedRows.filter(
-      (r) => r.kind === 'exploit' && r.srcMeta.hasAgent
-    );
-    const totalHits = unifiedRows.reduce((sum, r) => sum + r.hitCount, 0);
+  const matchesShared = (row: UnifiedAlertRow, q: string, includeConverge: boolean) => {
+    if (actionFilter !== 'all' && row.ruleAction !== actionFilter) return false;
+    if (agentFilter === 'installed' && !row.srcMeta.hasAgent) return false;
+    if (agentFilter === 'uninstalled' && row.srcMeta.hasAgent) return false;
+    if (includeConverge && onlyConvergeable && !(row.kind === 'exploit' && row.srcMeta.hasAgent)) {
+      return false;
+    }
+    if (
+      q &&
+      !`${row.name} ${row.subMeta} ${row.srcIp}:${row.srcPort} ${row.srcMeta.host} ${row.dstSearchText} ${KIND_META[row.kind].label} ${row.statusLabel}`
+        .toLowerCase()
+        .includes(q)
+    ) {
+      return false;
+    }
+    return true;
+  };
 
+  const facetCounts = useMemo(() => {
+    const q = keyword.trim().toLowerCase();
+    const forType = unifiedRows.filter(
+      (row) =>
+        (statusFilter === 'all' || row.statusTone === statusFilter) && matchesShared(row, q, true)
+    );
+    const forAgent = unifiedRows.filter(
+      (row) =>
+        matchesShared(row, q, false) &&
+        (typeFilter === 'all' || row.kind === typeFilter) &&
+        (statusFilter === 'all' || row.statusTone === statusFilter) &&
+        row.kind === 'exploit' &&
+        row.srcMeta.hasAgent
+    );
     return {
-      total: unifiedRows.length,
-      exploitTotal: exploitRows.length,
-      exploitPending: exploitRows.filter((r) => r.statusTone === 'pending').length,
-      scanTotal: scanRows.length,
-      scanPending: scanRows.filter((r) => r.statusTone === 'pending').length,
-      pendingTotal: pendingRows.length,
-      doneTotal: doneRows.length,
-      ignoredTotal: ignoredRows.length,
-      agentCapableTotal: agentCapable.length,
-      totalHits,
+      pending: unifiedRows.filter((row) => row.statusTone === 'pending').length,
+      done: unifiedRows.filter((row) => row.statusTone === 'done').length,
+      ignored: unifiedRows.filter((row) => row.statusTone === 'ignored').length,
+      statusAll: unifiedRows.length,
+      exploit: forType.filter((row) => row.kind === 'exploit').length,
+      scan: forType.filter((row) => row.kind === 'scan').length,
+      agentCapable: forAgent.length,
     };
-  }, [unifiedRows]);
+  }, [
+    unifiedRows,
+    keyword,
+    typeFilter,
+    statusFilter,
+    actionFilter,
+    agentFilter,
+    onlyConvergeable,
+  ]);
 
   const filteredRows = useMemo(() => {
     const q = keyword.trim().toLowerCase();
     const list = unifiedRows.filter((row) => {
       if (typeFilter !== 'all' && row.kind !== typeFilter) return false;
       if (statusFilter !== 'all' && row.statusTone !== statusFilter) return false;
-      if (actionFilter !== 'all' && row.ruleAction !== actionFilter) return false;
-      if (agentFilter === 'installed' && !row.srcMeta.hasAgent) return false;
-      if (agentFilter === 'uninstalled' && row.srcMeta.hasAgent) return false;
-      if (onlyConvergeable && !(row.kind === 'exploit' && row.srcMeta.hasAgent)) return false;
-      if (
-        q &&
-        !`${row.name} ${row.subMeta} ${row.srcIp}:${row.srcPort} ${row.srcMeta.host} ${row.dstSearchText} ${KIND_META[row.kind].label} ${row.statusLabel}`
-          .toLowerCase()
-          .includes(q)
-      ) {
-        return false;
-      }
-      return true;
+      return matchesShared(row, q, true);
     });
 
-    if (!sortKey) return list;
+    const weight = (tone: StatusTone) => (tone === 'pending' ? 0 : tone === 'done' ? 1 : 2);
 
     return [...list].sort((a, b) => {
+      if (statusFilter === 'all') {
+        const toneDiff = weight(a.statusTone) - weight(b.statusTone);
+        if (toneDiff !== 0) return toneDiff;
+      }
+      if (!sortKey) {
+        return parseLogTimeMs(b.latestTime) - parseLogTimeMs(a.latestTime);
+      }
       let cmp = 0;
       if (sortKey === 'hitCount') {
         cmp = a.hitCount - b.hitCount;
@@ -639,25 +665,30 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
       {
         key: 'status',
         header: '处置状态',
-        widthClass: 'w-[108px]',
+        widthClass: 'w-[132px]',
         render: (row) => {
-          const dotColor =
+          const bucket =
+            row.statusTone === 'pending' ? '待处置' : row.statusTone === 'done' ? '已处置' : '已忽略';
+          const detail = row.statusLabel !== bucket ? row.statusLabel : '';
+          const badgeClass =
             row.statusTone === 'pending'
-              ? 'bg-amber-500'
+              ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/15 dark:text-amber-200 dark:border-amber-500/40'
               : row.statusTone === 'done'
-              ? 'bg-emerald-500'
-              : 'bg-slate-400 dark:bg-slate-500';
-          const textColor =
-            row.statusTone === 'pending'
-              ? 'text-amber-700 dark:text-amber-400 font-semibold'
-              : row.statusTone === 'done'
-              ? 'text-emerald-700 dark:text-emerald-400 font-medium'
-              : 'text-slate-400 dark:text-slate-500';
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/12 dark:text-emerald-300 dark:border-emerald-500/35'
+              : 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-white/[0.04] dark:text-slate-400 dark:border-white/[0.08]';
           return (
-            <span className={`inline-flex items-center gap-1.5 text-[12px] whitespace-nowrap ${textColor}`}>
-              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor}`} />
-              <span>{row.statusLabel}</span>
-            </span>
+            <div className="min-w-0">
+              <span
+                className={`inline-flex items-center h-[20px] px-1.5 rounded-md border text-[11px] font-semibold leading-none whitespace-nowrap ${badgeClass}`}
+              >
+                {bucket}
+              </span>
+              {detail && (
+                <div className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500 leading-4 truncate">
+                  {detail}
+                </div>
+              )}
+            </div>
           );
         },
       },
@@ -670,7 +701,7 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
     if (row.kind === 'exploit' && row.latestExploitAlert) {
       actions.push({
         id: 'linkage',
-        label: row.statusTone === 'done' ? '补充处置' : '联动处置',
+        label: dispositionActionLabel(row.statusTone),
         tone: row.statusTone === 'pending' ? 'primary' : 'default',
         icon: <ShieldAlert className="w-3 h-3" />,
         onClick: () =>
@@ -684,7 +715,7 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
     } else if (row.scanSrcIp) {
       actions.push({
         id: 'disposition',
-        label: row.statusTone === 'done' ? '补充处置' : '联动处置',
+        label: dispositionActionLabel(row.statusTone),
         tone: row.statusTone === 'pending' ? 'primary' : 'default',
         icon: <ShieldAlert className="w-3 h-3" />,
         onClick: () => setScanDispositionSrcIp(row.scanSrcIp!),
@@ -731,118 +762,75 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
         </div>
       </div>
 
-      {/* 顶部单行指标摘要条 */}
       <section
-        aria-label="威胁告警概览摘要"
-        className="rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] flex flex-wrap items-center justify-between gap-2.5"
+        aria-label="威胁告警处置状态"
+        className="rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
       >
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
-            <button
-              type="button"
-              onClick={() =>
-                setStatusFilter((prev) => (prev === 'pending' ? 'all' : 'pending'))
-              }
-              className={`inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                statusFilter === 'pending'
-                  ? 'text-amber-700 dark:text-amber-300 font-semibold'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <ShieldAlert className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-              <span>待处理</span>
-              <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
-                {kpiStats.pendingTotal}
-              </strong>
-              <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
-                / {kpiStats.total}
-              </span>
-            </button>
-
-            <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">|</span>
-
-            <button
-              type="button"
-              onClick={() =>
-                setTypeFilter((prev) => (prev === 'exploit' ? 'all' : 'exploit'))
-              }
-              className={`inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                typeFilter === 'exploit'
-                  ? 'text-violet-600 dark:text-violet-400 font-semibold'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <Zap className="w-3.5 h-3.5 text-violet-500 shrink-0" />
-              <span>漏洞利用</span>
-              <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
-                {kpiStats.exploitTotal}
-              </strong>
-            </button>
-
-            <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">|</span>
-
-            <button
-              type="button"
-              onClick={() =>
-                setTypeFilter((prev) => (prev === 'scan' ? 'all' : 'scan'))
-              }
-              className={`inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                typeFilter === 'scan'
-                  ? 'text-sky-600 dark:text-sky-400 font-semibold'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <Radar className="w-3.5 h-3.5 text-sky-500 shrink-0" />
-              <span>扫描探测</span>
-              <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
-                {kpiStats.scanTotal}
-              </strong>
-            </button>
-
-            <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">|</span>
-
-            <button
-              type="button"
-              onClick={() => setOnlyConvergeable((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                onlyConvergeable
-                  ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400'
-              }`}
-            >
-              <Server className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>源可 Agent 收敛</span>
-              <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
-                {kpiStats.agentCapableTotal}
-              </strong>
-            </button>
-
-            <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">|</span>
-
-            <button
-              type="button"
-              onClick={() =>
-                setStatusFilter((prev) => (prev === 'done' ? 'all' : 'done'))
-              }
-              className={`inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                statusFilter === 'done'
-                  ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400'
-              }`}
-            >
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>已处置闭环</span>
-              <strong className="font-mono text-sm tabular-nums text-emerald-600 dark:text-emerald-400">
-                {kpiStats.doneTotal}
-              </strong>
-            </button>
+          {(
+            [
+              {
+                id: 'all' as const,
+                label: '全部',
+                count: facetCounts.statusAll,
+                icon: <Layers className="w-3.5 h-3.5 text-slate-500 shrink-0" />,
+                activeClass: 'text-slate-900 dark:text-white font-semibold',
+              },
+              {
+                id: 'pending' as const,
+                label: '待处置',
+                count: facetCounts.pending,
+                icon: <ShieldAlert className="w-3.5 h-3.5 text-amber-500 shrink-0" />,
+                activeClass: 'text-amber-700 dark:text-amber-300 font-semibold',
+              },
+              {
+                id: 'done' as const,
+                label: '已处置',
+                count: facetCounts.done,
+                icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />,
+                activeClass: 'text-emerald-600 dark:text-emerald-400 font-semibold',
+              },
+              {
+                id: 'ignored' as const,
+                label: '已忽略',
+                count: facetCounts.ignored,
+                icon: <Ban className="w-3.5 h-3.5 text-slate-400 shrink-0" />,
+                activeClass: 'text-slate-700 dark:text-slate-200 font-semibold',
+              },
+            ] as const
+          ).map((item, index) => {
+            const active = statusFilter === item.id;
+            return (
+              <React.Fragment key={item.id}>
+                {index > 0 && (
+                  <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">
+                    |
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter(item.id)}
+                  className={`inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    active
+                      ? item.activeClass
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {item.icon}
+                  <span>{item.label}</span>
+                  <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
+                    {item.count}
+                  </strong>
+                </button>
+              </React.Fragment>
+            );
+          })}
         </div>
       </section>
 
-      {/* 主工作区：磨砂过滤工具栏 + 磨砂表格 + 极光胶囊分页 */}
+      {/* 主工作区：筛选与列表 */}
       <div className="space-y-3">
-        {/* 结构化磨砂过滤工具栏（对齐暴露面两层结构） */}
-        <div className="rounded-2xl bg-white/86 dark:bg-[#172136]/80 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_8px_24px_-16px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_28px_-16px_rgba(0,0,0,0.55)] p-3 space-y-2.5">
-          {/* 第一行：检索输入 + 源 Agent / 动作下拉 + 防扫描白名单 */}
+        <div className="rounded-2xl bg-white/86 dark:bg-[#172136]/80 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_8px_24px_-16px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_28px_-16px_rgba(0,0,0,0.55)] px-3 py-2.5 space-y-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex-1 min-w-[220px]">
               <AegisInput
@@ -896,70 +884,51 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
             )}
           </div>
 
-          {/* 第二行：全部状态 + 告警分类切换 + 复选快筛 + 命中计数与重置 */}
           <div className="pt-2.5 border-t border-slate-200/70 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-              <div className="w-28 shrink-0">
-                <AegisSelect
-                  variant="standard"
-                  value={statusFilter}
-                  active={statusFilter !== 'all'}
-                  onChange={(v) => setStatusFilter(v as 'all' | StatusTone)}
-                  options={[
-                    { value: 'all', label: '全部状态' },
-                    { value: 'pending', label: '未处理' },
-                    { value: 'done', label: '已处置' },
-                    { value: 'ignored', label: '已忽略' },
-                  ]}
-                />
-              </div>
-
-              <span aria-hidden="true" className="h-4 w-px bg-slate-200/80 dark:bg-white/[0.08] shrink-0" />
-
-              <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 whitespace-nowrap">
-                  告警分类
-                </span>
-                <div
-                  role="group"
-                  aria-label="按告警类型筛选"
-                  className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-900/75 border border-slate-200/75 dark:border-white/[0.06]"
-                >
-                  {(
-                    [
-                      { id: 'all' as const, label: '全部', count: kpiStats.total },
-                      { id: 'exploit' as const, label: '漏洞利用', count: kpiStats.exploitTotal },
-                      { id: 'scan' as const, label: '扫描探测', count: kpiStats.scanTotal },
-                    ] as const
-                  ).map((seg) => {
-                    const active = typeFilter === seg.id;
-                    return (
-                      <button
-                        key={seg.id}
-                        type="button"
-                        onClick={() => setTypeFilter(seg.id)}
-                        className={`inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-lg text-xs transition-colors whitespace-nowrap cursor-pointer ${
-                          active
-                            ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 font-medium shadow-xs'
-                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                        }`}
-                      >
-                        <span>{seg.label}</span>
-                        <span
-                          className={`font-mono text-[11px] tabular-nums ${
-                            active ? 'opacity-80' : 'text-slate-400 dark:text-slate-500'
-                          }`}
-                        >
-                          {seg.count}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 whitespace-nowrap mr-0.5">
+                告警分类
+              </span>
+              {(
+                [
+                  { id: 'exploit' as const, label: '漏洞利用', count: facetCounts.exploit },
+                  { id: 'scan' as const, label: '扫描探测', count: facetCounts.scan },
+                ] as const
+              ).map((facet) => {
+                const active = typeFilter === facet.id;
+                return (
+                  <button
+                    key={facet.id}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={active}
+                    onClick={() => setTypeFilter((prev) => (prev === facet.id ? 'all' : facet.id))}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      active
+                        ? 'bg-violet-50/90 dark:bg-violet-500/15 border-violet-300 dark:border-violet-500/40 text-violet-800 dark:text-violet-200 font-medium'
+                        : 'bg-slate-50/70 dark:bg-white/[0.03] border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/[0.16]'
+                    }`}
+                  >
+                    <span
+                      className={`w-3.5 h-3.5 rounded-[4px] border flex items-center justify-center shrink-0 transition-colors ${
+                        active
+                          ? 'bg-violet-600 border-violet-600 text-white'
+                          : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800'
+                      }`}
+                    >
+                      {active && <Check className="w-2.5 h-2.5 stroke-[2.5]" />}
+                    </span>
+                    <span>{facet.label}</span>
+                    <span
+                      className={`font-mono text-[11px] tabular-nums ${
+                        active ? 'text-violet-600 dark:text-violet-300' : 'text-slate-400 dark:text-slate-500'
+                      }`}
+                    >
+                      {facet.count}
+                    </span>
+                  </button>
+                );
+              })}
               <button
                 type="button"
                 role="checkbox"
@@ -983,66 +952,27 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
                 <span>可 Agent 收敛</span>
                 <span
                   className={`font-mono text-[11px] tabular-nums ${
-                    onlyConvergeable
-                      ? 'text-violet-600 dark:text-violet-300'
-                      : 'text-slate-400 dark:text-slate-500'
+                    onlyConvergeable ? 'text-violet-600 dark:text-violet-300' : 'text-slate-400 dark:text-slate-500'
                   }`}
                 >
-                  {kpiStats.agentCapableTotal}
+                  {facetCounts.agentCapable}
                 </span>
               </button>
-
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={statusFilter === 'pending'}
-                onClick={() =>
-                  setStatusFilter((prev) => (prev === 'pending' ? 'all' : 'pending'))
-                }
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  statusFilter === 'pending'
-                    ? 'bg-amber-50/90 dark:bg-amber-500/15 border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-200 font-medium'
-                    : 'bg-slate-50/70 dark:bg-white/[0.03] border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/[0.16]'
-                }`}
-              >
-                <span
-                  className={`w-3.5 h-3.5 rounded-[4px] border flex items-center justify-center shrink-0 transition-colors ${
-                    statusFilter === 'pending'
-                      ? 'bg-amber-600 border-amber-600 text-white'
-                      : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800'
-                  }`}
+            </div>
+            <div className="flex items-center gap-2 text-[11px] shrink-0">
+              <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                {hasActiveFilter ? `命中 ${filteredRows.length}/${unifiedRows.length}` : `共 ${unifiedRows.length} 条`}
+              </span>
+              {hasActiveFilter && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="inline-flex items-center gap-1 font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap cursor-pointer"
                 >
-                  {statusFilter === 'pending' && <Check className="w-2.5 h-2.5 stroke-[2.5]" />}
-                </span>
-                <span>仅看未处理</span>
-                <span
-                  className={`font-mono text-[11px] tabular-nums ${
-                    statusFilter === 'pending'
-                      ? 'text-amber-700 dark:text-amber-300'
-                      : 'text-slate-400 dark:text-slate-500'
-                  }`}
-                >
-                  {kpiStats.pendingTotal}
-                </span>
-              </button>
-
-              <div className="flex items-center gap-2 pl-2.5 border-l border-slate-200/80 dark:border-white/[0.08] text-[11px] shrink-0">
-                <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                  {hasActiveFilter
-                    ? `命中 ${filteredRows.length}/${unifiedRows.length}`
-                    : `共 ${unifiedRows.length} 条`}
-                </span>
-                {hasActiveFilter && (
-                  <button
-                    type="button"
-                    onClick={resetFilters}
-                    className="inline-flex items-center gap-1 font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap cursor-pointer"
-                  >
-                    <RotateCcw className="w-3 h-3 shrink-0" />
-                    <span>重置</span>
-                  </button>
-                )}
-              </div>
+                  <RotateCcw className="w-3 h-3 shrink-0" />
+                  <span>重置</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
