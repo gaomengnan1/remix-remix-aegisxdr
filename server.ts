@@ -17,6 +17,21 @@ import {
   evaluateBackendDispositionRule,
   type DispositionAdviceContext,
 } from './src/utils/dispositionRules.ts';
+import { buildAttackPathByIp } from './src/utils/attackPathBuilder.ts';
+
+app.get('/api/attackGovern/queryAttackPathByIp', (req, res) => {
+  const rawDstIp = req.query.dstip;
+  const dstip = typeof rawDstIp === 'string' ? rawDstIp.trim() : '';
+  if (!dstip) {
+    res.status(400).json({ error: '缺少必填查询参数 dstip（目的资产 IP）。' });
+    return;
+  }
+  const graph = buildAttackPathByIp(dstip);
+  res.json({
+    code: 0,
+    data: graph,
+  });
+});
 
 app.post('/api/disposition/rule-advice', (req, res) => {
   const ctx = req.body as DispositionAdviceContext;
