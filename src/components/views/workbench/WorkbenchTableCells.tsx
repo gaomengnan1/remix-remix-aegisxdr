@@ -2,19 +2,25 @@ import React from 'react';
 import {
   AlertTriangle,
   ArrowDown,
+  Ban,
+  Bell,
   BellRing,
   CheckCircle2,
   Clock,
+  Clock3,
   Flame,
   FlaskConical,
   Globe,
   Info,
   Layers,
   Loader2,
+  Minus,
+  MinusCircle,
   Radar,
   Server,
   ShieldAlert,
   ShieldBan,
+  XCircle,
   Zap,
 } from 'lucide-react';
 import type { VulnLevel } from '../../../data/workbenchData';
@@ -71,46 +77,140 @@ export function AssetEndpointCell({
   );
 }
 
-/** 漏洞五级风险标签（带图标与轻量半透明边框，区别于纯圆点） */
+/** 风险等级：与漏洞列表一致的信号强度条 */
 export function VulnLevelTag({ level }: { level: VulnLevel }) {
   const map: Record<
     VulnLevel,
-    { label: string; cls: string; icon: React.ComponentType<{ className?: string }> }
+    {
+      label: string;
+      bars: number;
+      text: string;
+      on: string;
+      off: string;
+      shell: string;
+    }
   > = {
-    'key-vuln': {
-      label: '关键漏洞',
-      cls: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25 dark:border-rose-400/30',
-      icon: Flame,
-    },
-    urgent: {
-      label: '紧急',
-      cls: 'bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/25 dark:border-orange-400/30',
-      icon: ShieldAlert,
-    },
-    high: {
-      label: '高危',
-      cls: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25 dark:border-amber-400/30',
-      icon: AlertTriangle,
+    low: {
+      label: '低危',
+      bars: 1,
+      text: 'text-slate-600 dark:text-slate-300',
+      on: 'bg-slate-400 dark:bg-slate-400',
+      off: 'bg-slate-200/90 dark:bg-white/[0.10]',
+      shell: 'bg-slate-50/90 dark:bg-white/[0.04]',
     },
     medium: {
       label: '中危',
-      cls: 'bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/25 dark:border-violet-400/30',
-      icon: Info,
+      bars: 2,
+      text: 'text-sky-700 dark:text-sky-300',
+      on: 'bg-sky-500',
+      off: 'bg-sky-200/70 dark:bg-sky-500/15',
+      shell: 'bg-sky-50/90 dark:bg-sky-500/[0.08]',
     },
-    low: {
-      label: '低危',
-      cls: 'bg-slate-500/10 text-slate-600 dark:text-slate-300 border-slate-400/25 dark:border-slate-500/30',
-      icon: ArrowDown,
+    high: {
+      label: '高危',
+      bars: 3,
+      text: 'text-amber-700 dark:text-amber-300',
+      on: 'bg-amber-500',
+      off: 'bg-amber-200/70 dark:bg-amber-500/15',
+      shell: 'bg-amber-50/90 dark:bg-amber-500/[0.08]',
+    },
+    urgent: {
+      label: '紧急',
+      bars: 4,
+      text: 'text-orange-700 dark:text-orange-300',
+      on: 'bg-orange-500',
+      off: 'bg-orange-200/70 dark:bg-orange-500/15',
+      shell: 'bg-orange-50/90 dark:bg-orange-500/[0.08]',
+    },
+    'key-vuln': {
+      label: '关键漏洞',
+      bars: 5,
+      text: 'text-rose-700 dark:text-rose-300',
+      on: 'bg-rose-500',
+      off: 'bg-rose-200/70 dark:bg-rose-500/15',
+      shell: 'bg-rose-50/90 dark:bg-rose-500/[0.08]',
     },
   };
   const cfg = map[level];
+  const heights = [6, 8, 10, 12, 14];
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 h-[22px] pl-1.5 pr-2 rounded-md whitespace-nowrap ${cfg.shell}`}
+      title={cfg.label}
+    >
+      <span className="inline-flex items-end gap-[2px] h-[14px]" aria-hidden>
+        {heights.map((h, idx) => {
+          const lit = idx < cfg.bars;
+          return (
+            <span
+              key={idx}
+              className={`w-[3px] rounded-[1px] ${lit ? cfg.on : cfg.off} ${
+                lit && level === 'key-vuln'
+                  ? 'shadow-[0_0_5px_rgba(244,63,94,0.45)]'
+                  : lit && level === 'urgent'
+                    ? 'shadow-[0_0_5px_rgba(249,115,22,0.35)]'
+                    : ''
+              }`}
+              style={{ height: h }}
+            />
+          );
+        })}
+      </span>
+      <span className={`text-[11px] font-semibold tracking-tight leading-none ${cfg.text}`}>
+        {cfg.label}
+      </span>
+    </span>
+  );
+}
+
+/** 修复状态：与漏洞列表风险状态一致的线框胶囊 */
+export function VulnFixStatusCell({
+  status,
+}: {
+  status: '未处置' | '修复中' | '已修复' | '已忽略';
+}) {
+  const map: Record<
+    typeof status,
+    {
+      icon: React.ComponentType<{ className?: string }>;
+      shell: string;
+      iconCls: string;
+    }
+  > = {
+    未处置: {
+      icon: XCircle,
+      shell:
+        'bg-white text-rose-700 ring-1 ring-inset ring-rose-200/90 dark:bg-transparent dark:text-rose-300 dark:ring-rose-500/35',
+      iconCls: 'text-rose-500 dark:text-rose-400',
+    },
+    修复中: {
+      icon: Clock3,
+      shell:
+        'bg-white text-amber-700 ring-1 ring-inset ring-amber-200/90 dark:bg-transparent dark:text-amber-300 dark:ring-amber-500/35',
+      iconCls: 'text-amber-500 dark:text-amber-400',
+    },
+    已修复: {
+      icon: CheckCircle2,
+      shell:
+        'bg-white text-emerald-700 ring-1 ring-inset ring-emerald-200/90 dark:bg-transparent dark:text-emerald-300 dark:ring-emerald-500/35',
+      iconCls: 'text-emerald-500 dark:text-emerald-400',
+    },
+    已忽略: {
+      icon: MinusCircle,
+      shell:
+        'bg-white text-slate-600 ring-1 ring-inset ring-slate-200/90 dark:bg-transparent dark:text-slate-300 dark:ring-white/15',
+      iconCls: 'text-slate-400 dark:text-slate-500',
+    },
+  };
+  const cfg = map[status];
   const Icon = cfg.icon;
   return (
     <span
-      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[11px] font-semibold whitespace-nowrap leading-4 ${cfg.cls}`}
+      className={`inline-flex items-center gap-1 h-[22px] px-1.5 rounded-full whitespace-nowrap ${cfg.shell}`}
     >
-      <Icon className="w-3 h-3 shrink-0" />
-      <span>{cfg.label}</span>
+      <Icon className={`w-3 h-3 shrink-0 ${cfg.iconCls}`} />
+      <span className="text-[11px] font-medium tracking-tight leading-none">{status}</span>
     </span>
   );
 }
@@ -294,27 +394,41 @@ export function PolicyActionSensorCell({
   );
 }
 
-/** 规则下发状态 */
+/** 规则类型：与漏洞列表一致的圆角胶囊 */
 export function RuleActionCell({ action }: { action: '暂无规则' | '告警' | '阻断' }) {
-  if (action === '阻断') {
+  if (action === '暂无规则') {
     return (
-      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-emerald-500/25 bg-emerald-500/10 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 whitespace-nowrap leading-4">
-        <ShieldBan className="w-3 h-3 shrink-0" />
-        <span>阻断</span>
+      <span
+        title="未下发威胁检测规则"
+        className="inline-flex items-center gap-1 h-6 px-2 rounded-full border whitespace-nowrap bg-slate-100/90 text-slate-500 border-slate-200/90 dark:bg-white/[0.06] dark:text-slate-400 dark:border-white/10"
+      >
+        <Minus className="w-3 h-3 shrink-0 opacity-70" />
+        <span className="text-[12px] font-medium leading-none">未下发</span>
       </span>
     );
   }
-  if (action === '告警') {
-    return (
-      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-amber-500/25 bg-amber-500/10 text-[11px] font-medium text-amber-700 dark:text-amber-300 whitespace-nowrap leading-4">
-        <BellRing className="w-3 h-3 shrink-0" />
-        <span>告警</span>
-      </span>
-    );
-  }
+  const cfg =
+    action === '阻断'
+      ? {
+          label: '阻断',
+          icon: Ban,
+          shell:
+            'bg-[#FFF1F0] text-[#CF1322] border-[#FFA39E]/80 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25',
+        }
+      : {
+          label: '告警',
+          icon: Bell,
+          shell:
+            'bg-[#FFF7E6] text-[#D46B08] border-[#FFD591]/80 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-400/25',
+        };
+  const Icon = cfg.icon;
   return (
-    <span className="text-[12px] text-slate-400 dark:text-slate-500 whitespace-nowrap">
-      暂无规则
+    <span
+      title={`规则类型：${cfg.label}`}
+      className={`inline-flex items-center gap-1 h-6 px-2 rounded-full border whitespace-nowrap ${cfg.shell}`}
+    >
+      <Icon className="w-3 h-3 shrink-0" />
+      <span className="text-[12px] font-medium leading-none">{cfg.label}</span>
     </span>
   );
 }
