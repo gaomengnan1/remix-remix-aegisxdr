@@ -86,8 +86,8 @@ export function AccessAnalyzeModal({ open, graph, onClose }: AccessAnalyzeModalP
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 items-stretch">
-          <div className="xl:col-span-8 h-[min(62vh,580px)] min-h-[520px]">
-            <AccessRelation3D graph={graph} />
+          <div className="xl:col-span-8 h-[min(62vh,580px)] min-h-[520px] rounded-xl border border-slate-200/80 dark:border-slate-700/70 overflow-hidden">
+            <AccessRelation3D graph={graph} className="rounded-xl" />
           </div>
 
           <div className="xl:col-span-4 h-[min(62vh,580px)] min-h-[520px] overflow-y-auto workspace-scroll rounded-xl border border-slate-200/80 dark:border-slate-700/70 bg-slate-50/80 dark:bg-slate-950/30 p-3 space-y-3">

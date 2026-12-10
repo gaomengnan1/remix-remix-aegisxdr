@@ -324,11 +324,12 @@ export function PortConvergeModal({
             </div>
           </div>
 
-          <div className="xl:col-span-8 h-[min(62vh,580px)] min-h-[520px]">
+          <div className="xl:col-span-8 h-[min(62vh,580px)] min-h-[520px] rounded-xl border border-slate-200/80 dark:border-slate-700/70 overflow-hidden">
             <AccessRelation3D
               graph={graph}
               showDestinations={false}
               highlightVisitorIps={highlightIps}
+              className="rounded-xl"
             />
           </div>
         </div>

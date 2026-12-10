@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -7,7 +7,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import type { AccessAnalyzeGraph } from '../../../data/assetAccessGraph';
 
-export type AccessRelation3DTheme = 'space' | 'grid';
+/** dark/space：深色；light/grid：浅色（grid 为历史别名） */
+export type AccessRelation3DTheme = 'dark' | 'light' | 'space' | 'grid';
 
 interface AccessRelation3DProps {
   graph: AccessAnalyzeGraph;
@@ -16,30 +17,159 @@ interface AccessRelation3DProps {
   showDestinations?: boolean;
   /** 高亮的访问源 IP（如已打黑名单） */
   highlightVisitorIps?: string[];
-  /** space：深空；grid：灰色网格底（便于预览铺满效果） */
+  /** 未传时跟随 html.dark；也可显式指定 */
   theme?: AccessRelation3DTheme;
 }
 
 type NodeKind = 'center' | 'port' | 'visitor' | 'destination';
+type EdgeTone = 'gold' | 'cyan' | 'green' | 'rose';
 
-const BG_SPACE = 0x070712;
-/** 灰色网格主题：中灰底，避免洗成近白 */
-const BG_GRID = 0x8b93a1;
-const GOLD = 0xf5c542;
-const CYAN = 0x7dd3fc;
-const GREEN = 0x6ee7b7;
+interface ThemePalette {
+  isDark: boolean;
+  bg: number;
+  fog: number;
+  fogNear: number;
+  fogFar: number;
+  ground: number;
+  groundEdge: number;
+  orbit: number;
+  ambient: number;
+  ambientIntensity: number;
+  key: number;
+  keyIntensity: number;
+  fill: number;
+  fillIntensity: number;
+  rim: number;
+  rimIntensity: number;
+  gold: number;
+  cyan: number;
+  green: number;
+  rose: number;
+  bloomStrength: number;
+  bloomThreshold: number;
+  label: {
+    bg: string;
+    border: string;
+    title: string;
+    subtitle: string;
+    shadow: string;
+    dot: string;
+  };
+  edgeLabel: {
+    bg: string;
+    cyan: string;
+    green: string;
+    gold: string;
+    rose: string;
+  };
+}
 
-function createGlowTexture() {
+function resolveIsDark(theme?: AccessRelation3DTheme): boolean {
+  if (theme === 'light' || theme === 'grid') return false;
+  if (theme === 'dark' || theme === 'space') return true;
+  if (typeof document !== 'undefined') {
+    return document.documentElement.classList.contains('dark');
+  }
+  return true;
+}
+
+function buildPalette(isDark: boolean): ThemePalette {
+  if (isDark) {
+    return {
+      isDark: true,
+      bg: 0x0b1220,
+      fog: 0x0b1220,
+      fogNear: 22,
+      fogFar: 52,
+      ground: 0x121a2b,
+      groundEdge: 0x2a3a58,
+      orbit: 0x3d4f72,
+      ambient: 0xb8c7e0,
+      ambientIntensity: 0.55,
+      key: 0xffe09a,
+      keyIntensity: 1.35,
+      fill: 0x7dd3fc,
+      fillIntensity: 0.55,
+      rim: 0xa78bfa,
+      rimIntensity: 0.4,
+      gold: 0xf5c542,
+      cyan: 0x38bdf8,
+      green: 0x34d399,
+      rose: 0xfb7185,
+      bloomStrength: 0.38,
+      bloomThreshold: 0.62,
+      label: {
+        bg: 'rgba(8, 14, 28, 0.88)',
+        border: 'rgba(245, 197, 66, 0.55)',
+        title: '#f8fafc',
+        subtitle: '#94a3b8',
+        shadow: '0 8px 24px rgba(0,0,0,0.45)',
+        dot: '#f5c542',
+      },
+      edgeLabel: {
+        bg: 'rgba(8, 16, 30, 0.82)',
+        cyan: '#7dd3fc',
+        green: '#6ee7b7',
+        gold: '#f5c542',
+        rose: '#fb7185',
+      },
+    };
+  }
+
+  return {
+    isDark: false,
+    bg: 0xe8eef7,
+    fog: 0xe8eef7,
+    fogNear: 28,
+    fogFar: 58,
+    ground: 0xd5dee8,
+    groundEdge: 0x94a3b8,
+    orbit: 0x94a3b8,
+    ambient: 0xffffff,
+    ambientIntensity: 0.78,
+    key: 0xfff4d6,
+    keyIntensity: 1.05,
+    fill: 0x38bdf8,
+    fillIntensity: 0.42,
+    rim: 0x8b5cf6,
+    rimIntensity: 0.28,
+    gold: 0xd97706,
+    cyan: 0x0284c7,
+    green: 0x059669,
+    rose: 0xe11d48,
+    bloomStrength: 0.08,
+    bloomThreshold: 0.85,
+    label: {
+      bg: 'rgba(255, 255, 255, 0.92)',
+      border: 'rgba(217, 119, 6, 0.45)',
+      title: '#0f172a',
+      subtitle: '#64748b',
+      shadow: '0 10px 28px rgba(15, 23, 42, 0.12)',
+      dot: '#d97706',
+    },
+    edgeLabel: {
+      bg: 'rgba(255, 255, 255, 0.9)',
+      cyan: '#0369a1',
+      green: '#047857',
+      gold: '#b45309',
+      rose: '#be123c',
+    },
+  };
+}
+
+function createGlowTexture(hex: number) {
   const size = 128;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
+  const c = new THREE.Color(hex);
+  const rgb = `${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)}`;
   const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  grad.addColorStop(0, 'rgba(255,252,235,1)');
-  grad.addColorStop(0.22, 'rgba(245,197,66,0.9)');
-  grad.addColorStop(0.55, 'rgba(245,197,66,0.18)');
-  grad.addColorStop(1, 'rgba(245,197,66,0)');
+  grad.addColorStop(0, `rgba(255,255,255,0.95)`);
+  grad.addColorStop(0.2, `rgba(${rgb},0.75)`);
+  grad.addColorStop(0.55, `rgba(${rgb},0.16)`);
+  grad.addColorStop(1, `rgba(${rgb},0)`);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
   const tex = new THREE.CanvasTexture(canvas);
@@ -47,11 +177,11 @@ function createGlowTexture() {
   return tex;
 }
 
-function createStarfield(count = 700) {
+function createStarfield(count = 520, color = 0xaab8d4) {
   const positions = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
     positions[i * 3] = (Math.random() - 0.5) * 90;
-    positions[i * 3 + 1] = (Math.random() - 0.5) * 40;
+    positions[i * 3 + 1] = (Math.random() - 0.5) * 36;
     positions[i * 3 + 2] = (Math.random() - 0.5) * 90;
   }
   const geo = new THREE.BufferGeometry();
@@ -59,8 +189,8 @@ function createStarfield(count = 700) {
   return new THREE.Points(
     geo,
     new THREE.PointsMaterial({
-      color: 0xaab8d4,
-      size: 0.04,
+      color,
+      size: 0.045,
       transparent: true,
       opacity: 0.55,
       depthWrite: false,
@@ -68,176 +198,290 @@ function createStarfield(count = 700) {
   );
 }
 
-function createRing(radius: number, tube: number, opacity: number, color = GOLD) {
-  const mesh = new THREE.Mesh(
-    new THREE.TorusGeometry(radius, tube, 10, 80),
-    new THREE.MeshBasicMaterial({
-      color,
+function createGround(palette: ThemePalette) {
+  const group = new THREE.Group();
+
+  const disc = new THREE.Mesh(
+    new THREE.CylinderGeometry(14.5, 14.5, 0.18, 72),
+    new THREE.MeshStandardMaterial({
+      color: palette.ground,
+      metalness: palette.isDark ? 0.35 : 0.08,
+      roughness: palette.isDark ? 0.55 : 0.72,
       transparent: true,
-      opacity,
-      depthWrite: false,
+      opacity: palette.isDark ? 0.92 : 0.88,
     }),
   );
-  mesh.rotation.x = Math.PI / 2;
-  return mesh;
+  disc.position.y = -0.72;
+  disc.receiveShadow = true;
+  group.add(disc);
+
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(14.55, 0.045, 10, 96),
+    new THREE.MeshStandardMaterial({
+      color: palette.groundEdge,
+      metalness: 0.4,
+      roughness: 0.4,
+      emissive: palette.groundEdge,
+      emissiveIntensity: palette.isDark ? 0.15 : 0.05,
+    }),
+  );
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = -0.62;
+  group.add(rim);
+
+  const grid = new THREE.GridHelper(28, 28, palette.orbit, palette.orbit);
+  grid.position.y = -0.62;
+  const mats = Array.isArray(grid.material) ? grid.material : [grid.material];
+  mats.forEach((mat) => {
+    mat.transparent = true;
+    mat.opacity = palette.isDark ? 0.22 : 0.28;
+  });
+  group.add(grid);
+
+  return group;
 }
 
-function makeNodeLabel(opts: {
-  title: string;
-  subtitle?: string;
-  badge?: string;
-  badgeTone?: 'gold' | 'red' | 'cyan' | 'green';
-  active?: boolean;
-}) {
+function makeNodeLabel(
+  opts: {
+    title: string;
+    subtitle?: string;
+    badge?: string;
+    badgeTone?: 'gold' | 'red' | 'cyan' | 'green';
+    active?: boolean;
+    kind?: NodeKind;
+  },
+  palette: ThemePalette,
+) {
   const el = document.createElement('div');
   const badgeColor =
     opts.badgeTone === 'red'
-      ? '#fb7185'
+      ? palette.edgeLabel.rose
       : opts.badgeTone === 'cyan'
-        ? '#7dd3fc'
+        ? palette.edgeLabel.cyan
         : opts.badgeTone === 'green'
-          ? '#6ee7b7'
-          : '#f5c542';
+          ? palette.edgeLabel.green
+          : palette.edgeLabel.gold;
+  const accent =
+    opts.kind === 'visitor'
+      ? palette.edgeLabel.cyan
+      : opts.kind === 'destination'
+        ? palette.edgeLabel.green
+        : opts.kind === 'port'
+          ? palette.edgeLabel.gold
+          : palette.edgeLabel.gold;
+
   el.innerHTML = `
-    <div style="display:flex;align-items:flex-start;gap:6px;">
-      <span style="margin-top:5px;width:7px;height:7px;border-radius:999px;background:#f5c542;box-shadow:0 0 6px rgba(245,197,66,.9);flex-shrink:0;"></span>
+    <div style="display:flex;align-items:flex-start;gap:7px;">
+      <span style="margin-top:5px;width:8px;height:8px;border-radius:999px;background:${accent};box-shadow:0 0 8px ${accent};flex-shrink:0;"></span>
       <div style="min-width:0;">
-        <div style="display:flex;align-items:center;gap:6px;">
-          <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#f8efd0;">${opts.title}</span>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;font-weight:600;letter-spacing:0.01em;color:${palette.label.title};">${opts.title}</span>
           ${
             opts.badge
-              ? `<span style="font-size:10px;padding:1px 6px;border-radius:999px;border:1px solid ${badgeColor};color:${badgeColor};flex-shrink:0;">${opts.badge}</span>`
+              ? `<span style="font-size:10px;line-height:1;padding:3px 7px;border-radius:999px;border:1px solid ${badgeColor};color:${badgeColor};background:${palette.isDark ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.7)'};flex-shrink:0;">${opts.badge}</span>`
               : ''
           }
         </div>
         ${
           opts.subtitle
-            ? `<div style="margin-top:2px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;color:#94a3b8;">${opts.subtitle}</div>`
+            ? `<div style="margin-top:3px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px;color:${palette.label.subtitle};">${opts.subtitle}</div>`
             : ''
         }
       </div>
     </div>
   `;
   el.style.cssText = [
-    'padding:6px 10px',
-    'border-radius:10px',
-    'background:rgba(10,12,22,0.92)',
-    `border:1px solid ${opts.active ? 'rgba(245,197,66,0.95)' : 'rgba(201,162,39,0.65)'}`,
-    'box-shadow:0 0 12px rgba(245,197,66,0.18)',
+    'padding:7px 11px',
+    'border-radius:12px',
+    `background:${palette.label.bg}`,
+    `border:1px solid ${opts.active ? accent : palette.label.border}`,
+    `box-shadow:${palette.label.shadow}`,
+    'backdrop-filter:blur(10px)',
+    '-webkit-backdrop-filter:blur(10px)',
     'white-space:nowrap',
     'pointer-events:none',
     'user-select:none',
   ].join(';');
   const obj = new CSS2DObject(el);
-  obj.center.set(0.5, 1.25);
+  obj.center.set(0.5, 1.28);
   return obj;
 }
 
-function makeEdgeLabel(text: string, tone: 'cyan' | 'green' = 'cyan') {
+function makeEdgeLabel(text: string, tone: EdgeTone, palette: ThemePalette) {
   const el = document.createElement('div');
-  const color = tone === 'green' ? '#a7f3d0' : '#bae6fd';
-  const border = tone === 'green' ? 'rgba(110,231,183,0.45)' : 'rgba(125,211,252,0.45)';
-  el.innerHTML = `<span style="font-family:ui-monospace,Menlo,monospace;font-size:11px;color:${color};">${text}</span>`;
-  el.style.cssText = `padding:4px 8px;border-radius:8px;background:rgba(10,18,28,0.85);border:1px solid ${border};white-space:nowrap;pointer-events:none;`;
+  const color =
+    tone === 'green'
+      ? palette.edgeLabel.green
+      : tone === 'gold'
+        ? palette.edgeLabel.gold
+        : tone === 'rose'
+          ? palette.edgeLabel.rose
+          : palette.edgeLabel.cyan;
+  el.innerHTML = `<span style="font-family:ui-monospace,Menlo,monospace;font-size:10.5px;font-weight:600;color:${color};">${text}</span>`;
+  el.style.cssText = [
+    'padding:3px 8px',
+    'border-radius:8px',
+    `background:${palette.edgeLabel.bg}`,
+    `border:1px solid ${color}66`,
+    `box-shadow:${palette.label.shadow}`,
+    'backdrop-filter:blur(8px)',
+    'white-space:nowrap',
+    'pointer-events:none',
+  ].join(';');
   const obj = new CSS2DObject(el);
   obj.center.set(0.5, 0.5);
   return obj;
 }
 
-function createNode(kind: NodeKind, label: CSS2DObject) {
+function toneColor(tone: EdgeTone, palette: ThemePalette) {
+  if (tone === 'green') return palette.green;
+  if (tone === 'gold') return palette.gold;
+  if (tone === 'rose') return palette.rose;
+  return palette.cyan;
+}
+
+function createNode(kind: NodeKind, label: CSS2DObject, palette: ThemePalette) {
   const group = new THREE.Group();
-  const coreR = kind === 'center' ? 0.2 : kind === 'port' ? 0.13 : 0.1;
-  const coreColor =
-    kind === 'destination' ? GREEN : kind === 'visitor' ? CYAN : 0xfff3c4;
-  group.add(
-    new THREE.Mesh(
-      new THREE.SphereGeometry(coreR, 20, 20),
-      new THREE.MeshBasicMaterial({ color: coreColor }),
-    ),
+  const coreR = kind === 'center' ? 0.42 : kind === 'port' ? 0.26 : 0.22;
+  const color =
+    kind === 'destination'
+      ? palette.green
+      : kind === 'visitor'
+        ? palette.cyan
+        : kind === 'port'
+          ? palette.gold
+          : palette.gold;
+
+  const core = new THREE.Mesh(
+    new THREE.SphereGeometry(coreR, 32, 32),
+    new THREE.MeshPhysicalMaterial({
+      color,
+      metalness: 0.55,
+      roughness: 0.28,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.25,
+      emissive: color,
+      emissiveIntensity: palette.isDark ? 0.28 : 0.12,
+    }),
   );
+  core.castShadow = true;
+  group.add(core);
+
+  // 立体底座环，强化 3D 体积感
+  const pedestal = new THREE.Mesh(
+    new THREE.CylinderGeometry(coreR * 1.35, coreR * 1.55, 0.08, 28),
+    new THREE.MeshStandardMaterial({
+      color: palette.isDark ? 0x1e293b : 0xcbd5e1,
+      metalness: 0.45,
+      roughness: 0.4,
+      emissive: color,
+      emissiveIntensity: palette.isDark ? 0.12 : 0.04,
+    }),
+  );
+  pedestal.position.y = -coreR * 0.85;
+  group.add(pedestal);
 
   const glow = new THREE.Sprite(
     new THREE.SpriteMaterial({
-      map: createGlowTexture(),
+      map: createGlowTexture(color),
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      opacity: kind === 'center' ? 0.95 : 0.8,
+      opacity: palette.isDark ? (kind === 'center' ? 0.9 : 0.7) : kind === 'center' ? 0.45 : 0.32,
     }),
   );
-  const gs = kind === 'center' ? 2.8 : kind === 'port' ? 1.8 : 1.45;
+  const gs = kind === 'center' ? 3.4 : kind === 'port' ? 2.1 : 1.75;
   glow.scale.set(gs, gs, 1);
   group.add(glow);
 
-  if (kind === 'center') {
-    group.add(createRing(0.72, 0.018, 0.95));
-    group.add(createRing(1.05, 0.012, 0.5));
-  } else if (kind === 'destination') {
-    group.add(createRing(0.46, 0.014, 0.9, GREEN));
-  } else if (kind === 'visitor') {
-    group.add(createRing(0.46, 0.014, 0.9, CYAN));
-  } else {
-    group.add(createRing(0.46, 0.014, 0.9));
-  }
-
-  const sparkCount = kind === 'center' ? 28 : 14;
-  const sparkPos = new Float32Array(sparkCount * 3);
-  for (let i = 0; i < sparkCount; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const r = 0.25 + Math.random() * (kind === 'center' ? 0.9 : 0.55);
-    sparkPos[i * 3] = Math.cos(a) * r;
-    sparkPos[i * 3 + 1] = (Math.random() - 0.5) * 0.35;
-    sparkPos[i * 3 + 2] = Math.sin(a) * r;
-  }
-  const sparkGeo = new THREE.BufferGeometry();
-  sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
-  group.add(
-    new THREE.Points(
-      sparkGeo,
-      new THREE.PointsMaterial({
-        color: kind === 'visitor' ? CYAN : kind === 'destination' ? GREEN : GOLD,
-        size: 0.045,
-        transparent: true,
-        opacity: 0.9,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      }),
-    ),
+  const ringColor = color;
+  const outerR = kind === 'center' ? 0.82 : 0.52;
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(outerR, kind === 'center' ? 0.03 : 0.022, 12, 64),
+    new THREE.MeshStandardMaterial({
+      color: ringColor,
+      metalness: 0.6,
+      roughness: 0.25,
+      emissive: ringColor,
+      emissiveIntensity: palette.isDark ? 0.35 : 0.15,
+    }),
   );
+  ring.rotation.x = Math.PI / 2;
+  group.add(ring);
 
-  label.position.set(0, kind === 'center' ? 1.05 : 0.72, 0);
+  if (kind === 'center') {
+    const outer = new THREE.Mesh(
+      new THREE.TorusGeometry(1.18, 0.018, 10, 72),
+      new THREE.MeshStandardMaterial({
+        color: ringColor,
+        metalness: 0.5,
+        roughness: 0.35,
+        transparent: true,
+        opacity: 0.65,
+        emissive: ringColor,
+        emissiveIntensity: palette.isDark ? 0.2 : 0.08,
+      }),
+    );
+    outer.rotation.x = Math.PI / 2;
+    group.add(outer);
+  }
+
+  label.position.set(0, kind === 'center' ? 1.15 : 0.78, 0);
   group.add(label);
   return group;
 }
 
-/** 连线必须挂到与节点同一父节点，否则旋转后线点会错位 */
-function addLink(
+function addTubeLink(
   parent: THREE.Object3D,
   from: THREE.Vector3,
   to: THREE.Vector3,
   labelText: string,
-  tone: 'cyan' | 'green' | 'gold' = 'cyan',
+  tone: EdgeTone,
+  palette: ThemePalette,
+  particles: THREE.Object3D[],
 ) {
   const mid = from.clone().add(to).multiplyScalar(0.5);
-  mid.y += 0.55;
+  mid.y += 0.85 + Math.min(from.distanceTo(to) * 0.06, 1.2);
   const curve = new THREE.QuadraticBezierCurve3(from, mid, to);
-  const pts = curve.getPoints(36);
-  const geo = new THREE.BufferGeometry().setFromPoints(pts);
-  const color = tone === 'green' ? GREEN : tone === 'gold' ? GOLD : CYAN;
-  const line = new THREE.Line(
-    geo,
-    new THREE.LineBasicMaterial({
-      color,
+
+  const tube = new THREE.Mesh(
+    new THREE.TubeGeometry(curve, 48, 0.028, 8, false),
+    new THREE.MeshPhysicalMaterial({
+      color: toneColor(tone, palette),
+      metalness: 0.35,
+      roughness: 0.35,
       transparent: true,
-      opacity: 0.85,
+      opacity: palette.isDark ? 0.85 : 0.78,
+      emissive: toneColor(tone, palette),
+      emissiveIntensity: palette.isDark ? 0.35 : 0.12,
+      clearcoat: 0.4,
     }),
   );
-  parent.add(line);
+  parent.add(tube);
 
-  const edgeLabel = makeEdgeLabel(labelText, tone === 'green' ? 'green' : 'cyan');
+  // 流动粒子：沿线移动增强立体动感
+  const spark = new THREE.Mesh(
+    new THREE.SphereGeometry(0.06, 12, 12),
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: toneColor(tone, palette),
+      emissiveIntensity: 1.2,
+      metalness: 0.2,
+      roughness: 0.2,
+    }),
+  );
+  spark.userData = {
+    curve,
+    offset: Math.random(),
+    speed: 0.18 + Math.random() * 0.12,
+  };
+  parent.add(spark);
+  particles.push(spark);
+
+  const edgeLabel = makeEdgeLabel(labelText, tone, palette);
   const labelAnchor = new THREE.Object3D();
   const labelPos = curve.getPoint(0.5);
-  labelPos.y += 0.08;
+  labelPos.y += 0.12;
   labelAnchor.position.copy(labelPos);
   labelAnchor.add(edgeLabel);
   parent.add(labelAnchor);
@@ -248,30 +492,55 @@ export function AccessRelation3D({
   className = '',
   showDestinations = true,
   highlightVisitorIps = [],
-  theme = 'space',
+  theme,
 }: AccessRelation3DProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const highlightKey = highlightVisitorIps.slice().sort().join('|');
-  const isGrid = theme === 'grid';
+  const [isDark, setIsDark] = useState(() => resolveIsDark(theme));
+
+  useEffect(() => {
+    if (theme === 'light' || theme === 'grid') {
+      setIsDark(false);
+      return;
+    }
+    if (theme === 'dark' || theme === 'space') {
+      setIsDark(true);
+      return;
+    }
+    const sync = () => setIsDark(document.documentElement.classList.contains('dark'));
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+    return () => observer.disconnect();
+  }, [theme]);
 
   useEffect(() => {
     const mount = mountRef.current;
     if (!mount) return;
     const highlightSet = new Set(highlightVisitorIps);
+    const palette = buildPalette(isDark);
 
     const width = mount.clientWidth || 960;
     const height = mount.clientHeight || 560;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(isGrid ? BG_GRID : BG_SPACE);
+    scene.background = new THREE.Color(palette.bg);
+    scene.fog = new THREE.Fog(palette.fog, palette.fogNear, palette.fogFar);
 
-    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 200);
-    camera.position.set(0, 11, 17);
+    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 200);
+    camera.position.set(0, 12.5, 18.5);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.setSize(width, height);
-    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = isDark ? 1.05 : 1.12;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     mount.appendChild(renderer.domElement);
 
     const labelRenderer = new CSS2DRenderer();
@@ -284,48 +553,61 @@ export function AccessRelation3D({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
-    controls.minDistance = 8;
-    controls.maxDistance = 36;
-    controls.maxPolarAngle = Math.PI * 0.48;
-    controls.target.set(0, 0.4, 0);
+    controls.minDistance = 9;
+    controls.maxDistance = 38;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.minPolarAngle = Math.PI * 0.12;
+    controls.target.set(0, 0.35, 0);
 
-    scene.add(new THREE.AmbientLight(0xffffff, isGrid ? 0.55 : 0.45));
-    const light = new THREE.PointLight(isGrid ? 0xe8edf5 : 0xffe08a, isGrid ? 0.42 : 1.1, 50);
-    light.position.set(0, 4, 0);
-    scene.add(light);
+    scene.add(new THREE.AmbientLight(palette.ambient, palette.ambientIntensity));
+    scene.add(new THREE.HemisphereLight(palette.key, palette.ground, isDark ? 0.35 : 0.55));
 
-    if (isGrid) {
-      const grid = new THREE.GridHelper(48, 48, 0x5b6574, 0x6f7888);
-      grid.position.y = -0.55;
-      const gridMats = Array.isArray(grid.material) ? grid.material : [grid.material];
-      gridMats.forEach((mat) => {
-        mat.transparent = true;
-        mat.opacity = 0.9;
-      });
-      scene.add(grid);
-    } else {
-      scene.add(createStarfield());
-    }
+    const keyLight = new THREE.DirectionalLight(palette.key, palette.keyIntensity);
+    keyLight.position.set(6, 14, 8);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 40;
+    keyLight.shadow.camera.left = -18;
+    keyLight.shadow.camera.right = 18;
+    keyLight.shadow.camera.top = 18;
+    keyLight.shadow.camera.bottom = -18;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(palette.fill, palette.fillIntensity);
+    fillLight.position.set(-8, 6, -4);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.PointLight(palette.rim, palette.rimIntensity, 40);
+    rimLight.position.set(0, 5, -8);
+    scene.add(rimLight);
+
+    scene.add(createGround(palette));
+    if (isDark) scene.add(createStarfield());
 
     const root = new THREE.Group();
     scene.add(root);
+    const particles: THREE.Object3D[] = [];
 
-    const centerPos = new THREE.Vector3(0, 0.5, 0);
-    const centerLabel = makeNodeLabel({
-      title: graph.hostname || graph.ip,
-      subtitle: graph.hostname ? graph.ip : undefined,
-      badge: String(graph.ports.length),
-      badgeTone: 'gold',
-      active: true,
-    });
-    const centerNode = createNode('center', centerLabel);
+    const centerPos = new THREE.Vector3(0, 0.55, 0);
+    const centerLabel = makeNodeLabel(
+      {
+        title: graph.hostname || graph.ip,
+        subtitle: graph.hostname ? graph.ip : '中心资产',
+        badge: `${graph.ports.length} 端口`,
+        badgeTone: 'gold',
+        active: true,
+        kind: 'center',
+      },
+      palette,
+    );
+    const centerNode = createNode('center', centerLabel, palette);
     centerNode.position.copy(centerPos);
     root.add(centerNode);
 
     const portCount = Math.max(graph.ports.length, 1);
-    const portOrbitR = 5.8;
+    const portOrbitR = 5.6;
 
-    // 端口环绕资产；访问源挂在对应端口外侧
     graph.ports.forEach((port, idx) => {
       const angle = (idx / portCount) * Math.PI * 2 - Math.PI / 2;
       const portPos = new THREE.Vector3(
@@ -334,15 +616,20 @@ export function AccessRelation3D({
         Math.sin(angle) * portOrbitR * 0.78,
       );
 
-      const portLabel = makeNodeLabel({
-        title: `${port.port} · ${port.service}`,
-        badge: port.highRisk ? '高危' : String(port.visitors.length),
-        badgeTone: port.highRisk ? 'red' : 'gold',
-      });
-      const portNode = createNode('port', portLabel);
+      const portLabel = makeNodeLabel(
+        {
+          title: `${port.port}/${port.protocol}`,
+          subtitle: port.service,
+          badge: port.highRisk ? '高危' : `${port.visitors.length} 源`,
+          badgeTone: port.highRisk ? 'red' : 'gold',
+          kind: 'port',
+        },
+        palette,
+      );
+      const portNode = createNode('port', portLabel, palette);
       portNode.position.copy(portPos);
       root.add(portNode);
-      addLink(root, centerPos, portPos, `→ :${port.port}`, 'gold');
+      addTubeLink(root, centerPos, portPos, `开放 :${port.port}`, 'gold', palette, particles);
 
       port.visitors.forEach((v, vIdx) => {
         const fan = port.visitors.length <= 1 ? 0 : (vIdx - (port.visitors.length - 1) / 2) * 0.7;
@@ -350,36 +637,47 @@ export function AccessRelation3D({
         const tangent = new THREE.Vector3(-outward.z, 0, outward.x);
         const visitorPos = portPos
           .clone()
-          .addScaledVector(outward, 4.2)
-          .addScaledVector(tangent, fan * 2.8);
-        visitorPos.y = 1.6 + Math.abs(fan) * 0.25;
+          .addScaledVector(outward, 4.1)
+          .addScaledVector(tangent, fan * 2.7);
+        visitorPos.y = 1.45 + Math.abs(fan) * 0.28;
 
         const blacklisted = highlightSet.has(v.ip);
-        const visitorLabel = makeNodeLabel({
-          title: v.host || v.ip,
-          subtitle: v.host ? v.ip : undefined,
-          badge: blacklisted ? '黑名单' : '源',
-          badgeTone: blacklisted ? 'red' : 'cyan',
-        });
-        const visitorNode = createNode('visitor', visitorLabel);
+        const visitorLabel = makeNodeLabel(
+          {
+            title: v.host || v.ip,
+            subtitle: v.host ? v.ip : '访问源',
+            badge: blacklisted ? '黑名单' : '源',
+            badgeTone: blacklisted ? 'red' : 'cyan',
+            kind: 'visitor',
+          },
+          palette,
+        );
+        const visitorNode = createNode('visitor', visitorLabel, palette);
         visitorNode.position.copy(visitorPos);
         root.add(visitorNode);
-        addLink(root, visitorPos, portPos, `${v.ip} → :${port.port}`, 'cyan');
+        addTubeLink(
+          root,
+          visitorPos,
+          portPos,
+          `→ :${port.port}`,
+          blacklisted ? 'rose' : 'cyan',
+          palette,
+          particles,
+        );
       });
     });
 
-    // 访问目的：资产维度，直接从中心连出（不挂在端口下）
-    const destinations = showDestinations ? graph.destinations ?? [] : [];
+    const destinations = showDestinations ? (graph.destinations ?? []) : [];
     const destCount = destinations.length;
     destinations.forEach((d, dIdx) => {
       const angle =
         destCount === 1
           ? Math.PI * 0.15
           : (dIdx / destCount) * Math.PI * 2 + Math.PI / destCount;
-      const destR = 9.6;
+      const destR = 9.4;
       const destPos = new THREE.Vector3(
         Math.cos(angle) * destR,
-        -0.15 + (dIdx % 2) * 0.35,
+        -0.05 + (dIdx % 2) * 0.32,
         Math.sin(angle) * destR * 0.72,
       );
 
@@ -388,29 +686,33 @@ export function AccessRelation3D({
         : d.port
           ? `${d.ip}:${d.port}`
           : d.ip;
-      const destLabel = makeNodeLabel({
-        title: destTitle,
-        subtitle: d.host ? d.ip : undefined,
-        badge: '目的',
-        badgeTone: 'green',
-      });
-      const destNode = createNode('destination', destLabel);
+      const destLabel = makeNodeLabel(
+        {
+          title: destTitle,
+          subtitle: d.host ? d.ip : '访问目的',
+          badge: '目的',
+          badgeTone: 'green',
+          kind: 'destination',
+        },
+        palette,
+      );
+      const destNode = createNode('destination', destLabel, palette);
       destNode.position.copy(destPos);
       root.add(destNode);
 
-      const edgeTarget = d.port ? `${d.ip}:${d.port}` : d.ip;
-      addLink(root, centerPos, destPos, `${graph.ip} → ${edgeTarget}`, 'green');
+      const edgeTarget = d.port ? `:${d.port}` : d.ip;
+      addTubeLink(root, centerPos, destPos, `出站 ${edgeTarget}`, 'green', palette, particles);
     });
 
     const guide = new THREE.EllipseCurve(0, 0, portOrbitR, portOrbitR * 0.78, 0, Math.PI * 2, false, 0);
-    const guidePts = guide.getPoints(120).map((p) => new THREE.Vector3(p.x, -0.35, p.y));
+    const guidePts = guide.getPoints(128).map((p) => new THREE.Vector3(p.x, -0.28, p.y));
     root.add(
       new THREE.LineLoop(
         new THREE.BufferGeometry().setFromPoints(guidePts),
         new THREE.LineBasicMaterial({
-          color: isGrid ? 0x8b93a3 : 0x6b5420,
+          color: palette.orbit,
           transparent: true,
-          opacity: isGrid ? 0.45 : 0.25,
+          opacity: isDark ? 0.35 : 0.4,
         }),
       ),
     );
@@ -419,9 +721,9 @@ export function AccessRelation3D({
     composer.addPass(new RenderPass(scene, camera));
     const bloom = new UnrealBloomPass(
       new THREE.Vector2(width, height),
-      isGrid ? 0.12 : 0.42,
-      0.3,
-      isGrid ? 0.7 : 0.55,
+      palette.bloomStrength,
+      0.35,
+      palette.bloomThreshold,
     );
     composer.addPass(bloom);
 
@@ -430,8 +732,17 @@ export function AccessRelation3D({
     const animate = () => {
       raf = requestAnimationFrame(animate);
       const t = clock.getElapsedTime();
-      // 整体轻转：节点与连线同属 root，不会错位
-      root.rotation.y = t * 0.025;
+      root.rotation.y = t * 0.018;
+      for (const spark of particles) {
+        const data = spark.userData as {
+          curve: THREE.QuadraticBezierCurve3;
+          offset: number;
+          speed: number;
+        };
+        if (!data?.curve) continue;
+        const u = (data.offset + t * data.speed) % 1;
+        spark.position.copy(data.curve.getPoint(u));
+      }
       controls.update();
       composer.render();
       labelRenderer.render(scene, camera);
@@ -453,7 +764,6 @@ export function AccessRelation3D({
     const resizeObserver =
       typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => onResize()) : null;
     resizeObserver?.observe(mount);
-    // 首帧确保铺满容器
     requestAnimationFrame(onResize);
 
     return () => {
@@ -474,15 +784,15 @@ export function AccessRelation3D({
         }
       });
     };
-  }, [graph, showDestinations, highlightKey, isGrid]);
+  }, [graph, showDestinations, highlightKey, isDark]);
 
   return (
     <div
       ref={mountRef}
       className={`relative w-full h-full min-h-0 overflow-hidden ${
-        isGrid
-          ? 'rounded-none border-0 bg-[#8b93a1]'
-          : 'min-h-[560px] rounded-xl border border-[#2c2416] bg-[#070712]'
+        isDark
+          ? 'rounded-none border-0 bg-[#0b1220]'
+          : 'rounded-none border-0 bg-[#e8eef7]'
       } ${className}`}
       aria-label="资产端口访问关系三维图"
     />

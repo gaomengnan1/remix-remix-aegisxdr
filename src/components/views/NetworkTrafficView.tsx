@@ -1,18 +1,23 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRightLeft,
   Check,
   CheckCircle2,
   Clock,
   GitBranch,
   List,
+  Moon,
   Play,
   Plus,
   RotateCcw,
   Search,
+  Server,
   ShieldCheck,
   SlidersHorizontal,
   Square,
+  Sun,
+  Target,
   X,
 } from 'lucide-react';
 import { PageHeader } from '../common/SecurityPrimitives';
@@ -266,11 +271,33 @@ export function NetworkTrafficView() {
   } = useRiskDiscovery();
 
   const [tab, setTab] = useState<TrafficTab>('graph');
-  const [graphTheme, setGraphTheme] = useState<AccessRelation3DTheme>('space');
+  const [graphTheme, setGraphTheme] = useState<AccessRelation3DTheme>(() =>
+    typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+      ? 'dark'
+      : 'light'
+  );
   const [graphFilter, setGraphFilter] = useState<TupleFilter>(EMPTY_TUPLE);
   const [rawFilter, setRawFilter] = useState<TupleFilter>(EMPTY_TUPLE);
   const [timeFilter, setTimeFilter] = useState<TimeFilter>(EMPTY_TIME);
   const [keyword, setKeyword] = useState('');
+  const [graphKey, setGraphKey] = useState(0);
+
+  useEffect(() => {
+    const syncTheme = () => {
+      const dark = document.documentElement.classList.contains('dark');
+      setGraphTheme((prev) => {
+        const next: AccessRelation3DTheme = dark ? 'dark' : 'light';
+        return prev === next ? prev : next;
+      });
+    };
+    syncTheme();
+    const observer = new MutationObserver(syncTheme);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+    return () => observer.disconnect();
+  }, []);
 
   const [baselineFilter, setBaselineFilter] = useState<BaselineStatusFilter>('all');
   const [obsSrcIp, setObsSrcIp] = useState('198.51.100.24');
@@ -306,6 +333,23 @@ export function NetworkTrafficView() {
     () => buildTrafficAccessGraph(graphFlows, graphFilter),
     [graphFlows, graphFilter]
   );
+
+  const graphStats = useMemo(() => {
+    if (!accessGraph) {
+      return { ports: 0, visitors: 0, destinations: 0 };
+    }
+    const visitors = new Set<string>();
+    for (const port of accessGraph.ports) {
+      for (const v of port.visitors) visitors.add(v.ip);
+    }
+    return {
+      ports: accessGraph.ports.length,
+      visitors: visitors.size,
+      destinations: accessGraph.destinations.length,
+    };
+  }, [accessGraph]);
+
+  const isGraphDark = graphTheme === 'dark' || graphTheme === 'space';
 
   const rawFlows = useMemo(() => {
     const q = keyword.trim().toLowerCase();
@@ -458,7 +502,22 @@ export function NetworkTrafficView() {
 
       {tab === 'graph' ? (
         <div className="space-y-3">
-          <div className="rounded-[var(--r-lg)] border border-[var(--c-border)] bg-[var(--c-bg-card)] p-3.5">
+          <div className="rounded-[var(--r-lg)] border border-[var(--c-border)] bg-[var(--c-bg-card)] p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-[12.5px] font-semibold text-[var(--c-text)]">五元组过滤</p>
+                <p className="mt-0.5 text-[11.5px] text-[var(--c-text-muted)]">
+                  过滤后以命中最多的目的 IP 为中心，重建端口访问关系立体图
+                </p>
+              </div>
+              <p className="text-[12px] text-[var(--c-text-muted)]">
+                匹配{' '}
+                <span className="font-mono tabular-nums font-semibold text-[var(--c-text)]">
+                  {graphFlows.length}
+                </span>{' '}
+                条流量
+              </p>
+            </div>
             <div className="flex flex-wrap items-end gap-2.5">
               <FilterInput
                 label="源 IP"
@@ -474,6 +533,9 @@ export function NetworkTrafficView() {
                 placeholder="任意"
                 className="w-[100px]"
               />
+              <span className="hidden sm:inline-flex h-8 items-center text-[var(--c-text-muted)] pb-0.5">
+                <ArrowRightLeft className="w-3.5 h-3.5" />
+              </span>
               <FilterInput
                 label="目的 IP"
                 value={graphFilter.dstIp}
@@ -511,90 +573,159 @@ export function NetworkTrafficView() {
               >
                 重置
               </AegisButton>
-              <p className="ml-auto text-[12px] text-[var(--c-text-muted)] pb-1.5">
-                匹配{' '}
-                <span className="font-mono tabular-nums text-[var(--c-text)]">{graphFlows.length}</span>{' '}
-                条流量
-              </p>
             </div>
           </div>
 
-          <div className="relative min-h-[calc(100vh-260px)] h-[calc(100vh-260px)] rounded-[var(--r-lg)] border border-[var(--c-border)] overflow-hidden">
+          <div className="relative min-h-[calc(100vh-280px)] h-[calc(100vh-280px)] rounded-[var(--r-lg)] border border-[var(--c-border)] overflow-hidden bg-[var(--c-bg-elevated)] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
             {accessGraph ? (
               <>
-                  <div
-                    className={`absolute top-3 left-3 right-3 z-10 flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-[11px] backdrop-blur-sm ${
-                    graphTheme === 'space'
-                      ? 'bg-black/55 text-slate-200'
-                      : 'bg-slate-700/55 text-slate-100'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#f5c542]" />
-                      中心节点 {accessGraph.ip}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full border border-[#f5c542] bg-[#f5c542]/40" />
-                      开放端口
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#7dd3fc]" />
-                      访问源
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#6ee7b7]" />
-                      访问目的
-                    </span>
-                    <span className="opacity-70">拖拽旋转 · 滚轮缩放</span>
-                  </div>
-
-                  <div
-                    className="inline-flex items-center rounded-md border border-white/15 bg-black/20 p-0.5"
-                    role="group"
-                    aria-label="背景切换"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setGraphTheme('space')}
-                      className={`px-2.5 py-1 rounded-[5px] text-[11px] cursor-pointer transition-colors ${
-                        graphTheme === 'space'
-                          ? 'bg-[#f5c542] text-slate-900 font-semibold'
-                          : 'text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      深色
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setGraphTheme('grid')}
-                      className={`px-2.5 py-1 rounded-[5px] text-[11px] cursor-pointer transition-colors ${
-                        graphTheme === 'grid'
-                          ? 'bg-slate-700 text-white font-semibold'
-                          : graphTheme === 'space'
-                            ? 'text-slate-300 hover:text-white'
-                            : 'text-slate-500 hover:text-slate-800'
-                      }`}
-                    >
-                      灰色网格
-                    </button>
-                  </div>
-                </div>
                 <AccessRelation3D
-                  key={`${accessGraph.id}-${graphTheme}`}
+                  key={`${accessGraph.id}-${graphTheme}-${graphKey}`}
                   graph={accessGraph}
                   theme={graphTheme}
                   showDestinations={accessGraph.destinations.length > 0}
                   className="absolute inset-0 h-full w-full min-h-0 rounded-none"
                 />
+
+                {/* 顶部：中心信息 + 图例 + 操作 */}
+                <div
+                  className={`absolute top-3 left-3 right-3 z-10 flex flex-wrap items-start justify-between gap-3 pointer-events-none`}
+                >
+                  <div
+                    className={`pointer-events-auto rounded-2xl border px-3.5 py-2.5 backdrop-blur-md shadow-lg ${
+                      isGraphDark
+                        ? 'border-white/10 bg-[#0b1220]/78 text-slate-100'
+                        : 'border-slate-200/90 bg-white/88 text-slate-800'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`inline-flex h-7 w-7 items-center justify-center rounded-xl ${
+                          isGraphDark ? 'bg-amber-400/15 text-amber-300' : 'bg-amber-500/12 text-amber-700'
+                        }`}
+                      >
+                        <Server className="w-3.5 h-3.5" />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[11px] opacity-70">中心资产</p>
+                        <p className="font-mono text-[13px] font-semibold tabular-nums tracking-tight">
+                          {accessGraph.ip}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] ${
+                          isGraphDark ? 'bg-white/6' : 'bg-slate-100'
+                        }`}
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                        端口 {graphStats.ports}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] ${
+                          isGraphDark ? 'bg-white/6' : 'bg-slate-100'
+                        }`}
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
+                        访问源 {graphStats.visitors}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] ${
+                          isGraphDark ? 'bg-white/6' : 'bg-slate-100'
+                        }`}
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                        目的 {graphStats.destinations}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pointer-events-auto">
+                    <div
+                      className={`rounded-2xl border px-3 py-2 backdrop-blur-md shadow-lg text-[11px] ${
+                        isGraphDark
+                          ? 'border-white/10 bg-[#0b1220]/78 text-slate-200'
+                          : 'border-slate-200/90 bg-white/88 text-slate-700'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_rgba(245,197,66,0.7)]" />
+                          中心 / 端口
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.7)]" />
+                          访问源
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]" />
+                          访问目的
+                        </span>
+                      </div>
+                      <p className={`mt-1.5 ${isGraphDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                        拖拽旋转 · 滚轮缩放 · 管线粒子表示流向
+                      </p>
+                    </div>
+
+                    <div
+                      className={`inline-flex items-center gap-1 rounded-2xl border p-1 backdrop-blur-md shadow-lg ${
+                        isGraphDark
+                          ? 'border-white/10 bg-[#0b1220]/78'
+                          : 'border-slate-200/90 bg-white/88'
+                      }`}
+                      role="group"
+                      aria-label="图表主题"
+                    >
+                      <button
+                        type="button"
+                        title="浅色图表"
+                        onClick={() => setGraphTheme('light')}
+                        className={`inline-flex h-8 w-8 items-center justify-center rounded-xl cursor-pointer transition-colors ${
+                          !isGraphDark
+                            ? 'bg-amber-500 text-white shadow-sm'
+                            : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                        }`}
+                      >
+                        <Sun className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="深色图表"
+                        onClick={() => setGraphTheme('dark')}
+                        className={`inline-flex h-8 w-8 items-center justify-center rounded-xl cursor-pointer transition-colors ${
+                          isGraphDark
+                            ? 'bg-violet-500 text-white shadow-sm'
+                            : 'text-slate-500 hover:bg-slate-100'
+                        }`}
+                      >
+                        <Moon className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        title="重置视角"
+                        onClick={() => setGraphKey((k) => k + 1)}
+                        className={`inline-flex h-8 w-8 items-center justify-center rounded-xl cursor-pointer transition-colors ${
+                          isGraphDark
+                            ? 'text-slate-300 hover:bg-white/10 hover:text-white'
+                            : 'text-slate-500 hover:bg-slate-100'
+                        }`}
+                      >
+                        <Target className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </>
             ) : (
-              <AegisEmptyState
-                variant="no-results"
-                size="md"
-                title="暂无访问关系"
-                description="调整五元组过滤条件后重试。"
-              />
+              <div className="absolute inset-0 flex items-center justify-center">
+                <AegisEmptyState
+                  variant="no-results"
+                  size="md"
+                  title="暂无访问关系"
+                  description="调整五元组过滤条件后重试。"
+                />
+              </div>
             )}
           </div>
         </div>
