@@ -356,7 +356,7 @@ export function AssetAttackPathDrawer({
       }
       headerExtra={
         asset && asset.isZombie === 1 ? (
-          <ZombieStatusBadge asset={asset} variant="detail" showOutOfSurfaceNote />
+          <ZombieStatusBadge asset={asset} size="header" showOutOfSurfaceNote />
         ) : undefined
       }
       footerLeft={

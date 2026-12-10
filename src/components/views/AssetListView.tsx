@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertCircle,
@@ -11,10 +11,12 @@ import {
   Copy,
   Cpu,
   Database,
+  Download,
   Ghost,
   GitBranch,
   Globe,
   Hash,
+  MoreHorizontal,
   Network,
   Pencil,
   Plus,
@@ -25,9 +27,9 @@ import {
   Server,
   ShieldAlert,
   ShieldCheck,
-  SlidersHorizontal,
   Terminal,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import {
   AegisButton,
@@ -223,8 +225,6 @@ export function AssetListView() {
     assetSubnets,
     baselineRelations,
     learningPhase,
-    publicAccessSources,
-    maxPublicAccessSources,
     addAssetRecord,
     updateAssetRecord,
     deleteAssetRecord,
@@ -235,8 +235,16 @@ export function AssetListView() {
     flushZombieListSync,
   } = useRiskDiscovery();
 
+  const zombieButtonRef = useRef<HTMLSpanElement>(null);
+  const tableContainerRef = useRef<HTMLDivElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const importFileRef = useRef<HTMLInputElement>(null);
   const [kpiCollapsed, setKpiCollapsed] = useState(true);
   const [zombiePanelOpen, setZombiePanelOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedAssetIds, setSelectedAssetIds] = useState<string[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [criticalityFilter, setCriticalityFilter] = useState<CriticalityFilter>('all');
   const [riskLevelFilter, setRiskLevelFilter] = useState<RiskLevelFilter>('all');
@@ -440,6 +448,23 @@ export function AssetListView() {
     );
   };
 
+  useEffect(() => {
+    if (!moreMenuOpen) return;
+    const close = (e: MouseEvent) => {
+      if (moreMenuRef.current?.contains(e.target as Node)) return;
+      setMoreMenuOpen(false);
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreMenuOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [moreMenuOpen]);
+
   const handleConfirmDeleteAsset = () => {
     if (!deletingAsset) return;
     const removed = deleteAssetRecord(deletingAsset.id);
@@ -449,12 +474,88 @@ export function AssetListView() {
     }
     if (detailAssetId === removed.id) setDetailAssetId(null);
     if (attackPathAssetId === removed.id) setAttackPathAssetId(null);
+    setSelectedAssetIds((prev) => prev.filter((id) => id !== removed.id));
     setDeletingAsset(null);
     pushToast(
       'success',
       `已删除资产 ${removed.ip}`,
       `${removed.name}（${removed.subnet}）已从资产台账中移除。`
     );
+  };
+
+  const handleBulkDeleteAssets = () => {
+    if (selectedAssetIds.length === 0) return;
+    let removedCount = 0;
+    selectedAssetIds.forEach((id) => {
+      const removed = deleteAssetRecord(id);
+      if (!removed) return;
+      removedCount += 1;
+      if (detailAssetId === removed.id) setDetailAssetId(null);
+      if (attackPathAssetId === removed.id) setAttackPathAssetId(null);
+    });
+    setSelectedAssetIds([]);
+    setBulkDeleting(false);
+    setSelectionMode(false);
+    pushToast(
+      'success',
+      `已批量删除 ${removedCount} 台资产`,
+      '选中资产已从台账中移除。'
+    );
+  };
+
+  const handleExportAssets = () => {
+    const rows = filteredAssets.map((a) => ({
+      ip: a.ip,
+      name: a.name,
+      subnet: a.subnet,
+      os: a.os,
+      category: a.category,
+      criticality: a.criticality,
+      owner: a.owner,
+      riskScore: a.riskScore,
+      source: a.source,
+      agentStatus: a.agentStatus,
+      isZombie: a.isZombie,
+      noAccessZombie: a.noAccessZombie,
+      inactivePortZombie: a.inactivePortZombie,
+      lastAccessAt: a.lastAccessAt,
+    }));
+    const blob = new Blob([JSON.stringify(rows, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `asset-ledger-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    pushToast(
+      'success',
+      `已导出 ${rows.length} 台资产`,
+      '当前筛选结果已下载为 JSON 文件。'
+    );
+  };
+
+  const handleImportAssetsFile = (file: File | null) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result ?? '[]'));
+        const list = Array.isArray(parsed) ? parsed : [];
+        pushToast(
+          'success',
+          `已读取导入文件 ${file.name}`,
+          `检测到 ${list.length} 条资产记录（演示环境暂写入预览，未落库）。`
+        );
+      } catch {
+        pushToast('error', '导入失败', '文件内容不是合法 JSON，请检查后重试。');
+      }
+    };
+    reader.onerror = () => {
+      pushToast('error', '导入失败', '无法读取所选文件。');
+    };
+    reader.readAsText(file);
   };
 
   const handleSubmitCreatedScanTask = (created: ScanTaskRecord, startImmediately: boolean) => {
@@ -766,7 +867,7 @@ export function AssetListView() {
               >
                 {r.ip}
               </span>
-              {r.isZombie === 1 && <ZombieStatusBadge asset={r} variant="inline" />}
+              {r.isZombie === 1 && <ZombieStatusBadge asset={r} size="compact" nowrap />}
               <button
                 type="button"
                 title="复制 IP"
@@ -1080,22 +1181,17 @@ export function AssetListView() {
           >
             {kpiCollapsed ? '展开概览' : '收起概览'}
           </AegisButton>
-          <AegisButton
-            variant={zombiePanelOpen ? 'primary' : 'default'}
-            size="table"
-            leftIcon={<Ghost className="w-3.5 h-3.5" />}
-            onClick={() => setZombiePanelOpen((prev) => !prev)}
-          >
-            僵尸资产 ({zombieAssets.length})
-          </AegisButton>
-          <AegisButton
-            variant="default"
-            size="table"
-            leftIcon={<SlidersHorizontal className="w-3.5 h-3.5 text-violet-600 dark:text-violet-300" />}
-            onClick={() => setScopeModalOpen(true)}
-          >
-            学习范围 ({publicAccessSources.length}/{maxPublicAccessSources})
-          </AegisButton>
+          <span ref={zombieButtonRef} className="inline-flex">
+            <AegisButton
+              variant={zombiePanelOpen ? 'primary' : 'default'}
+              size="table"
+              aria-expanded={zombiePanelOpen}
+              leftIcon={<Ghost className="w-3.5 h-3.5" />}
+              onClick={() => setZombiePanelOpen((prev) => !prev)}
+            >
+              僵尸资产 ({zombieAssets.length})
+            </AegisButton>
+          </span>
           <AegisButton
             variant="default"
             size="table"
@@ -1130,6 +1226,75 @@ export function AssetListView() {
           >
             资产发现
           </AegisButton>
+          <div ref={moreMenuRef} className="relative inline-flex">
+            <AegisButton
+              variant={moreMenuOpen || selectionMode ? 'primary' : 'default'}
+              size="table"
+              aria-expanded={moreMenuOpen}
+              leftIcon={<MoreHorizontal className="w-3.5 h-3.5" />}
+              onClick={() => setMoreMenuOpen((prev) => !prev)}
+            >
+              更多
+            </AegisButton>
+            {moreMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-[calc(100%+6px)] z-[460] w-52 rounded-2xl border border-slate-200/90 dark:border-white/[0.12] bg-white/95 dark:bg-[#131C30]/96 backdrop-blur-2xl shadow-[0_18px_40px_-12px_rgba(15,23,42,0.2)] dark:shadow-[0_22px_48px_-12px_rgba(0,0,0,0.8)] p-1.5"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    if (selectedAssetIds.length > 0) {
+                      setBulkDeleting(true);
+                      return;
+                    }
+                    setSelectionMode(true);
+                    pushToast('info', '已开启多选删除', '请勾选台账中的资产后，再次点击「更多 → 删除」确认。');
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/[0.08] dark:hover:bg-rose-500/[0.14] transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>删除（多选）</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    importFileRef.current?.click();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] transition-colors"
+                >
+                  <Upload className="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
+                  <span>导入</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    handleExportAssets();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
+                  <span>导出</span>
+                </button>
+              </div>
+            )}
+            <input
+              ref={importFileRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={(e) => {
+                handleImportAssetsFile(e.target.files?.[0] ?? null);
+                e.target.value = '';
+              }}
+            />
+          </div>
         </div>
       </div>
 
@@ -1528,24 +1693,31 @@ export function AssetListView() {
         </div>
       )}
 
-      {zombiePanelOpen && (
-        <ZombieAssetPanel
-          zombieAssets={zombieAssets}
-          config={zombieConfig}
-          activeSearchIp={searchQuery}
-          onLocateIp={(ip) => {
-            setSearchQuery(ip);
-            setZombieFilter('all');
-            setPage(1);
-            pushToast('info', `已写入搜索条件 ${ip}`, '下方资产列表已刷新并定位至该资产。');
-          }}
-          onOpenPorts={(asset) => setZombiePortModalAssetId(asset.id)}
-          onOpenDetail={(asset) => setDetailAssetId(asset.id)}
-          onOpenConfig={() => setZombieConfigModalOpen(true)}
-          onCollapse={() => setZombiePanelOpen(false)}
-        />
-      )}
+      <ZombieAssetPanel
+        open={zombiePanelOpen}
+        zombieAssets={zombieAssets}
+        config={zombieConfig}
+        activeSearchIp={searchQuery}
+        anchorRef={zombieButtonRef}
+        widthAnchorRef={tableContainerRef}
+        onLocateIp={(ip) => {
+          setSearchQuery(ip);
+          setZombieFilter('all');
+          setPage(1);
+          pushToast('info', `已写入搜索条件 ${ip}`, '下方资产列表已刷新并定位至该资产。');
+        }}
+        onOpenPorts={(asset) => setZombiePortModalAssetId(asset.id)}
+        onOpenDetail={(asset) => setDetailAssetId(asset.id)}
+        onOpenConfig={() => setZombieConfigModalOpen(true)}
+        onShowZombieRowsOnly={() => {
+          setZombieFilter('yes');
+          setPage(1);
+          pushToast('info', '已切换为仅看僵尸行', '下方资产台账已按僵尸资产过滤。');
+        }}
+        onCollapse={() => setZombiePanelOpen(false)}
+      />
 
+      <div ref={tableContainerRef} className="relative flex min-h-0 flex-1 flex-col gap-3">
       {/* 资产台账筛选工具栏（含是否僵尸资产过滤） */}
       <div className="shrink-0 rounded-2xl backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] bg-white/85 dark:bg-[#161F33]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] overflow-hidden">
         {/* 第一排：台账标题 + 摘要计数 + 风险分层快筛 + 搜索 */}
@@ -1736,6 +1908,39 @@ export function AssetListView() {
         </div>
       </div>
 
+      {selectionMode && (
+        <div className="shrink-0 rounded-xl border border-violet-300/70 dark:border-violet-400/25 bg-violet-50/70 dark:bg-violet-500/[0.08] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5">
+          <span className="text-xs text-slate-700 dark:text-slate-200">
+            多选删除已开启 · 已选{' '}
+            <strong className="font-mono tabular-nums text-violet-700 dark:text-violet-300">
+              {selectedAssetIds.length}
+            </strong>{' '}
+            台
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <AegisButton
+              variant="default"
+              size="table"
+              onClick={() => {
+                setSelectionMode(false);
+                setSelectedAssetIds([]);
+              }}
+            >
+              取消多选
+            </AegisButton>
+            <AegisButton
+              variant="danger"
+              size="table"
+              disabled={selectedAssetIds.length === 0}
+              leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+              onClick={() => setBulkDeleting(true)}
+            >
+              删除所选 ({selectedAssetIds.length})
+            </AegisButton>
+          </div>
+        </div>
+      )}
+
       {/* 数据表（自适应占满剩余视口高度，表头吸顶、表内滚动） */}
       {filteredAssets.length === 0 ? (
         <div className="flex min-h-0 flex-1 flex-col justify-center">
@@ -1755,6 +1960,23 @@ export function AssetListView() {
             compact
             fillHeight
             tableClassName="min-w-[1180px]"
+            selectable={selectionMode}
+            selectedKeys={selectedAssetIds}
+            onToggleRow={(key) => {
+              setSelectedAssetIds((prev) =>
+                prev.includes(key) ? prev.filter((id) => id !== key) : [...prev, key]
+              );
+            }}
+            onToggleAll={() => {
+              const pageIds = pagedAssets.map((r) => r.id);
+              const allSelected =
+                pageIds.length > 0 && pageIds.every((id) => selectedAssetIds.includes(id));
+              setSelectedAssetIds((prev) =>
+                allSelected
+                  ? prev.filter((id) => !pageIds.includes(id))
+                  : [...new Set([...prev, ...pageIds])]
+              );
+            }}
             rowClassName={(r) =>
               r.isZombie === 1
                 ? 'bg-slate-100/75 dark:bg-slate-800/35 hover:bg-slate-200/45 dark:hover:bg-slate-800/55'
@@ -1815,6 +2037,7 @@ export function AssetListView() {
           </div>
         </div>
       )}
+      </div>
 
       {/* 资产详情抽屉：单层平铺 + 发丝线分区 + 僵尸状态与端口验证乐观同步 */}
       <AegisDrawer
@@ -1829,7 +2052,7 @@ export function AssetListView() {
         }
         headerExtra={
           detailAsset && detailAsset.isZombie === 1 ? (
-            <ZombieStatusBadge asset={detailAsset} variant="detail" showOutOfSurfaceNote />
+            <ZombieStatusBadge asset={detailAsset} size="header" showOutOfSurfaceNote />
           ) : undefined
         }
         footerLeft={
@@ -2524,6 +2747,36 @@ export function AssetListView() {
             </div>
           </div>
         )}
+      </AegisModal>
+
+      <AegisModal
+        open={bulkDeleting}
+        onClose={() => setBulkDeleting(false)}
+        variant="danger"
+        size="standard"
+        title="确认批量删除资产"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <AegisButton variant="default" onClick={() => setBulkDeleting(false)}>
+              取消
+            </AegisButton>
+            <AegisButton
+              variant="danger"
+              leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+              onClick={handleBulkDeleteAssets}
+            >
+              确认删除 {selectedAssetIds.length} 台
+            </AegisButton>
+          </div>
+        }
+      >
+        <p className="text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed">
+          即将从资产台账中永久移除已勾选的{' '}
+          <strong className="font-mono tabular-nums text-rose-600 dark:text-rose-400">
+            {selectedAssetIds.length}
+          </strong>{' '}
+          台资产，此操作不可撤销。
+        </p>
       </AegisModal>
 
       <LearningScopeModal

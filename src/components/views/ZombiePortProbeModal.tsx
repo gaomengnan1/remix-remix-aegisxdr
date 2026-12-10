@@ -107,7 +107,7 @@ export function ZombiePortProbeModal({
           {/* 顶部资产僵尸状态与阈值对照 */}
           <div className="rounded-xl border border-slate-200/85 dark:border-white/[0.08] bg-slate-50/80 dark:bg-white/[0.025] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1.5">
-              <ZombieStatusBadge asset={asset} variant="detail" showOutOfSurfaceNote />
+              <ZombieStatusBadge asset={asset} size="header" showOutOfSurfaceNote />
               <div className="text-[11.5px] text-slate-500 dark:text-slate-400 font-mono tabular-nums flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span>
                   资产累计无访问：<strong className="text-slate-800 dark:text-slate-200">{asset.noAccessDays} 天</strong>
