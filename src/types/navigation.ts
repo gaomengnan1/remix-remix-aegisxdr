@@ -318,8 +318,10 @@ export type NetworkL4Protocol = 'TCP' | 'UDP' | 'ICMP';
 
 export interface NetworkFlowRecord {
   id: string;
-  /** 完整时间，如 2026-12-08 13:18:04 */
+  /** 最近发现时间，如 2026-12-08 13:18:04 */
   timestamp: string;
+  /** 首次发现时间，如 2026-08-24 17:28:44（缺省时回退到 timestamp） */
+  firstSeen?: string;
   srcIp: string;
   srcPort: number;
   dstIp: string;

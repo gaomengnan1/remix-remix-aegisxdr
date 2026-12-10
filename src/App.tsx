@@ -21,7 +21,7 @@ import { WorkbenchView } from './components/views/WorkbenchView';
 import { AegisToastProvider } from './components/aegis/AegisToast';
 import { AuditLogProvider } from './context/AuditLogContext';
 import { IncidentProvider } from './context/IncidentContext';
-import { RiskDiscoveryProvider } from './context/RiskDiscoveryContext';
+import { RiskDiscoveryProvider, useRiskDiscovery } from './context/RiskDiscoveryContext';
 import { ThreatEngineProvider } from './context/ThreatEngineContext';
 import { NetworkGovernanceWorkbench } from './modules/network-governance';
 import { MENU_STRUCTURE, PrimaryMenuId, SecondaryMenuId } from './types/navigation';
@@ -75,6 +75,7 @@ export default function App() {
 }
 
 function AppShell() {
+  const { vulnIntelLayoutMode } = useRiskDiscovery();
   const prefersReducedMotion = useReducedMotion();
   const [activePrimaryId, setActivePrimaryId] = useState<PrimaryMenuId>('assets');
   const [lastDrawerPrimaryId, setLastDrawerPrimaryId] = useState<PrimaryMenuId>('assets');
@@ -331,6 +332,10 @@ function AppShell() {
 
           {/* Core Content Viewport scrolling smoothly underneath the frosted capsule */}
           {(() => {
+            const isViewportLockedPage =
+              activePrimaryId === 'risk' &&
+              (secondarySelectionByPrimary.risk || 'vuln-intel') === 'vuln-intel' &&
+              vulnIntelLayoutMode === 'legacy';
             const isWorkbenchPage = activePrimaryId === 'workbench';
             const isIncidentPage = activePrimaryId === 'incident';
             const assetsSubId = secondarySelectionByPrimary.assets || 'asset-list';
@@ -340,19 +345,31 @@ function AppShell() {
               activePrimaryId === 'assets' && assetsSubId === 'vuln-list';
             const isPolicyListPage =
               activePrimaryId === 'assets' && assetsSubId === 'policy-table';
+            const isNetworkTrafficPage =
+              activePrimaryId === 'assets' && assetsSubId === 'network-traffic';
             const isAssetsLedgerPage =
               isAssetListPage || isVulnListPage || isPolicyListPage;
             const isObjectsPage = activePrimaryId === 'objects';
             const isFillHeightPage =
+              isViewportLockedPage ||
               isWorkbenchPage ||
               isIncidentPage ||
               isAssetsLedgerPage ||
+              isNetworkTrafficPage ||
               isObjectsPage;
             return (
               <main
                 className={
                   isFillHeightPage
-                    ? 'flex-1 min-h-0 overflow-y-auto lg:overflow-hidden workspace-scroll flex flex-col px-6 lg:px-10 pb-4 pt-[86px]'
+                    ? `flex-1 min-h-0 overflow-y-auto lg:overflow-hidden workspace-scroll flex flex-col ${
+                        isNetworkTrafficPage
+                          ? 'px-4 lg:px-5 pb-3 pt-[82px]'
+                          : isIncidentPage || isAssetsLedgerPage || isObjectsPage
+                            ? 'px-6 lg:px-10 pb-4 pt-[86px]'
+                            : isWorkbenchPage
+                              ? 'px-6 lg:px-10 pb-4 pt-[86px]'
+                              : 'px-6 lg:px-10 pb-5 pt-[86px]'
+                      }`
                     : 'flex-1 min-h-0 overflow-y-auto workspace-scroll px-10 pb-10 pt-[90px]'
                 }
               >
