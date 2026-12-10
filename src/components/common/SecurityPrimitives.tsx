@@ -113,18 +113,32 @@ export function PageHeader({
   title,
   subtitle,
   actions,
+  compact = false,
 }: {
   title: string;
   subtitle: string;
   actions?: React.ReactNode;
+  compact?: boolean;
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4 pb-5 border-b border-slate-200/80 dark:border-slate-800">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white font-display">
+    <div
+      className={`flex flex-wrap items-end justify-between border-b border-slate-200/80 dark:border-slate-800 ${
+        compact ? 'gap-3 pb-3' : 'gap-4 pb-5'
+      }`}
+    >
+      <div className="min-w-0">
+        <h1
+          className={`font-semibold tracking-tight text-slate-900 dark:text-white font-display ${
+            compact ? 'text-xl leading-tight' : 'text-2xl'
+          }`}
+        >
           {title}
         </h1>
-        <p className="mt-1 text-[13px] text-slate-500 dark:text-slate-400">{subtitle}</p>
+        {subtitle && (
+          <p className={`text-slate-500 dark:text-slate-400 ${compact ? 'mt-0.5 text-xs' : 'mt-1 text-[13px]'}`}>
+            {subtitle}
+          </p>
+        )}
       </div>
       {actions && <div className="flex items-center gap-3 shrink-0">{actions}</div>}
     </div>

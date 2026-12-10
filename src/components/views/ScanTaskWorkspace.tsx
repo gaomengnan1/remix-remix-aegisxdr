@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Loader2,
   Play,
@@ -94,8 +96,11 @@ export function ScanTaskWorkspace({
     timersRef.current.push(id);
   };
 
-  // Layout variant (defaults to clean table)
-  const [layout, setLayout] = useState<ScanLayoutVariant>('table');
+  // 页面只保留左右分栏与标准表格，默认左右分栏
+  const [layout, setLayout] = useState<ScanLayoutVariant>('split');
+  const pageLayoutOptions = LAYOUT_OPTIONS.filter(
+    (opt) => opt.id === 'split' || opt.id === 'table',
+  ).sort((a, b) => Number(a.id !== 'split') - Number(b.id !== 'split'));
 
   // Task dataset & filters
   const scanTasks = externalTasks ?? contextScanTasks;
@@ -307,6 +312,22 @@ export function ScanTaskWorkspace({
     () => filteredTasks.slice((safePage - 1) * activePageSize, safePage * activePageSize),
     [filteredTasks, safePage, activePageSize]
   );
+
+  const splitPageSize = 6;
+  const splitTotalPages = Math.max(1, Math.ceil(filteredTasks.length / splitPageSize));
+  const splitSafePage = Math.min(page, splitTotalPages);
+  const splitPagedTasks = useMemo(
+    () =>
+      filteredTasks.slice((splitSafePage - 1) * splitPageSize, splitSafePage * splitPageSize),
+    [filteredTasks, splitSafePage],
+  );
+  const splitPageNumbers = useMemo(() => {
+    const width = 5;
+    let start = Math.max(1, splitSafePage - 2);
+    const end = Math.min(splitTotalPages, start + width - 1);
+    start = Math.max(1, end - width + 1);
+    return Array.from({ length: end - start + 1 }, (_, index) => start + index);
+  }, [splitSafePage, splitTotalPages]);
 
   const resetFilters = () => {
     setKeyword('');
@@ -716,7 +737,7 @@ export function ScanTaskWorkspace({
         aria-label="扫描任务展示方式"
         className="inline-flex items-center p-0.5 rounded-[10px] bg-slate-100/90 dark:bg-slate-900/75 border border-slate-200/80 dark:border-white/[0.08] shrink-0"
       >
-        {LAYOUT_OPTIONS.map((opt) => {
+        {pageLayoutOptions.map((opt) => {
           const Icon = opt.icon;
           const active = layout === opt.id;
           return (
@@ -786,61 +807,7 @@ export function ScanTaskWorkspace({
     ];
 
     return (
-      <div className={`relative z-20 ${GLASS_CARD_SURFACE}`}>
-        {/* 顶栏：简约下划线任务类型页签 + 统计 */}
-        <div className="px-4 border-b border-slate-200/80 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
-          <div
-            role="tablist"
-            aria-label="扫描任务类型页签"
-            className="flex items-center gap-6 overflow-x-auto no-scrollbar"
-          >
-            {typeTabs.map((tab) => {
-              const active = typeFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    setTypeFilter(tab.id);
-                    setPage(1);
-                  }}
-                  className={`relative inline-flex items-center gap-1.5 py-3 text-[13px] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:text-violet-700 ${
-                    active
-                      ? 'text-violet-700 dark:text-violet-300 font-semibold'
-                      : 'text-slate-500 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  {tab.running > 0 && (
-                    <Loader2 className="w-3 h-3 animate-spin text-violet-500 shrink-0" />
-                  )}
-                  <span
-                    className={`font-mono text-[11.5px] tabular-nums ${
-                      active
-                        ? 'text-violet-600/85 dark:text-violet-300/85 font-medium'
-                        : 'text-slate-400 dark:text-slate-500'
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                  {active && (
-                    <span className="absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-gradient-to-r from-violet-600 to-purple-500 dark:from-violet-400 dark:to-purple-400" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          <span className="text-[12px] text-slate-400 dark:text-slate-500 tabular-nums whitespace-nowrap py-2">
-            {hasActiveFilter
-              ? `已筛选 ${filteredTasks.length} / ${scanTasks.length} 条任务`
-              : `共 ${scanTasks.length} 条任务`}
-          </span>
-        </div>
-
-        {/* 筛选条：宽松搜索框 + 状态下拉 + 模式下拉 */}
+      <div className={`relative z-20 shrink-0 ${GLASS_CARD_SURFACE}`}>
         <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
             <HostAegisInput
@@ -905,6 +872,54 @@ export function ScanTaskWorkspace({
 
           <span className="hidden xl:inline-block text-[12px] text-slate-400 dark:text-slate-500 shrink-0">
             点击任务名称查看执行时间线、目标端口与扫描结果
+          </span>
+        </div>
+
+        <div className="px-4 pb-3 flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="group"
+            aria-label="按任务类型筛选"
+            className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-[10px] bg-slate-100/90 dark:bg-slate-900/75 border border-slate-200/80 dark:border-white/[0.08]"
+          >
+            {typeTabs.map((tab) => {
+              const active = typeFilter === tab.id;
+              const Icon = tab.id === 'all' ? undefined : SCAN_CATEGORIES.find((cat) => cat.id === tab.id)?.icon;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setTypeFilter(tab.id);
+                    setPage(1);
+                  }}
+                  className={`h-7 px-2.5 rounded-[8px] inline-flex items-center gap-1.5 text-[12px] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 ${
+                    active
+                      ? 'bg-white dark:bg-[#1E293B] text-violet-700 dark:text-violet-300 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/25 dark:ring-violet-400/35'
+                      : 'text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                >
+                  {Icon && <Icon className="w-3.5 h-3.5 shrink-0" />}
+                  {tab.running > 0 && (
+                    <Loader2 className="w-3 h-3 animate-spin text-violet-500 shrink-0" />
+                  )}
+                  <span>{tab.label}</span>
+                  <span
+                    className={`font-mono text-[11px] tabular-nums ${
+                      active ? 'text-violet-600/80 dark:text-violet-300/80' : 'text-slate-400 dark:text-slate-500'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <span className="text-[12px] text-slate-400 dark:text-slate-500 tabular-nums whitespace-nowrap">
+            {hasActiveFilter
+              ? `已筛选 ${filteredTasks.length} / ${scanTasks.length} 条任务`
+              : `共 ${scanTasks.length} 条任务`}
           </span>
         </div>
       </div>
@@ -1077,21 +1092,21 @@ export function ScanTaskWorkspace({
     }
 
     return (
-      <div className="space-y-3.5">
+      <div className={isRefined ? 'flex-1 min-h-0 flex flex-col gap-2.5' : 'space-y-3.5'}>
         <div
           className={
             isRefined
-              ? `${GLASS_CARD_SURFACE} overflow-hidden`
+              ? `${GLASS_CARD_SURFACE} flex-1 min-h-0 flex flex-col overflow-hidden`
               : 'rounded-[var(--r-lg)] border border-[var(--c-border)] bg-[var(--c-bg-card)] overflow-hidden'
           }
         >
-          <div className="overflow-x-auto">
+          <div className={isRefined ? 'flex-1 min-h-0 overflow-auto workspace-scroll' : 'overflow-x-auto'}>
             <table className={`w-full text-left border-collapse ${minWidthClass}`}>
-              <thead>
+              <thead className={isRefined ? 'sticky top-0 z-10' : undefined}>
                 <tr
                   className={
                     isRefined
-                      ? 'border-b border-slate-200/80 dark:border-white/[0.07] bg-slate-50/75 dark:bg-white/[0.02] text-[12px] text-slate-500 dark:text-slate-400'
+                      ? 'sticky top-0 border-b border-slate-200/80 dark:border-white/[0.07] bg-slate-50/95 dark:bg-[#1A2438] text-[12px] text-slate-500 dark:text-slate-400'
                       : 'border-b border-[var(--c-border)] bg-[var(--c-table-head)] text-[12px] font-medium text-[var(--c-text-muted)]'
                   }
                 >
@@ -1141,7 +1156,7 @@ export function ScanTaskWorkspace({
                             : 'group hover:bg-[var(--c-bg-hover)]/65 transition-colors'
                         }
                       >
-                        <td className="px-4 py-3.5 align-middle max-w-[290px]">
+                        <td className="px-4 py-2.5 align-middle max-w-[290px]">
                           <button
                             type="button"
                             title={task.name}
@@ -1170,9 +1185,9 @@ export function ScanTaskWorkspace({
                           )}
                         </td>
 
-                        <td className="px-3 py-3.5 align-middle">{renderTaskTypeBadge(task.tab)}</td>
+                        <td className="px-3 py-2.5 align-middle">{renderTaskTypeBadge(task.tab)}</td>
 
-                        <td className="px-3 py-3.5 align-middle">
+                        <td className="px-3 py-2.5 align-middle">
                           <div className="inline-flex items-center gap-1.5 max-w-[180px]">
                             <span
                               title={copyPayload}
@@ -1195,11 +1210,11 @@ export function ScanTaskWorkspace({
                           </div>
                         </td>
 
-                        <td className="px-3 py-3.5 align-middle text-right font-mono text-[12px] tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                        <td className="px-3 py-2.5 align-middle text-right font-mono text-[12px] tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
                           {task.portCount} 个
                         </td>
 
-                        <td className="px-3 py-3.5 align-middle whitespace-nowrap">
+                        <td className="px-3 py-2.5 align-middle whitespace-nowrap">
                           <div className="flex flex-col items-start gap-0.5">
                             <ScheduleModeText
                               mode={task.scheduleMode}
@@ -1216,15 +1231,15 @@ export function ScanTaskWorkspace({
                           </div>
                         </td>
 
-                        <td className="px-3 py-3.5 align-middle whitespace-nowrap">
+                        <td className="px-3 py-2.5 align-middle whitespace-nowrap">
                           {renderDerivedStatusCell(task)}
                         </td>
 
-                        <td className="px-3 py-3.5 align-middle font-mono text-[11.5px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        <td className="px-3 py-2.5 align-middle font-mono text-[11.5px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
                           {task.createdAt}
                         </td>
 
-                        <td className="px-4 py-3.5 align-middle text-right whitespace-nowrap">
+                        <td className="px-4 py-2.5 align-middle text-right whitespace-nowrap">
                           <div className="inline-flex items-center justify-end gap-1">
                             {isRefined ? (
                               <button
@@ -1338,7 +1353,7 @@ export function ScanTaskWorkspace({
           aria-label="切换页面布局"
           className="inline-flex items-center p-0.5 rounded-[var(--r-md)] border border-[var(--c-border)] bg-[var(--c-bg-hover)]/60"
         >
-          {LAYOUT_OPTIONS.map((opt) => {
+          {pageLayoutOptions.map((opt) => {
             const Icon = opt.icon;
             const active = layout === opt.id;
             return (
@@ -1377,7 +1392,7 @@ export function ScanTaskWorkspace({
     <div
       className={
         isRefined
-          ? 'space-y-4'
+          ? 'flex-1 min-h-0 flex flex-col gap-3'
           : 'rounded-2xl bg-white/92 dark:bg-[#172136]/80 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] p-5 shadow-sm space-y-4'
       }
     >
@@ -1388,6 +1403,7 @@ export function ScanTaskWorkspace({
             title={pageTitle}
             subtitle={pageSubtitle ?? ''}
             actions={refinedHeaderActions}
+            compact
           />
         ) : (
           <div className="flex justify-end">{refinedHeaderActions}</div>
@@ -1398,7 +1414,7 @@ export function ScanTaskWorkspace({
 
       {/* VIEW 1 (DEFAULT): CLEAN FLAT TABLE */}
       {layout === 'table' && (
-        <div className="space-y-3.5">
+        <div className={isRefined ? 'flex-1 min-h-0 flex flex-col min-w-0' : 'space-y-3.5'}>
           {!isRefined && renderClassicHeader()}
           {!isRefined && renderClassicFilterBar()}
           {renderCleanTable('min-w-[980px]')}
@@ -1520,22 +1536,28 @@ export function ScanTaskWorkspace({
 
       {/* VIEW 3: MASTER-DETAIL SPLIT VIEW */}
       {layout === 'split' && (
-        <div className="space-y-3.5">
+        <div className={isRefined ? 'flex-1 min-h-0 flex flex-col min-w-0' : 'space-y-3.5'}>
           {!isRefined && renderClassicHeader()}
           {!isRefined && renderClassicFilterBar()}
 
-          <div className="grid grid-cols-1 lg:grid-cols-[336px_1fr] gap-4 items-start">
+          <div
+            className={
+              isRefined
+                ? 'flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[400px_minmax(0,1fr)] gap-3'
+                : 'grid grid-cols-1 lg:grid-cols-[336px_1fr] gap-4 items-start'
+            }
+          >
             <div
               className={
                 isRefined
-                  ? `${GLASS_CARD_SURFACE} overflow-hidden`
+                  ? `${GLASS_CARD_SURFACE} flex flex-col min-h-0 overflow-hidden`
                   : 'rounded-[var(--r-lg)] border border-[var(--c-border)] bg-[var(--c-bg-card)] overflow-hidden'
               }
             >
               <div
                 className={
                   isRefined
-                    ? 'px-3.5 py-2.5 border-b border-slate-200/80 dark:border-white/[0.08] bg-slate-50/75 dark:bg-white/[0.03] flex items-center justify-between text-[12px]'
+                    ? 'shrink-0 px-3.5 py-2 border-b border-slate-200/80 dark:border-white/[0.08] bg-slate-50/75 dark:bg-white/[0.03] flex items-center justify-between text-[12px]'
                     : 'px-3.5 py-2.5 border-b border-[var(--c-border)] bg-[var(--c-table-head)] flex items-center justify-between text-[12px]'
                 }
               >
@@ -1550,8 +1572,15 @@ export function ScanTaskWorkspace({
               {filteredTasks.length === 0 ? (
                 <div className="p-4">{renderTabEmptyState('sm', 'plain')}</div>
               ) : (
-                <div className="divide-y divide-slate-200/65 dark:divide-white/[0.06] max-h-[600px] overflow-y-auto">
-                  {filteredTasks.map((task) => {
+                <>
+                <div
+                  className={
+                    isRefined
+                      ? 'flex-1 min-h-0 overflow-y-auto workspace-scroll divide-y divide-slate-200/65 dark:divide-white/[0.06]'
+                      : 'divide-y divide-slate-200/65 dark:divide-white/[0.06] max-h-[600px] overflow-y-auto'
+                  }
+                >
+                  {(isRefined ? splitPagedTasks : filteredTasks).map((task) => {
                     const isSelected = selectedTask?.id === task.id;
                     const derivedStatus = deriveTaskStatus(task.subTasks);
                     const runningSub = task.subTasks.find((s) => s.status === 'running');
@@ -1571,16 +1600,16 @@ export function ScanTaskWorkspace({
                             resetDetailLocalStates();
                           }
                         }}
-                        className={`p-3.5 transition-colors cursor-pointer ${
+                        className={`px-3.5 py-3.5 transition-colors cursor-pointer ${
                           isSelected
-                            ? 'bg-violet-50/80 dark:bg-violet-500/12 border-l-2 border-l-violet-500'
-                            : 'hover:bg-slate-50/75 dark:hover:bg-white/[0.03]'
+                            ? 'bg-violet-500/[0.08] dark:bg-violet-500/14 border-l-2 border-l-violet-500'
+                            : 'border-l-2 border-l-transparent hover:bg-slate-50/75 dark:hover:bg-white/[0.03]'
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center justify-between gap-2 min-w-0">
                           <div
                             title={task.name}
-                            className={`text-[13px] font-medium leading-snug truncate ${
+                            className={`min-w-0 text-[13px] font-medium leading-5 truncate ${
                               isSelected
                                 ? 'text-violet-700 dark:text-violet-300'
                                 : 'text-slate-900 dark:text-white'
@@ -1594,45 +1623,90 @@ export function ScanTaskWorkspace({
                           />
                         </div>
 
-                        <div className="mt-1.5 flex items-center gap-1.5">
+                        <div className="mt-2.5 flex items-center gap-1.5 min-w-0 text-[12px] leading-5 text-slate-400 dark:text-slate-500">
                           {renderTaskTypeBadge(task.tab)}
-                          {task.engine && (
-                            <span className="font-mono text-[10.5px] text-violet-600/85 dark:text-violet-300/85">
-                              {task.engine}
-                            </span>
-                          )}
-                        </div>
-
-                        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11.5px] text-slate-400 font-mono tabular-nums">
-                          <span className="text-slate-600 dark:text-slate-300 truncate max-w-[140px]">
+                          <span
+                            title={task.target}
+                            className="font-mono text-slate-600 dark:text-slate-300 truncate"
+                          >
                             {task.target}
                           </span>
-                          <span aria-hidden="true">·</span>
-                          <span>{task.portCount} 个端口</span>
-                          <span aria-hidden="true">·</span>
+                          <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                            ·
+                          </span>
+                          <span className="font-mono tabular-nums whitespace-nowrap">
+                            {task.portCount} 端口
+                          </span>
+                          <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                            ·
+                          </span>
                           <ScheduleModeText mode={task.scheduleMode} summary={task.scheduleSummary} />
-                        </div>
-
-                        <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-slate-400 font-mono tabular-nums">
-                          <span>{task.createdAt}</span>
-                          <span>{task.subTasks.length} 次执行</span>
+                          <span className="ml-auto font-mono tabular-nums whitespace-nowrap">
+                            {task.subTasks.length} 次
+                          </span>
                         </div>
                       </div>
                     );
                   })}
                 </div>
+                {isRefined && (
+                  <div className="shrink-0 h-10 px-2.5 border-t border-slate-200/80 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.02] flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] tabular-nums text-slate-400 whitespace-nowrap">
+                      {(splitSafePage - 1) * splitPageSize + 1}–
+                      {Math.min(splitSafePage * splitPageSize, filteredTasks.length)}
+                      <span className="text-slate-300 dark:text-slate-600"> / </span>
+                      {filteredTasks.length}
+                    </span>
+                    <div className="inline-flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        aria-label="上一页"
+                        disabled={splitSafePage <= 1}
+                        onClick={() => setPage(splitSafePage - 1)}
+                        className="h-7 w-7 inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-white dark:hover:bg-white/[0.06] disabled:opacity-35 disabled:hover:bg-transparent cursor-pointer"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+                      {splitPageNumbers.map((pageNo) => (
+                        <button
+                          key={pageNo}
+                          type="button"
+                          aria-current={pageNo === splitSafePage ? 'page' : undefined}
+                          onClick={() => setPage(pageNo)}
+                          className={`h-7 min-w-7 px-1.5 rounded-lg font-mono text-[11px] tabular-nums cursor-pointer ${
+                            pageNo === splitSafePage
+                              ? 'bg-white dark:bg-[#1E293B] text-violet-700 dark:text-violet-300 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/25'
+                              : 'text-slate-500 hover:bg-white/80 dark:hover:bg-white/[0.06]'
+                          }`}
+                        >
+                          {pageNo}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        aria-label="下一页"
+                        disabled={splitSafePage >= splitTotalPages}
+                        onClick={() => setPage(splitSafePage + 1)}
+                        className="h-7 w-7 inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-white dark:hover:bg-white/[0.06] disabled:opacity-35 disabled:hover:bg-transparent cursor-pointer"
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+                </>
               )}
             </div>
 
             <div
               className={
                 isRefined
-                  ? `${GLASS_CARD_SURFACE} overflow-hidden min-h-[480px]`
+                  ? `${GLASS_CARD_SURFACE} flex flex-col min-h-0 overflow-hidden`
                   : 'rounded-[var(--r-lg)] border border-[var(--c-border)] bg-[var(--c-bg-card)] overflow-hidden min-h-[480px]'
               }
             >
               {!selectedTask ? (
-                <div className="min-h-[480px] flex items-center justify-center p-6">
+                <div className="flex-1 min-h-0 flex items-center justify-center p-6">
                   <HostAegisEmptyState
                     variant="glass"
                     title="暂无可查看的扫描任务详情"
@@ -1644,8 +1718,8 @@ export function ScanTaskWorkspace({
                   />
                 </div>
               ) : (
-                <div>
-                  <div className="px-5 py-4 border-b border-slate-200/80 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
+                <div className={isRefined ? 'flex flex-col min-h-0 flex-1' : undefined}>
+                  <div className="px-4 py-3 border-b border-slate-200/80 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-3 shrink-0">
                     <div className="min-w-0 space-y-1">
                       <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white truncate">
                         {selectedTask.name}
@@ -1701,7 +1775,9 @@ export function ScanTaskWorkspace({
                       </HostAegisButton>
                     </div>
                   </div>
-                  <div>{renderTaskDetailContent(selectedTask)}</div>
+                  <div className={isRefined ? 'flex-1 min-h-0 overflow-y-auto workspace-scroll' : undefined}>
+                    {renderTaskDetailContent(selectedTask)}
+                  </div>
                 </div>
               )}
             </div>
