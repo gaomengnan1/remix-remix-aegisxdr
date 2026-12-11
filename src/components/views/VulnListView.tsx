@@ -1,23 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
-  Clock3,
   Copy,
   Download,
+  FileImage,
+  FileText,
   Flame,
   MinusCircle,
   MoreHorizontal,
+  Paperclip,
   Plus,
-  ScanSearch,
   Search,
-  Ban,
-  Bell,
-  CircleCheck,
-  Minus,
   ShieldAlert,
-  ShieldCheck,
   Trash2,
   Upload,
+  X,
   XCircle,
 } from 'lucide-react';
 import { VulnLevel } from '../common/SecurityPrimitives';
@@ -36,37 +33,26 @@ import {
   AegisToastTone,
   AegisToastViewport,
 } from '../ui';
+import { useRiskDiscovery } from '../../context/RiskDiscoveryContext';
+import { RiskStatus, VulnAttachment, VulnerabilityRecord } from '../../types/aegis';
 import {
-  AssetVulnEditStatus,
-  useRiskDiscovery,
-} from '../../context/RiskDiscoveryContext';
-import {
-  DeployedRuleAction,
-  RiskStatus,
-  VulnerabilityRecord,
-} from '../../types/aegis';
+  ALLOWED_ATTACHMENT_ACCEPT,
+  formatFileSize,
+  normalizeVulnStatus,
+  readVulnAttachmentFiles,
+  toVulnLevel,
+  VULN_PROTOCOL_OPTIONS,
+  VULN_STATUS_LABEL,
+  VULN_STATUS_OPTIONS,
+  VULN_TYPE_PRESETS,
+  VulnDetailDrawer,
+  VulnLevelBadge,
+  VulnStatusBadge,
+  VulnStatusValue,
+} from './VulnDetailDrawer';
 
-type StatusFilter = 'all' | AssetVulnEditStatus;
+type StatusFilter = 'all' | VulnStatusValue;
 type LevelFilter = 'all' | VulnLevel;
-
-const STATUS_LABEL: Record<AssetVulnEditStatus, string> = {
-  unfixed: '未修复',
-  fixed: '已修复',
-  contained: '已收敛',
-  ignored: '忽略',
-};
-
-const STATUS_MENU_OPTIONS: { value: AssetVulnEditStatus; label: string }[] = [
-  { value: 'unfixed', label: '未修复' },
-  { value: 'contained', label: '已收敛' },
-  { value: 'ignored', label: '忽略' },
-  { value: 'fixed', label: '已修复' },
-];
-
-function isStatusChecked(rowStatus: RiskStatus, target: AssetVulnEditStatus): boolean {
-  if (target === 'unfixed') return rowStatus === 'unfixed' || rowStatus === 'pending';
-  return rowStatus === target;
-}
 
 const LEVEL_FILTER_OPTIONS: { value: LevelFilter; label: string }[] = [
   { value: 'all', label: '全部等级' },
@@ -85,259 +71,40 @@ const ADD_LEVEL_OPTIONS: { value: VulnLevel; label: string }[] = [
   { value: 'low', label: '低危' },
 ];
 
-function toVulnLevel(row: VulnerabilityRecord): VulnLevel {
-  if (row.severity === 'critical' && row.priority === 'urgent') return 'key-vuln';
-  if (row.severity === 'critical') return 'urgent';
-  return row.severity;
+const ADD_VULN_TYPE_OPTIONS = [
+  { value: '', label: '请选择漏洞类型' },
+  ...VULN_TYPE_PRESETS.map((t) => ({ value: t, label: t })),
+];
+
+const QUICK_TAG_PRESETS = ['互联网暴露', '核心资产', '弱口令', '待复测', '需虚拟补丁'];
+
+function getCurrentLocalDateTime(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(
+    now.getHours()
+  )}:${pad(now.getMinutes())}`;
 }
 
 function matchesStatusFilter(status: RiskStatus, filter: StatusFilter): boolean {
   if (filter === 'all') return true;
-  if (filter === 'unfixed') return status === 'unfixed' || status === 'pending';
-  return status === filter;
+  return normalizeVulnStatus(status) === filter;
 }
 
 function primaryPort(ports: string[]): string {
   return ports[0] || '-';
 }
 
-/**
- * 风险等级：信号强度样式
- * 5 格递增亮起，颜色随危险度递进
- */
-function RiskLevelBadge({ level }: { level: VulnLevel }) {
-  const map: Record<
-    VulnLevel,
-    {
-      label: string;
-      bars: number;
-      text: string;
-      on: string;
-      off: string;
-      shell: string;
-    }
-  > = {
-    low: {
-      label: '低危',
-      bars: 1,
-      text: 'text-slate-600 dark:text-slate-300',
-      on: 'bg-slate-400 dark:bg-slate-400',
-      off: 'bg-slate-200/90 dark:bg-white/[0.10]',
-      shell: 'bg-slate-50/90 dark:bg-white/[0.04]',
-    },
-    medium: {
-      label: '中危',
-      bars: 2,
-      text: 'text-sky-700 dark:text-sky-300',
-      on: 'bg-sky-500',
-      off: 'bg-sky-200/70 dark:bg-sky-500/15',
-      shell: 'bg-sky-50/90 dark:bg-sky-500/[0.08]',
-    },
-    high: {
-      label: '高危',
-      bars: 3,
-      text: 'text-amber-700 dark:text-amber-300',
-      on: 'bg-amber-500',
-      off: 'bg-amber-200/70 dark:bg-amber-500/15',
-      shell: 'bg-amber-50/90 dark:bg-amber-500/[0.08]',
-    },
-    urgent: {
-      label: '紧急',
-      bars: 4,
-      text: 'text-orange-700 dark:text-orange-300',
-      on: 'bg-orange-500',
-      off: 'bg-orange-200/70 dark:bg-orange-500/15',
-      shell: 'bg-orange-50/90 dark:bg-orange-500/[0.08]',
-    },
-    'key-vuln': {
-      label: '关键漏洞',
-      bars: 5,
-      text: 'text-rose-700 dark:text-rose-300',
-      on: 'bg-rose-500',
-      off: 'bg-rose-200/70 dark:bg-rose-500/15',
-      shell: 'bg-rose-50/90 dark:bg-rose-500/[0.08]',
-    },
-  };
-  const cfg = map[level];
-  const heights = [6, 8, 10, 12, 14];
-
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 h-[22px] pl-1.5 pr-2 rounded-md whitespace-nowrap ${cfg.shell}`}
-      title={cfg.label}
-    >
-      <span className="inline-flex items-end gap-[2px] h-[14px]" aria-hidden>
-        {heights.map((h, idx) => {
-          const lit = idx < cfg.bars;
-          return (
-            <span
-              key={idx}
-              className={`w-[3px] rounded-[1px] transition-colors ${lit ? cfg.on : cfg.off} ${
-                lit && level === 'key-vuln'
-                  ? 'shadow-[0_0_5px_rgba(244,63,94,0.45)]'
-                  : lit && level === 'urgent'
-                    ? 'shadow-[0_0_5px_rgba(249,115,22,0.35)]'
-                    : ''
-              }`}
-              style={{ height: h }}
-            />
-          );
-        })}
-      </span>
-      <span className={`text-[11px] font-semibold tracking-tight leading-none ${cfg.text}`}>
-        {cfg.label}
-      </span>
-    </span>
-  );
-}
-
-/**
- * 风险状态：线框胶囊 + 语义图标
- * 与等级「色块」形成对比：状态偏流程、轻量可读
- */
-function RiskStatusBadge({ status }: { status: RiskStatus }) {
-  const map: Record<
-    RiskStatus,
-    {
-      label: string;
-      icon: React.ComponentType<{ className?: string }>;
-      shell: string;
-      iconCls: string;
-    }
-  > = {
-    unfixed: {
-      label: '未修复',
-      icon: XCircle,
-      shell:
-        'bg-white text-rose-700 ring-1 ring-inset ring-rose-200/90 dark:bg-transparent dark:text-rose-300 dark:ring-rose-500/35',
-      iconCls: 'text-rose-500 dark:text-rose-400',
-    },
-    pending: {
-      label: '待验证',
-      icon: Clock3,
-      shell:
-        'bg-white text-amber-700 ring-1 ring-inset ring-amber-200/90 dark:bg-transparent dark:text-amber-300 dark:ring-amber-500/35',
-      iconCls: 'text-amber-500 dark:text-amber-400',
-    },
-    fixed: {
-      label: '已修复',
-      icon: CheckCircle2,
-      shell:
-        'bg-white text-emerald-700 ring-1 ring-inset ring-emerald-200/90 dark:bg-transparent dark:text-emerald-300 dark:ring-emerald-500/35',
-      iconCls: 'text-emerald-500 dark:text-emerald-400',
-    },
-    contained: {
-      label: '已收敛',
-      icon: ShieldCheck,
-      shell:
-        'bg-white text-teal-700 ring-1 ring-inset ring-teal-200/90 dark:bg-transparent dark:text-teal-300 dark:ring-teal-500/35',
-      iconCls: 'text-teal-500 dark:text-teal-400',
-    },
-    ignored: {
-      label: '已忽略',
-      icon: MinusCircle,
-      shell:
-        'bg-white text-slate-600 ring-1 ring-inset ring-slate-200/90 dark:bg-transparent dark:text-slate-300 dark:ring-white/15',
-      iconCls: 'text-slate-400 dark:text-slate-500',
-    },
-  };
-  const cfg = map[status];
-  const Icon = cfg.icon;
-  return (
-    <span
-      className={`inline-flex items-center gap-1 h-[22px] px-1.5 rounded-full whitespace-nowrap ${cfg.shell}`}
-    >
-      <Icon className={`w-3 h-3 shrink-0 ${cfg.iconCls}`} />
-      <span className="text-[11px] font-medium tracking-tight leading-none">{cfg.label}</span>
-    </span>
-  );
-}
-
-const DEPLOYED_RULE_ACTION_META: Record<
-  DeployedRuleAction,
-  {
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-    shell: string;
-  }
-> = {
-  ALERT: {
-    label: '告警',
-    icon: Bell,
-    shell:
-      'bg-[#FFF7E6] text-[#D46B08] border-[#FFD591]/80 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-400/25',
-  },
-  BLOCK: {
-    label: '阻断',
-    icon: Ban,
-    shell:
-      'bg-[#FFF1F0] text-[#CF1322] border-[#FFA39E]/80 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25',
-  },
-  PASS: {
-    label: '允许',
-    icon: CircleCheck,
-    shell:
-      'bg-[#F6FFED] text-[#389E0D] border-[#B7EB8F]/80 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25',
-  },
-};
-
-/** 规则类型：空值表示未下发规则 */
-function DeployedRuleActionBadge({
-  action,
-}: {
-  action?: DeployedRuleAction | null;
-}) {
-  if (!action) {
-    return (
-      <span
-        title="未下发威胁检测规则"
-        className="inline-flex items-center gap-1 h-6 px-2 rounded-full border whitespace-nowrap bg-slate-100/90 text-slate-500 border-slate-200/90 dark:bg-white/[0.06] dark:text-slate-400 dark:border-white/10"
-      >
-        <Minus className="w-3 h-3 shrink-0 opacity-70" />
-        <span className="text-[12px] font-medium leading-none">未下发</span>
-      </span>
-    );
-  }
-  const cfg = DEPLOYED_RULE_ACTION_META[action];
-  const Icon = cfg.icon;
-  return (
-    <span
-      title={`规则类型：${cfg.label}`}
-      className={`inline-flex items-center gap-1 h-6 px-2 rounded-full border whitespace-nowrap ${cfg.shell}`}
-    >
-      <Icon className="w-3 h-3 shrink-0" />
-      <span className="text-[12px] font-medium leading-none">{cfg.label}</span>
-    </span>
-  );
-}
-
-function DetailField({
-  label,
-  value,
-  mono = false,
-}: {
-  label: string;
-  value: React.ReactNode;
-  mono?: boolean;
-}) {
-  return (
-    <div className="px-4 py-2.5 flex items-start justify-between gap-4">
-      <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap pt-0.5">
-        {label}
-      </span>
-      <span
-        className={`text-[13px] text-slate-900 dark:text-slate-100 text-right break-all ${
-          mono ? 'font-mono tabular-nums' : ''
-        }`}
-      >
-        {value}
-      </span>
-    </div>
-  );
-}
-
 export function VulnListView() {
-  const { vulnRecords, updateVulnStatus, addVulnRecord, deleteVulnRecords } = useRiskDiscovery();
+  const {
+    vulnRecords,
+    intelList,
+    updateVulnStatus,
+    addVulnRecord,
+    addVulnAttachments,
+    removeVulnAttachment,
+    deleteVulnRecords,
+  } = useRiskDiscovery();
 
   const [nameQuery, setNameQuery] = useState('');
   const [ipQuery, setIpQuery] = useState('');
@@ -360,14 +127,25 @@ export function VulnListView() {
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const batchStatusRef = useRef<HTMLDivElement>(null);
   const importFileRef = useRef<HTMLInputElement>(null);
+  const addAttachmentInputRef = useRef<HTMLInputElement>(null);
 
+  // 手动添加漏洞表单状态（14 个完整字段）
   const [addOpen, setAddOpen] = useState(false);
   const [addTitle, setAddTitle] = useState('');
-  const [addCve, setAddCve] = useState('');
   const [addIp, setAddIp] = useState('');
   const [addPorts, setAddPorts] = useState('');
+  const [addCve, setAddCve] = useState('');
   const [addLevel, setAddLevel] = useState<VulnLevel>('high');
+  const [addVulnType, setAddVulnType] = useState('');
+  const [addStatus, setAddStatus] = useState<VulnStatusValue>('unfixed');
+  const [addProtocol, setAddProtocol] = useState('');
+  const [addTags, setAddTags] = useState<string[]>([]);
+  const [addTagInput, setAddTagInput] = useState('');
+  const [addDiscoveredAt, setAddDiscoveredAt] = useState('');
+  const [addFixedAt, setAddFixedAt] = useState('');
   const [addSummary, setAddSummary] = useState('');
+  const [addMitigation, setAddMitigation] = useState('');
+  const [addAttachments, setAddAttachments] = useState<VulnAttachment[]>([]);
   const [addError, setAddError] = useState<string | null>(null);
 
   const [toasts, setToasts] = useState<AegisToastItem[]>([]);
@@ -414,17 +192,16 @@ export function VulnListView() {
   const kpiStats = useMemo(() => {
     let unfixed = 0;
     let fixed = 0;
-    let contained = 0;
     let ignored = 0;
     let keySignal = 0;
     let urgent = 0;
     let high = 0;
 
     vulnRecords.forEach((row) => {
-      if (row.status === 'unfixed' || row.status === 'pending') unfixed += 1;
-      else if (row.status === 'fixed') fixed += 1;
-      else if (row.status === 'contained') contained += 1;
-      else if (row.status === 'ignored') ignored += 1;
+      const normalized = normalizeVulnStatus(row.status);
+      if (normalized === 'unfixed') unfixed += 1;
+      else if (normalized === 'fixed') fixed += 1;
+      else ignored += 1;
 
       const level = toVulnLevel(row);
       if (level === 'key-vuln') keySignal += 1;
@@ -436,9 +213,7 @@ export function VulnListView() {
       total: vulnRecords.length,
       unfixed,
       fixed,
-      contained,
       ignored,
-      closed: fixed + contained,
       keySignal,
       urgent,
       high,
@@ -455,7 +230,7 @@ export function VulnListView() {
       if (!matchesStatusFilter(row.status, statusFilter)) return false;
       if (levelFilter !== 'all' && toVulnLevel(row) !== levelFilter) return false;
       if (nameQ) {
-        const blob = `${row.title} ${row.cveId}`.toLowerCase();
+        const blob = `${row.title} ${row.cveId} ${row.vulnType ?? ''}`.toLowerCase();
         if (!blob.includes(nameQ)) return false;
       }
       if (ipQ && !row.assetIp.toLowerCase().includes(ipQ)) return false;
@@ -511,13 +286,13 @@ export function VulnListView() {
     );
   };
 
-  const applyStatus = (ids: string[], nextStatus: AssetVulnEditStatus) => {
+  const applyStatus = (ids: string[], nextStatus: VulnStatusValue) => {
     if (ids.length === 0) return;
     updateVulnStatus(ids, nextStatus);
     pushToast(
       'success',
       ids.length > 1 ? `已批量更新 ${ids.length} 条漏洞状态` : '漏洞状态已更新',
-      STATUS_LABEL[nextStatus]
+      VULN_STATUS_LABEL[nextStatus]
     );
     setSelectedIds((prev) => prev.filter((id) => !ids.includes(id)));
     setBatchStatusOpen(false);
@@ -546,11 +321,14 @@ export function VulnListView() {
       cveId: r.cveId,
       assetIp: r.assetIp,
       ports: r.ports,
-      severity: r.severity,
+      protocol: r.protocol,
+      vulnType: r.vulnType,
       level: toVulnLevel(r),
-      status: r.status,
+      status: VULN_STATUS_LABEL[normalizeVulnStatus(r.status)],
       discoveredAt: r.discoveredAt,
-      owner: r.owner,
+      fixedAt: r.fixedAt,
+      tags: r.tags,
+      mitigation: r.mitigation,
       summary: r.summary,
     }));
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
@@ -589,13 +367,44 @@ export function VulnListView() {
 
   const openAddModal = () => {
     setAddTitle('');
-    setAddCve('');
     setAddIp('');
     setAddPorts('');
+    setAddCve('');
     setAddLevel('high');
+    setAddVulnType('');
+    setAddStatus('unfixed');
+    setAddProtocol('');
+    setAddTags([]);
+    setAddTagInput('');
+    setAddDiscoveredAt(getCurrentLocalDateTime());
+    setAddFixedAt('');
     setAddSummary('');
+    setAddMitigation('');
+    setAddAttachments([]);
     setAddError(null);
     setAddOpen(true);
+  };
+
+  const commitAddTag = (raw: string) => {
+    const clean = raw.trim();
+    if (!clean) return;
+    setAddTags((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
+    setAddTagInput('');
+  };
+
+  const handleAddFormFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const { accepted, rejectedNames } = await readVulnAttachmentFiles(files);
+    if (accepted.length > 0) {
+      setAddAttachments((prev) => [...prev, ...accepted]);
+    }
+    if (rejectedNames.length > 0) {
+      pushToast(
+        'warning',
+        '部分文件格式不支持',
+        `仅支持 Word(.doc/.docx)、PDF、PNG、JPG，已忽略：${rejectedNames.join('、')}`
+      );
+    }
   };
 
   const submitAdd = () => {
@@ -607,18 +416,34 @@ export function VulnListView() {
       setAddError('请填写资产 IP');
       return;
     }
-    const port = addPorts.trim().split(/[,，\s]+/).filter(Boolean)[0];
+    const parsedPorts = addPorts
+      .trim()
+      .split(/[,，\s]+/)
+      .filter(Boolean);
+    const pendingTag = addTagInput.trim();
+    const finalTags = pendingTag
+      ? Array.from(new Set([...addTags, pendingTag]))
+      : addTags;
+
     const record = addVulnRecord({
       title: addTitle,
       cveId: addCve,
       assetIp: addIp,
-      ports: port ? [port] : [],
+      ports: parsedPorts,
       severity:
         addLevel === 'key-vuln' || addLevel === 'urgent'
           ? 'critical'
           : (addLevel as 'high' | 'medium' | 'low'),
       asKeyVuln: addLevel === 'key-vuln',
+      vulnType: addVulnType || undefined,
+      status: addStatus,
+      protocol: addProtocol || undefined,
+      tags: finalTags,
+      discoveredAt: addDiscoveredAt || undefined,
+      fixedAt: addFixedAt || undefined,
       summary: addSummary,
+      mitigation: addMitigation || undefined,
+      attachments: addAttachments,
     });
     setAddOpen(false);
     setPage(1);
@@ -638,8 +463,7 @@ export function VulnListView() {
     () => [
       {
         key: 'riskInfo',
-        header: '风险信息',
-        // 弹性主列：占满剩余空间；其它列定宽贴合内容
+        header: '漏洞信息',
         widthClass: 'w-[40%]',
         render: (row) => (
           <div className="min-w-0 pr-3">
@@ -649,12 +473,19 @@ export function VulnListView() {
             >
               {row.title}
             </p>
-            <p
-              title={row.cveId}
-              className="mt-1 font-mono text-[11px] tabular-nums text-violet-600 dark:text-violet-300/90 truncate"
-            >
-              {row.cveId}
-            </p>
+            <div className="mt-1 flex items-center gap-2 min-w-0">
+              <span
+                title={row.cveId}
+                className="font-mono text-[11px] tabular-nums text-violet-600 dark:text-violet-300/90 truncate"
+              >
+                {row.cveId}
+              </span>
+              {row.vulnType ? (
+                <span className="inline-flex items-center px-1.5 py-[1px] rounded text-[10.5px] font-medium bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-300 shrink-0">
+                  {row.vulnType}
+                </span>
+              ) : null}
+            </div>
           </div>
         ),
       },
@@ -688,26 +519,20 @@ export function VulnListView() {
       },
       {
         key: 'level',
-        header: '风险等级',
+        header: '漏洞等级',
         widthClass: 'w-[102px] whitespace-nowrap',
-        render: (row) => <RiskLevelBadge level={toVulnLevel(row)} />,
+        render: (row) => <VulnLevelBadge level={toVulnLevel(row)} />,
       },
       {
         key: 'status',
-        header: '风险状态',
-        widthClass: 'w-[90px] whitespace-nowrap',
-        render: (row) => <RiskStatusBadge status={row.status} />,
-      },
-      {
-        key: 'deployedRuleAction',
-        header: '规则类型',
+        header: '漏洞状态',
         widthClass: 'w-[96px] whitespace-nowrap',
-        render: (row) => <DeployedRuleActionBadge action={row.deployedRuleAction} />,
+        render: (row) => <VulnStatusBadge status={row.status} />,
       },
       {
         key: 'discoveredAt',
         header: '发现时间',
-        widthClass: 'w-[128px] whitespace-nowrap',
+        widthClass: 'w-[136px] whitespace-nowrap',
         render: (row) => (
           <span className="font-mono text-[12px] tabular-nums text-slate-500 dark:text-slate-400">
             {row.discoveredAt}
@@ -727,7 +552,7 @@ export function VulnListView() {
             漏洞列表
           </h1>
           <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
-            资产维度漏洞清单 · 风险研判、状态流转与排查闭环
+            资产维度漏洞清单 · 情报研判、规则防护与修复闭环
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -744,15 +569,15 @@ export function VulnListView() {
               {batchStatusOpen ? (
                 <div
                   role="menu"
-                  className="absolute right-0 top-[calc(100%+6px)] z-[460] w-44 rounded-2xl border border-slate-200/90 dark:border-white/[0.12] bg-white/95 dark:bg-[#131C30]/96 backdrop-blur-2xl shadow-[0_18px_40px_-12px_rgba(15,23,42,0.2)] p-1.5"
+                  className="absolute right-0 top-[calc(100%+6px)] z-[460] w-40 rounded-2xl border border-slate-200/90 dark:border-white/[0.12] bg-white/95 dark:bg-[#131C30]/96 backdrop-blur-2xl shadow-[0_18px_40px_-12px_rgba(15,23,42,0.2)] p-1.5"
                 >
-                  {STATUS_MENU_OPTIONS.map((opt) => (
+                  {VULN_STATUS_OPTIONS.map((opt) => (
                     <button
                       key={opt.value}
                       type="button"
                       role="menuitem"
                       onClick={() => applyStatus(selectedIds, opt.value)}
-                      className="w-full flex items-center px-3 py-2 rounded-xl text-left text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] transition-colors"
+                      className="w-full flex items-center px-3 py-2 rounded-xl text-left text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] transition-colors cursor-pointer"
                     >
                       {opt.label}
                     </button>
@@ -800,7 +625,7 @@ export function VulnListView() {
                       '请勾选列表中的漏洞后，再次点击「更多 → 删除」确认。'
                     );
                   }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/[0.08] dark:hover:bg-rose-500/[0.14] transition-colors"
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/[0.08] dark:hover:bg-rose-500/[0.14] transition-colors cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5 shrink-0" />
                   <span>
@@ -814,7 +639,7 @@ export function VulnListView() {
                     setMoreMenuOpen(false);
                     importFileRef.current?.click();
                   }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] transition-colors"
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] transition-colors cursor-pointer"
                 >
                   <Upload className="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
                   <span>导入</span>
@@ -826,7 +651,7 @@ export function VulnListView() {
                     setMoreMenuOpen(false);
                     handleExport();
                   }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] transition-colors"
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] transition-colors cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
                   <span>导出</span>
@@ -853,91 +678,112 @@ export function VulnListView() {
         className="shrink-0 rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
       >
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
-            <button
-              type="button"
-              onClick={resetFilters}
-              className={`inline-flex items-center gap-1.5 transition-colors ${
-                activeFilterCount === 0
-                  ? 'text-violet-600 dark:text-violet-400 font-semibold'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <ShieldAlert className="w-3.5 h-3.5 text-violet-500 shrink-0" />
-              <span>漏洞总数</span>
-              <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
-                {kpiStats.total}
-              </strong>
-            </button>
-            <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">
-              |
+          <button
+            type="button"
+            onClick={resetFilters}
+            className={`inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              activeFilterCount === 0
+                ? 'text-violet-600 dark:text-violet-400 font-semibold'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <ShieldAlert className="w-3.5 h-3.5 text-violet-500 shrink-0" />
+            <span>漏洞总数</span>
+            <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
+              {kpiStats.total}
+            </strong>
+          </button>
+          <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">
+            |
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setStatusFilter((prev) => (prev === 'unfixed' ? 'all' : 'unfixed'));
+              setPage(1);
+            }}
+            className={`inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              statusFilter === 'unfixed'
+                ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <XCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+            <span>未修复</span>
+            <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
+              {kpiStats.unfixed}
+            </strong>
+          </button>
+          <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">
+            |
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setLevelFilter((prev) => (prev === 'key-vuln' ? 'all' : 'key-vuln'));
+              setPage(1);
+            }}
+            className={`inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              levelFilter === 'key-vuln'
+                ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Flame className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+            <span>高危信号</span>
+            <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
+              {kpiStats.severe}
+            </strong>
+            <span className="text-[11px] font-mono text-rose-600/90 dark:text-rose-400/90">
+              (关键 {kpiStats.keySignal})
             </span>
-            <button
-              type="button"
-              onClick={() => {
-                setStatusFilter((prev) => (prev === 'unfixed' ? 'all' : 'unfixed'));
-                setPage(1);
-              }}
-              className={`inline-flex items-center gap-1.5 transition-colors ${
-                statusFilter === 'unfixed'
-                  ? 'text-rose-600 dark:text-rose-400 font-semibold'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <XCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-              <span>待处置</span>
-              <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
-                {kpiStats.unfixed}
-              </strong>
-            </button>
-            <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">
-              |
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setLevelFilter((prev) => (prev === 'key-vuln' ? 'all' : 'key-vuln'));
-                setPage(1);
-              }}
-              className={`inline-flex items-center gap-1.5 transition-colors ${
-                levelFilter === 'key-vuln'
-                  ? 'text-rose-600 dark:text-rose-400 font-semibold'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              <Flame className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-              <span>高危信号</span>
-              <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
-                {kpiStats.severe}
-              </strong>
-              <span className="text-[11px] font-mono text-rose-600/90 dark:text-rose-400/90">
-                (关键 {kpiStats.keySignal})
-              </span>
-            </button>
-            <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">
-              |
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setStatusFilter((prev) => (prev === 'fixed' ? 'all' : 'fixed'));
-                setPage(1);
-              }}
-              className={`inline-flex items-center gap-1.5 transition-colors ${
-                statusFilter === 'fixed'
-                  ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400'
-              }`}
-            >
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span>已闭环</span>
-              <strong className="font-mono text-sm tabular-nums text-emerald-600 dark:text-emerald-400">
-                {kpiStats.closed}
-              </strong>
-            </button>
+          </button>
+          <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">
+            |
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setStatusFilter((prev) => (prev === 'fixed' ? 'all' : 'fixed'));
+              setPage(1);
+            }}
+            className={`inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              statusFilter === 'fixed'
+                ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                : 'text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400'
+            }`}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+            <span>已修复</span>
+            <strong className="font-mono text-sm tabular-nums text-emerald-600 dark:text-emerald-400">
+              {kpiStats.fixed}
+            </strong>
+          </button>
+          <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">
+            |
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setStatusFilter((prev) => (prev === 'ignored' ? 'all' : 'ignored'));
+              setPage(1);
+            }}
+            className={`inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+              statusFilter === 'ignored'
+                ? 'text-slate-900 dark:text-white font-semibold'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <MinusCircle className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <span>忽略</span>
+            <strong className="font-mono text-sm tabular-nums text-slate-700 dark:text-slate-200">
+              {kpiStats.ignored}
+            </strong>
+          </button>
         </div>
       </section>
 
-      {/* 筛选工具栏：固定合适宽度，避免筛选项被拉伸成大空白 */}
+      {/* 筛选工具栏 */}
       <div className="shrink-0 rounded-2xl backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] bg-white/85 dark:bg-[#161F33]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] overflow-hidden">
         <div className="px-4 py-2.5 flex flex-wrap items-center gap-2.5">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1 mr-auto">
@@ -963,7 +809,7 @@ export function VulnListView() {
           <div className="w-[200px] max-w-full">
             <AegisInput
               prefixIcon={<Search className="w-3.5 h-3.5" />}
-              placeholder="风险名称 / CVE"
+              placeholder="漏洞名称 / 编号"
               value={nameQuery}
               onChange={(e) => {
                 setNameQuery(e.target.value);
@@ -1026,22 +872,21 @@ export function VulnListView() {
                 { value: 'all', label: '全部状态' },
                 { value: 'unfixed', label: '未修复' },
                 { value: 'fixed', label: '已修复' },
-                { value: 'contained', label: '已收敛' },
-                { value: 'ignored', label: '已忽略' },
+                { value: 'ignored', label: '忽略' },
               ]}
             />
           </div>
         </div>
       </div>
 
-      {/* 列表：占满剩余高度，窄屏横向滚动，宽屏百分比自适应 */}
+      {/* 列表 */}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-3">
         {rows.length === 0 ? (
           <div className="flex min-h-0 flex-1 flex-col justify-center">
             <AegisEmptyState
               variant="glass"
               title="未匹配到漏洞"
-              description="可调整风险名称、资产 IP、等级、状态或端口筛选后重试。"
+              description="可调整漏洞名称、资产 IP、等级、状态或端口筛选后重试。"
               actionLabel={activeFilterCount > 0 ? '重置全部筛选' : undefined}
               onAction={activeFilterCount > 0 ? resetFilters : undefined}
             />
@@ -1081,10 +926,10 @@ export function VulnListView() {
                   id: 'status',
                   label: '更改状态',
                   children: (row) =>
-                    STATUS_MENU_OPTIONS.map((opt) => ({
+                    VULN_STATUS_OPTIONS.map((opt) => ({
                       id: opt.value,
                       label: opt.label,
-                      checked: isStatusChecked(row.status, opt.value),
+                      checked: normalizeVulnStatus(row.status) === opt.value,
                       onClick: () => applyStatus([row.id], opt.value),
                     })),
                 },
@@ -1115,121 +960,21 @@ export function VulnListView() {
         )}
       </div>
 
-      {/* 详情抽屉 */}
-      <AegisDrawer
-        open={Boolean(detailRow)}
+      {/* 全屏漏洞详情（对齐资产详情全屏样式） */}
+      <VulnDetailDrawer
+        vuln={detailRow}
+        intelList={intelList}
         onClose={() => setDetailId(null)}
-        size="md"
-        title={detailRow?.title ?? '漏洞详情'}
-        subtitle={
-          detailRow
-            ? `${detailRow.cveId} · ${detailRow.assetIp} · ${detailRow.discoveredAt}`
-            : undefined
-        }
-        footerLeft={
-          detailRow ? (
-            <AegisButton
-              variant="danger"
-              size="table"
-              leftIcon={<Trash2 className="w-3.5 h-3.5" />}
-              onClick={() => setDeletingIds([detailRow.id])}
-            >
-              删除
-            </AegisButton>
-          ) : undefined
-        }
-        footer={
-          <>
-            <AegisButton variant="default" onClick={() => setDetailId(null)}>
-              关闭
-            </AegisButton>
-            {detailRow ? (
-              <AegisButton
-                variant="primary"
-                leftIcon={<ScanSearch className="w-3.5 h-3.5" />}
-                onClick={() => {
-                  setInvestigateId(detailRow.id);
-                  setDetailId(null);
-                }}
-              >
-                漏洞排查
-              </AegisButton>
-            ) : null}
-          </>
-        }
-      >
-        {detailRow ? (
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-center gap-2">
-              <RiskLevelBadge level={toVulnLevel(detailRow)} />
-              <RiskStatusBadge status={detailRow.status} />
-              <DeployedRuleActionBadge action={detailRow.deployedRuleAction} />
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                CVSS {detailRow.cvss.toFixed(1)}
-              </span>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200/85 dark:border-white/[0.08] bg-white/70 dark:bg-white/[0.03] divide-y divide-slate-200/70 dark:divide-white/[0.06]">
-              <DetailField label="漏洞名称" value={detailRow.title} />
-              <DetailField label="CVE" value={detailRow.cveId} mono />
-              <DetailField
-                label="影响资产"
-                value={`${detailRow.assetIp}:${primaryPort(detailRow.ports)}`}
-                mono
-              />
-              <DetailField label="资产名称" value={detailRow.assetName} />
-              <DetailField label="发现时间" value={detailRow.discoveredAt} mono />
-              <DetailField
-                label="规则类型"
-                value={<DeployedRuleActionBadge action={detailRow.deployedRuleAction} />}
-              />
-              <DetailField label="影响组件" value={detailRow.affectedPackage} />
-              <DetailField label="修复版本" value={detailRow.fixedVersion} />
-              <DetailField label="责任人" value={detailRow.owner} />
-              <DetailField label="业务单元" value={detailRow.businessUnit} />
-            </div>
-
-            <div>
-              <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white mb-2">
-                漏洞摘要
-              </h3>
-              <p className="text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">
-                {detailRow.summary}
-              </p>
-            </div>
-
-            {detailRow.timeline.length > 0 ? (
-              <div>
-                <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white mb-2">
-                  处置记录
-                </h3>
-                <div className="rounded-2xl border border-slate-200/85 dark:border-white/[0.08] divide-y divide-slate-200/70 dark:divide-white/[0.06]">
-                  {detailRow.timeline.slice(0, 6).map((event) => (
-                    <div key={event.id} className="px-4 py-3">
-                      <div className="flex items-center justify-between gap-3">
-                        <p className="text-[13px] text-slate-900 dark:text-slate-100">
-                          {event.action}
-                        </p>
-                        <span className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                          {event.timestamp}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[12px] text-slate-500 dark:text-slate-400">
-                        {event.actor} · {event.role}
-                      </p>
-                      {event.detail ? (
-                        <p className="mt-1 text-[12px] text-slate-600 dark:text-slate-300">
-                          {event.detail}
-                        </p>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-      </AegisDrawer>
+        onChangeStatus={(id, nextStatus) => applyStatus([id], nextStatus)}
+        onInvestigate={(vuln) => {
+          setInvestigateId(vuln.id);
+          setDetailId(null);
+        }}
+        onDelete={(vuln) => setDeletingIds([vuln.id])}
+        onAddAttachments={addVulnAttachments}
+        onRemoveAttachment={removeVulnAttachment}
+        onNotify={pushToast}
+      />
 
       {/* 漏洞排查抽屉 */}
       <AegisDrawer
@@ -1249,14 +994,14 @@ export function VulnListView() {
             </AegisButton>
             {investigateRow ? (
               <div className="flex flex-wrap items-center gap-1.5">
-                {STATUS_MENU_OPTIONS.map((opt) => {
-                  const active = isStatusChecked(investigateRow.status, opt.value);
+                {VULN_STATUS_OPTIONS.map((opt) => {
+                  const active = normalizeVulnStatus(investigateRow.status) === opt.value;
                   return (
                     <button
                       key={opt.value}
                       type="button"
                       onClick={() => applyStatus([investigateRow.id], opt.value)}
-                      className={`h-8 px-2.5 rounded-lg text-[12px] font-medium transition-colors ${
+                      className={`h-8 px-2.5 rounded-lg text-[12px] font-medium transition-colors cursor-pointer ${
                         active
                           ? 'bg-violet-600 text-white'
                           : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/[0.1]'
@@ -1274,8 +1019,8 @@ export function VulnListView() {
         {investigateRow ? (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center gap-2">
-              <RiskLevelBadge level={toVulnLevel(investigateRow)} />
-              <RiskStatusBadge status={investigateRow.status} />
+              <VulnLevelBadge level={toVulnLevel(investigateRow)} />
+              <VulnStatusBadge status={investigateRow.status} />
             </div>
 
             <section className="rounded-2xl border border-slate-200/85 dark:border-white/[0.08] bg-white/70 dark:bg-white/[0.03] p-4 space-y-3">
@@ -1318,9 +1063,7 @@ export function VulnListView() {
                   variant="ghost"
                   size="table"
                   leftIcon={<Copy className="w-3.5 h-3.5" />}
-                  onClick={() =>
-                    copyText(investigateRow.remediationCmd, '排查指令已复制')
-                  }
+                  onClick={() => copyText(investigateRow.remediationCmd, '排查指令已复制')}
                 >
                   复制
                 </AegisButton>
@@ -1336,28 +1079,27 @@ export function VulnListView() {
               </h3>
               <ol className="space-y-2 text-[13px] text-slate-600 dark:text-slate-300 list-decimal list-inside">
                 <li>
-                  确认资产 {investigateRow.assetIp}:{primaryPort(investigateRow.ports)}{' '}
-                  仍对外开放。
+                  确认资产 {investigateRow.assetIp}:{primaryPort(investigateRow.ports)} 仍对外开放。
                 </li>
                 <li>
                   核对组件版本是否命中 {investigateRow.affectedPackage}，对照{' '}
                   {investigateRow.cveId}。
                 </li>
-                <li>按修复指令完成升级或策略收敛，并复测验证。</li>
-                <li>验证通过后将状态更新为「已修复」或「已收敛」。</li>
+                <li>按修复指令或缓解方式完成加固，并复测验证。</li>
+                <li>验证通过后将漏洞状态更新为「已修复」。</li>
               </ol>
             </section>
           </div>
         ) : null}
       </AegisDrawer>
 
-      {/* 添加漏洞 */}
+      {/* 手动添加漏洞弹窗（完整 14 字段） */}
       <AegisModal
         open={addOpen}
         onClose={() => setAddOpen(false)}
-        size="standard"
+        size="wide"
         title="添加漏洞"
-        subtitle="录入风险信息与影响资产，写入漏洞台账"
+        subtitle="手动录入漏洞基础属性、资产端口、缓解方式与附件材料"
         footer={
           <>
             <AegisButton variant="default" onClick={() => setAddOpen(false)}>
@@ -1369,56 +1111,264 @@ export function VulnListView() {
           </>
         }
       >
-        <div className="space-y-3.5">
-          <AegisInput
-            label="漏洞名称"
-            required
-            placeholder="例如：OpenSSH 远程代码执行"
-            value={addTitle}
-            onChange={(e) => {
-              setAddTitle(e.target.value);
-              setAddError(null);
-            }}
-          />
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <AegisInput
-              label="CVE 编号"
-              placeholder="CVE-2026-xxxxx"
-              value={addCve}
-              onChange={(e) => setAddCve(e.target.value)}
-            />
-            <AegisSelect
-              label="风险等级"
-              value={addLevel}
-              onChange={(v) => setAddLevel(v as VulnLevel)}
-              options={ADD_LEVEL_OPTIONS}
-            />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="space-y-4">
+          {/* 基本信息 */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="sm:col-span-2">
+              <AegisInput
+                label="漏洞名称"
+                required
+                placeholder="例如：OpenSSH 远程代码执行 / MySQL 弱口令风险"
+                value={addTitle}
+                onChange={(e) => {
+                  setAddTitle(e.target.value);
+                  setAddError(null);
+                }}
+              />
+            </div>
+
             <AegisInput
               label="资产 IP"
               required
-              placeholder="10.42.12.55"
+              placeholder="例如：10.42.12.55"
               value={addIp}
               onChange={(e) => {
                 setAddIp(e.target.value);
                 setAddError(null);
               }}
             />
+            <div className="grid grid-cols-2 gap-2.5">
+              <AegisInput
+                label="端口"
+                placeholder="例如：22, 443"
+                value={addPorts}
+                onChange={(e) => setAddPorts(e.target.value)}
+              />
+              <AegisSelect
+                label="协议"
+                value={addProtocol}
+                onChange={setAddProtocol}
+                options={VULN_PROTOCOL_OPTIONS}
+              />
+            </div>
+
             <AegisInput
-              label="端口"
-              placeholder="例如：443"
-              value={addPorts}
-              onChange={(e) => setAddPorts(e.target.value)}
+              label="漏洞编号"
+              placeholder="例如：CVE-2026-21904 / CNVD-xxxx"
+              value={addCve}
+              onChange={(e) => setAddCve(e.target.value)}
             />
+            <AegisSelect
+              label="漏洞等级"
+              value={addLevel}
+              onChange={(v) => setAddLevel(v as VulnLevel)}
+              options={ADD_LEVEL_OPTIONS}
+            />
+
+            <AegisSelect
+              label="漏洞类型"
+              value={addVulnType}
+              onChange={setAddVulnType}
+              options={ADD_VULN_TYPE_OPTIONS}
+            />
+            <AegisSelect
+              label="漏洞状态"
+              value={addStatus}
+              onChange={(v) => {
+                const next = v as VulnStatusValue;
+                setAddStatus(next);
+                if (next === 'fixed' && !addFixedAt) {
+                  setAddFixedAt(getCurrentLocalDateTime());
+                } else if (next === 'unfixed') {
+                  setAddFixedAt('');
+                }
+              }}
+              options={VULN_STATUS_OPTIONS}
+            />
+
+            {/* 发现时间 & 修复时间 */}
+            <div className="space-y-1.5">
+              <label className="block text-[12px] font-medium text-slate-700 dark:text-slate-300">
+                漏洞发现时间
+              </label>
+              <input
+                type="datetime-local"
+                value={addDiscoveredAt}
+                onChange={(e) => setAddDiscoveredAt(e.target.value)}
+                className="w-full h-9 px-3 rounded-xl text-[13px] font-mono tabular-nums bg-white/90 dark:bg-[#0F172A]/80 border border-slate-200/90 dark:border-white/[0.12] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 transition-colors"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="block text-[12px] font-medium text-slate-700 dark:text-slate-300">
+                漏洞修复时间
+              </label>
+              <input
+                type="datetime-local"
+                value={addFixedAt}
+                onChange={(e) => setAddFixedAt(e.target.value)}
+                className="w-full h-9 px-3 rounded-xl text-[13px] font-mono tabular-nums bg-white/90 dark:bg-[#0F172A]/80 border border-slate-200/90 dark:border-white/[0.12] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/20 transition-colors"
+              />
+            </div>
           </div>
+
+          {/* 标签 */}
+          <div className="space-y-2">
+            <label className="block text-[12px] font-medium text-slate-700 dark:text-slate-300">
+              标签
+            </label>
+            <div className="flex items-center gap-2">
+              <div className="flex-1">
+                <AegisInput
+                  placeholder="输入标签后按回车添加，例如：互联网暴露"
+                  value={addTagInput}
+                  onChange={(e) => setAddTagInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      commitAddTag(addTagInput);
+                    }
+                  }}
+                />
+              </div>
+              <AegisButton
+                variant="default"
+                size="table"
+                onClick={() => commitAddTag(addTagInput)}
+              >
+                添加标签
+              </AegisButton>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {addTags.map((tag) => (
+                <span
+                  key={tag}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11.5px] font-medium bg-violet-50 text-violet-700 border border-violet-200/80 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-400/25"
+                >
+                  <span>{tag}</span>
+                  <button
+                    type="button"
+                    onClick={() => setAddTags((prev) => prev.filter((t) => t !== tag))}
+                    className="hover:text-rose-600 cursor-pointer"
+                    aria-label={`移除标签 ${tag}`}
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              ))}
+              {QUICK_TAG_PRESETS.filter((preset) => !addTags.includes(preset)).map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => commitAddTag(preset)}
+                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[11px] text-slate-500 hover:text-violet-700 bg-slate-100/80 hover:bg-violet-50 dark:bg-white/[0.05] dark:text-slate-400 dark:hover:text-violet-300 transition-colors cursor-pointer"
+                >
+                  <Plus className="w-2.5 h-2.5" />
+                  <span>{preset}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 漏洞描述 & 缓解方式 */}
           <AegisTextarea
-            label="风险摘要"
-            placeholder="简要描述利用面与影响范围（可选）"
+            label="漏洞描述"
+            placeholder="描述漏洞触发条件、受影响组件与潜在危害（可选）"
             value={addSummary}
             onChange={(e) => setAddSummary(e.target.value)}
             rows={3}
           />
+          <AegisTextarea
+            label="缓解方式"
+            placeholder="填写临时缓解策略、安全组收敛或官方升级补丁方案（可选）"
+            value={addMitigation}
+            onChange={(e) => setAddMitigation(e.target.value)}
+            rows={2}
+          />
+
+          {/* 上传附件（支持 Word / PDF / PNG / JPG） */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="block text-[12px] font-medium text-slate-700 dark:text-slate-300">
+                上传附件
+              </label>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                支持 Word（.doc/.docx）、PDF、PNG、JPG
+              </span>
+            </div>
+            <div
+              onClick={() => addAttachmentInputRef.current?.click()}
+              className="rounded-xl border border-dashed border-slate-300/90 dark:border-white/[0.14] hover:border-violet-400 dark:hover:border-violet-400/60 bg-slate-50/70 dark:bg-white/[0.02] px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer transition-colors"
+            >
+              <div className="flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-300">
+                <Paperclip className="w-4 h-4 text-violet-500 shrink-0" />
+                <span>点击选择复现截图、扫描报告或整改证明文件</span>
+              </div>
+              <span className="text-[12px] font-medium text-violet-600 dark:text-violet-300 shrink-0">
+                选择文件
+              </span>
+            </div>
+            <input
+              ref={addAttachmentInputRef}
+              type="file"
+              multiple
+              accept={ALLOWED_ATTACHMENT_ACCEPT}
+              className="hidden"
+              onChange={(e) => {
+                void handleAddFormFiles(e.target.files);
+                e.target.value = '';
+              }}
+            />
+
+            {addAttachments.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+                {addAttachments.map((att) => {
+                  const isImage = ['png', 'jpg', 'jpeg'].includes(att.ext.toLowerCase());
+                  return (
+                    <div
+                      key={att.id}
+                      className="rounded-xl border border-slate-200/85 dark:border-white/[0.08] bg-white dark:bg-white/[0.04] px-3 py-2 flex items-center justify-between gap-2.5"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        {isImage && att.dataUrl ? (
+                          <img
+                            src={att.dataUrl}
+                            alt={att.name}
+                            className="w-7 h-7 rounded-md object-cover shrink-0 border border-slate-200 dark:border-white/10"
+                          />
+                        ) : isImage ? (
+                          <FileImage className="w-4 h-4 text-violet-500 shrink-0" />
+                        ) : (
+                          <FileText className="w-4 h-4 text-violet-500 shrink-0" />
+                        )}
+                        <div className="min-w-0">
+                          <p
+                            title={att.name}
+                            className="text-[12px] font-medium text-slate-800 dark:text-slate-100 truncate"
+                          >
+                            {att.name}
+                          </p>
+                          <p className="text-[10.5px] font-mono text-slate-400">
+                            {att.ext.toUpperCase()} · {formatFileSize(att.size)}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAddAttachments((prev) => prev.filter((item) => item.id !== att.id))
+                        }
+                        className="w-6 h-6 rounded-md inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer shrink-0"
+                        aria-label={`移除附件 ${att.name}`}
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {addError ? (
             <p className="text-[12px] text-rose-600 dark:text-rose-400">{addError}</p>
           ) : null}

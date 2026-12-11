@@ -40,24 +40,42 @@ function isNetworkGovernanceStandaloneRoute() {
   );
 }
 
-function closeOrLeaveNetworkGovernance() {
-  window.close();
-  // 若浏览器拦截 close，则回到主平台首页
-  window.setTimeout(() => {
-    if (!window.closed) {
-      window.location.assign('/');
-    }
-  }, 120);
-}
-
 export default function App() {
-  if (isNetworkGovernanceStandaloneRoute()) {
-    if (typeof document !== 'undefined') {
-      document.title = '网络风险治理与主动防护工作台';
+  const [showNetworkGovernance, setShowNetworkGovernance] = useState<boolean>(() =>
+    isNetworkGovernanceStandaloneRoute()
+  );
+
+  useEffect(() => {
+    const onPopState = () => {
+      setShowNetworkGovernance(isNetworkGovernanceStandaloneRoute());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.title = showNetworkGovernance
+      ? '网络风险治理与主动防护工作台'
+      : 'AegisXDR 安全运营平台';
+  }, [showNetworkGovernance]);
+
+  const handleOpenNetworkGovernance = () => {
+    if (typeof window !== 'undefined' && !isNetworkGovernanceStandaloneRoute()) {
+      window.history.pushState({ view: 'network-governance' }, '', NETWORK_GOVERNANCE_APP_PATH);
     }
-    return (
-      <NetworkGovernanceWorkbench onExit={closeOrLeaveNetworkGovernance} />
-    );
+    setShowNetworkGovernance(true);
+  };
+
+  const handleExitNetworkGovernance = () => {
+    if (typeof window !== 'undefined' && isNetworkGovernanceStandaloneRoute()) {
+      window.history.pushState({ view: 'platform' }, '', '/');
+    }
+    setShowNetworkGovernance(false);
+  };
+
+  if (showNetworkGovernance) {
+    return <NetworkGovernanceWorkbench onExit={handleExitNetworkGovernance} />;
   }
 
   return (
@@ -66,7 +84,7 @@ export default function App() {
         <AegisToastProvider>
           <ThreatEngineProvider>
             <IncidentProvider>
-              <AppShell />
+              <AppShell onOpenNetworkGovernance={handleOpenNetworkGovernance} />
             </IncidentProvider>
           </ThreatEngineProvider>
         </AegisToastProvider>
@@ -75,7 +93,11 @@ export default function App() {
   );
 }
 
-function AppShell() {
+function AppShell({
+  onOpenNetworkGovernance,
+}: {
+  onOpenNetworkGovernance: () => void;
+}) {
   const { vulnIntelLayoutMode } = useRiskDiscovery();
   const prefersReducedMotion = useReducedMotion();
   const [activePrimaryId, setActivePrimaryId] = useState<PrimaryMenuId>('assets');
@@ -327,6 +349,7 @@ function AppShell() {
             theme={theme}
             onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
             onOpenSettings={() => setSettingsOpen(true)}
+            onOpenNetworkGovernance={onOpenNetworkGovernance}
             onLogout={() => setIsLoggedOut(true)}
             userName="林致远"
           />

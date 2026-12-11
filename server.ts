@@ -180,6 +180,114 @@ app.post('/api/disposition/ai-advice', async (req, res) => {
   }
 });
 
+type ConcreteSecurityAgentId =
+  | 'ops-qa'
+  | 'risk-analysis'
+  | 'risk-governance'
+  | 'vuln-verify'
+  | 'vuln-intel';
+
+const AGENT_META: Record<
+  ConcreteSecurityAgentId,
+  { name: string; instruction: string; traceSteps: string[] }
+> = {
+  'ops-qa': {
+    name: '运营问答',
+    instruction:
+      '你当前以【运营问答 Agent】身份执行，专注资产统计、安全域分布、规则库查询与平台运营态势问答。请尽量使用简洁清晰的 Markdown 表格汇总关键数字（参考平台台账：纳管资产 49 台、核心资产 14 台、高风险 11 台、Agent 在线 30 台、离线 6 台、未安装 13 台；两高一弱待处置：关键漏洞 91 条/暂无规则 57 条、高危端口 284 个/公网 201 个、弱口令 78 条/未通知 57 条），并在末尾给出 1-2 条可执行的运营优先建议。',
+    traceSteps: [
+      '调度 运营问答 Agent · 识别平台数据与统计查询意图',
+      '聚合 AegisXDR 资产台账、探针状态与待处置风险指标',
+      '输出结构化统计表与运营优先行动建议',
+    ],
+  },
+  'risk-analysis': {
+    name: '风险分析',
+    instruction:
+      '你当前以【风险分析 Agent】身份执行，负责按 IP 查攻击面并输出结构化风险分析报告。如果用户尚未提供目标 IP 且对话上下文也没有明确 IP，请礼貌简明地先向用户确认要分析的资产 IP（可举例 `10.24.18.14`）。若已有 IP，请输出包含资产概况、综合风险评级、暴露端口与访问关系发现、关联事件/外连风险及分阶段遏制建议的 Markdown 报告。',
+    traceSteps: [
+      '调度 风险分析 Agent · 解析目标 IP 与当前业务上下文',
+      '关联攻击面端口暴露、访问关系拓扑与告警事件链',
+      '生成攻击面风险评级与分阶段遏制报告',
+    ],
+  },
+  'risk-governance': {
+    name: '风险治理',
+    instruction:
+      '你当前以【风险治理 Agent】身份执行，负责根据已有高危端口、弱口令和关键漏洞数据生成分阶段治理方案（该回复将被前端直接用于预览与导出独立 HTML 治理报告）。请使用规整的 Markdown 标题、P0/P1/P2 优先级表格（含治理对象、存量、核心动作、目标时限）和落地建议，确保排版清晰、适合直接导出为管理层与运维共享的 HTML 报告。',
+    traceSteps: [
+      '调度 风险治理 Agent · 读取两高一弱待处置台账',
+      '结合公网暴露面与业务核心度编排 P0/P1/P2 治理优先级',
+      '生成标准化治理方案（已就绪 HTML 报告导出格式）',
+    ],
+  },
+  'vuln-verify': {
+    name: '漏洞排查',
+    instruction:
+      '你当前以【漏洞排查 Agent】身份执行，负责先匹配漏洞核验剧本，再按步骤对目标机输出严格【只读、无损、不修改系统配置】的 Linux / Kubernetes 核验命令（使用带语言标记的 ```bash 代码块），并明确给出命中判定标准与临时缓解建议。',
+    traceSteps: [
+      '调度 漏洞排查 Agent · 检索标准漏洞排查剧本',
+      '编排目标机无损只读核验命令与版本判定逻辑',
+      '输出分步只读命令与零停服临时缓解建议',
+    ],
+  },
+  'vuln-intel': {
+    name: '漏洞情报',
+    instruction:
+      '你当前以【漏洞情报 Agent】身份执行，负责按受影响组件指纹与版本区间匹配平台资产，并明确区分【已确认受影响（已装 Agent）】与【待核查盲区（未装 Agent）】。如果用户未提供受影响组件指纹或版本号且未指定具体情报，请先简洁确认受影响组件/版本，同时可先列出当前平台重点关注的 Log4j2、Redis Lua (CVE-2022-0543)、MinIO 等典型情报参考表。',
+    traceSteps: [
+      '调度 漏洞情报 Agent · 解析受影响组件指纹与版本特征',
+      '比对全网资产指纹库，区分已确认命中与未装 Agent 盲区',
+      '输出受影响资产分级矩阵与核查处置建议',
+    ],
+  },
+};
+
+function classifySecurityAgent(text: string): ConcreteSecurityAgentId {
+  const lower = text.toLowerCase();
+  if (
+    lower.includes('情报') ||
+    lower.includes('指纹') ||
+    lower.includes('未装 agent') ||
+    lower.includes('未安装 agent') ||
+    lower.includes('受影响分析') ||
+    lower.includes('log4j') ||
+    lower.includes('minio')
+  ) {
+    return 'vuln-intel';
+  }
+  if (
+    lower.includes('剧本') ||
+    lower.includes('只读') ||
+    lower.includes('排查') ||
+    lower.includes('核验') ||
+    lower.includes('命令') ||
+    /cve-\d{4}-\d+/i.test(text)
+  ) {
+    return 'vuln-verify';
+  }
+  if (
+    lower.includes('治理') ||
+    lower.includes('html') ||
+    lower.includes('高危端口') ||
+    lower.includes('弱口令') ||
+    lower.includes('两高一弱') ||
+    lower.includes('收敛')
+  ) {
+    return 'risk-governance';
+  }
+  if (
+    lower.includes('攻击面') ||
+    lower.includes('外连') ||
+    lower.includes('风险分析') ||
+    lower.includes('隧道') ||
+    /\b\d{1,3}(?:\.\d{1,3}){3}\b/.test(text)
+  ) {
+    return 'risk-analysis';
+  }
+  return 'ops-qa';
+}
+
 app.post('/api/ai-assistant', async (req, res) => {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -189,9 +297,10 @@ app.post('/api/ai-assistant', async (req, res) => {
     return;
   }
 
-  const { messages, context } = req.body as {
+  const { messages, context, agentId } = req.body as {
     messages?: { role: 'user' | 'assistant'; content: string }[];
     context?: { activeModule?: string; activeSubModule?: string };
+    agentId?: 'auto' | ConcreteSecurityAgentId;
   };
 
   if (!Array.isArray(messages) || messages.length === 0) {
@@ -210,6 +319,12 @@ app.post('/api/ai-assistant', async (req, res) => {
     });
 
     const latestUserMessage = messages[messages.length - 1]?.content || '';
+    const resolvedAgentId: ConcreteSecurityAgentId =
+      agentId && agentId !== 'auto' && agentId in AGENT_META
+        ? agentId
+        : classifySecurityAgent(latestUserMessage);
+    const agentMeta = AGENT_META[resolvedAgentId];
+
     const historyTranscript = messages
       .slice(0, -1)
       .slice(-6)
@@ -217,13 +332,14 @@ app.post('/api/ai-assistant', async (req, res) => {
       .join('\n');
 
     const systemInstruction = [
-      '你是「澜小弧」，AegisXDR 安全运营中心内置的智能安全分析助手。',
-      '平台包含以下业务模块：工作台、风险治理、风险发现、资产、对象（网段/域名/端口/分类/负责人/检测规则库）、日志（威胁告警、阻断日志）、事件管理；设置入口在顶栏右侧。',
-      '当前内置上下文参考：核心严重事件 INC-2026-089（prod-api-gw-02 疑似 SSRF 读取元数据 169.254.169.254 并拉起 185.220.101.47:2244 反向 SSH 隧道），高危漏洞 CVE-2026-21409 (Ingress-NGINX, CVSS 9.8) 与 CVE-2025-26465 (OpenSSH)。',
+      '你是「澜小弧」，AegisXDR 安全运营中心内置的智能安全运营多 Agent 协同助手。',
+      agentMeta.instruction,
+      '平台模块：工作台、风险治理（两高一弱、攻击面、暴露面、威胁告警、阻断日志）、风险发现、资产、对象、事件管理。',
+      '平台实时上下文参考：核心严重事件 INC-2026-089（prod-api-gw-02 / 10.24.18.14 疑似 SSRF 读取元数据 169.254.169.254 并建立 185.220.101.47:2244 反向 SSH 隧道，外部扫描源 198.51.100.23）；缓存节点 redis-cache-prod-03 / 10.24.92.11:6379 存在 CVE-2022-0543 (CVSS 10.0)；高危漏洞 CVE-2026-21409 (Ingress-NGINX, CVSS 9.8) 与 CVE-2025-26465 (OpenSSH)。',
       context?.activeModule
         ? `用户当前所在页面：${context.activeModule}${context.activeSubModule ? ` / ${context.activeSubModule}` : ''}。`
         : '',
-      '请使用专业、友好、精炼、可落地的中文安全运营语言回答，条理清晰（必要时给出排查命令或处置步骤）。',
+      '请使用专业、精炼、结构清晰的中文 Markdown 输出（善用标题、列表、表格与代码块），避免冗长寒暄。',
     ]
       .filter(Boolean)
       .join('\n');
@@ -246,7 +362,12 @@ app.post('/api/ai-assistant', async (req, res) => {
       return;
     }
 
-    res.json({ reply });
+    res.json({
+      reply,
+      agentId: resolvedAgentId,
+      agentName: agentMeta.name,
+      traceSteps: agentMeta.traceSteps,
+    });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : '未知服务异常';
     console.error('AI assistant error:', message);

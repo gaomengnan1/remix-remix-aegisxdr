@@ -22,11 +22,12 @@ interface TopCapsuleNavProps {
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   onOpenSettings?: () => void;
+  onOpenNetworkGovernance?: () => void;
   onLogout: () => void;
   userName: string;
 }
 
-/** 三维风险拓扑工作台独立页（新标签打开） */
+/** 三维风险拓扑工作台页面路径 */
 export const NETWORK_GOVERNANCE_APP_PATH = '/network-governance';
 
 export function TopCapsuleNav({
@@ -35,6 +36,7 @@ export function TopCapsuleNav({
   onNavigate,
   theme,
   onToggleTheme,
+  onOpenNetworkGovernance,
   onLogout,
   userName,
 }: TopCapsuleNavProps) {
@@ -156,17 +158,22 @@ export function TopCapsuleNav({
 
         {/* Right: Settings, Theme Toggle, Current User Capsule */}
         <div className={`${capsuleBaseClass} gap-1 p-1.5 shrink-0`}>
-            {/* 三维风险拓扑可视化工作台入口（新标签页） */}
-            <a
-              href={NETWORK_GOVERNANCE_APP_PATH}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="打开风险可视化工作台（新标签页）"
-              title="网络风险治理与主动防护 · 三维拓扑（新标签页）"
+            {/* 三维风险拓扑可视化工作台入口（当前页直接跳转） */}
+            <button
+              type="button"
+              onClick={() => {
+                if (onOpenNetworkGovernance) {
+                  onOpenNetworkGovernance();
+                } else {
+                  window.location.assign(NETWORK_GOVERNANCE_APP_PATH);
+                }
+              }}
+              aria-label="进入网络风险治理三维拓扑工作台"
+              title="网络风险治理与主动防护 · 三维拓扑"
               className="p-2 rounded-full text-slate-600 dark:text-slate-300 hover:text-violet-800 dark:hover:text-white hover:bg-violet-500/[0.08] dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60"
             >
               <Orbit className="w-4 h-4" />
-            </a>
+            </button>
 
             {/* Settings: 点击直接跳转到设置首个二级菜单（系统状态） */}
             <button

@@ -1,9 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Eye,
   History,
+  Plus,
   RotateCcw,
   Send,
   Shield,
@@ -633,6 +637,8 @@ interface HistoryDrawerModalProps {
   onRestoreView1Snapshot: (snap: View1Snapshot) => void;
   // View 2
   view2AllRelations: EnrichedRealRelation[];
+  view2VisibleRelations?: EnrichedRealRelation[];
+  view2CurrentDecisions?: Record<string, RelationDecision>;
   view2HiddenRelations: HiddenRelationItem[];
   view2Logs: View2HistoryLog[];
   view2Snapshots: View2VersionSnapshot[];
@@ -643,34 +649,93 @@ interface HistoryDrawerModalProps {
   onRestoreView3Snapshot: (snap: View3VersionSnapshot) => void;
 }
 
+const LIVE_SNAPSHOT_ID = '__live_current__';
+
+const formatDecisionLabel = (d: RelationDecision) => {
+  if (d === 'allowed') return '已放行';
+  if (d === 'denied') return '已拒绝';
+  return '待确认';
+};
+
+const formatHideReasonLabel = (reason?: HiddenRelationItem['reason']) => {
+  if (reason === 'blocked_by_all_blacklist') return '已被 ALL 兜底拦掉';
+  if (reason === 'denied_enforced') return '已被策略拦掉';
+  return '已拒绝并从图上隐藏';
+};
+
+const formatActionTypeBadge = (actionType: View2HistoryLog['actionType']) => {
+  switch (actionType) {
+    case 'confirm_allow':
+      return { label: '放行', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' };
+    case 'confirm_deny':
+      return { label: '拦截', cls: 'bg-rose-500/20 text-rose-300 border-rose-500/30' };
+    case 'reset_pending':
+      return { label: '恢复待确认', cls: 'bg-slate-700/60 text-slate-300 border-slate-600/40' };
+    case 'exposure_query':
+      return { label: '暴露面排查', cls: 'bg-amber-500/20 text-amber-200 border-amber-500/30' };
+    case 'handoff_draft':
+      return { label: '生成策略草稿', cls: 'bg-indigo-500/20 text-indigo-200 border-indigo-500/30' };
+    case 'save_intent':
+      return { label: '暂存计划', cls: 'bg-violet-500/20 text-violet-200 border-violet-500/30' };
+    case 'reuse_intent':
+      return { label: '复用计划', cls: 'bg-cyan-500/20 text-cyan-200 border-cyan-500/30' };
+    default:
+      return { label: '系统记录', cls: 'bg-slate-800 text-slate-300 border-slate-700' };
+  }
+};
+
 export const HistoryDrawerModal: React.FC<HistoryDrawerModalProps> = (props) => {
   const [v1LeftId, setV1LeftId] = useState('');
   const [v1RightId, setV1RightId] = useState('');
-  const [v2Tab, setV2Tab] = useState<'snapshots' | 'hidden' | 'logs' | 'all'>('snapshots');
+  const [v2Tab, setV2Tab] = useState<'changes' | 'steps'>('changes');
+  const [showBaselineList, setShowBaselineList] = useState(false);
+  const [showCustomCompare, setShowCustomCompare] = useState(false);
   const [v2CompareA, setV2CompareA] = useState('');
-  const [v2CompareB, setV2CompareB] = useState('');
+  const [v2CompareB, setV2CompareB] = useState(LIVE_SNAPSHOT_ID);
   const [v2SnapNote, setV2SnapNote] = useState('');
+  const [expandedSnapIds, setExpandedSnapIds] = useState<Record<string, boolean>>({});
+  const [expandedV3Ids, setExpandedV3Ids] = useState<Record<string, boolean>>({});
   const [scopeOnlyCurrent, setScopeOnlyCurrent] = useState(true);
   const [v3CompareA, setV3CompareA] = useState('');
   const [v3CompareB, setV3CompareB] = useState('');
 
   const hasScope = Boolean(props.scopedAsset);
-  const scopeLabel = props.scopedPort && props.scopedAsset
-    ? `${props.scopedAsset.ip}:${props.scopedPort.port}`
-    : props.scopedAsset
-    ? props.scopedAsset.ip
-    : '';
+  const scopeLabel =
+    props.scopedPort && props.scopedAsset
+      ? `${props.scopedAsset.ip}:${props.scopedPort.port}`
+      : props.scopedAsset
+      ? props.scopedAsset.ip
+      : '';
 
   useEffect(() => {
-    if (props.open && props.scopedAsset) {
-      setScopeOnlyCurrent(true);
+    if (props.open) {
+      if (props.scopedAsset) setScopeOnlyCurrent(true);
+      setV2Tab('changes');
+      setShowBaselineList(false);
+      setShowCustomCompare(false);
+      setV2CompareA('');
+      setV2CompareB(LIVE_SNAPSHOT_ID);
+      const latestSnap = props.view2Snapshots[0];
+      if (latestSnap && props.view2Snapshots.length > 1) {
+        setExpandedSnapIds({ [latestSnap.id]: true });
+      } else {
+        setExpandedSnapIds({});
+      }
+      const latestV3 = props.view3Snapshots[0];
+      if (latestV3 && props.view3Snapshots.length > 1) {
+        setExpandedV3Ids({ [latestV3.id]: true });
+      } else {
+        setExpandedV3Ids({});
+      }
     }
-  }, [props.open, props.scopedAsset, props.scopedPort]);
+  }, [props.open, props.scopedAsset, props.scopedPort, props.view2Snapshots.length, props.view3Snapshots.length]);
 
   const matchesRelScope = (r: EnrichedRealRelation) => {
     if (!hasScope || !scopeOnlyCurrent) return true;
     if (props.scopedPort) return r.dstPortId === props.scopedPort.id;
-    if (props.scopedAsset) return r.dstIp === props.scopedAsset.ip;
+    if (props.scopedAsset) {
+      return r.dstIp === props.scopedAsset.ip || r.srcIp === props.scopedAsset.ip;
+    }
     return true;
   };
 
@@ -679,194 +744,373 @@ export const HistoryDrawerModal: React.FC<HistoryDrawerModalProps> = (props) => 
     [props.view2AllRelations]
   );
 
-  // Oldest (baseline v1.0) vs newest by default
-  const v2A =
-    props.view2Snapshots.find((s) => s.id === v2CompareA) ??
-    props.view2Snapshots[props.view2Snapshots.length - 1];
-  const v2B =
-    props.view2Snapshots.find((s) => s.id === v2CompareB) ?? props.view2Snapshots[0];
+  // Synthetic "live current state" snapshot reflecting real-time topology state
+  const liveView2Snapshot = useMemo<View2VersionSnapshot>(() => {
+    const latest = props.view2Snapshots[0];
+    const visibleIds = props.view2VisibleRelations
+      ? props.view2VisibleRelations.map((r) => r.id)
+      : latest?.visibleRelationIds ?? [];
+    const decisions = props.view2CurrentDecisions ?? latest?.decisions ?? {};
+    const hiddenReasons: Record<string, HiddenRelationItem['reason']> = {};
+    props.view2HiddenRelations.forEach((h) => {
+      hiddenReasons[h.relation.id] = h.reason;
+    });
+    return {
+      id: LIVE_SNAPSHOT_ID,
+      version: '现在',
+      createdAt: '当前画面',
+      operator: '当前会话',
+      summary: '当前图上实时状态',
+      visibleRelationIds: visibleIds,
+      decisions,
+      hiddenReasons,
+    };
+  }, [props.view2Snapshots, props.view2VisibleRelations, props.view2CurrentDecisions, props.view2HiddenRelations]);
 
-  const v2Diff = useMemo(() => {
-    if (!v2A || !v2B) return null;
+  // Baseline = oldest snapshot (第 1 版)
+  const baselineSnap = props.view2Snapshots[props.view2Snapshots.length - 1] ?? liveView2Snapshot;
+
+  // Exact diff helper between any two snapshots within current scope
+  const computeV2Diff = (snapA: View2VersionSnapshot, snapB: View2VersionSnapshot) => {
     const visA = new Set(
-      v2A.visibleRelationIds.filter((id) => {
+      snapA.visibleRelationIds.filter((id) => {
         const r = relById.get(id);
         return r ? matchesRelScope(r) : false;
       })
     );
     const visB = new Set(
-      v2B.visibleRelationIds.filter((id) => {
+      snapB.visibleRelationIds.filter((id) => {
         const r = relById.get(id);
         return r ? matchesRelScope(r) : false;
       })
     );
-    const converged: Array<{ rel: EnrichedRealRelation; reason?: HiddenRelationItem['reason'] }> = [];
-    const restored: EnrichedRealRelation[] = [];
+
+    const converged: Array<{
+      rel: EnrichedRealRelation;
+      fromDecision: RelationDecision;
+      reason?: HiddenRelationItem['reason'];
+    }> = [];
+    const restored: Array<{
+      rel: EnrichedRealRelation;
+      toDecision: RelationDecision;
+    }> = [];
     const statusChanged: Array<{
       rel: EnrichedRealRelation;
       from: RelationDecision;
       to: RelationDecision;
     }> = [];
+    const unchanged: Array<{
+      rel: EnrichedRealRelation;
+      decision: RelationDecision;
+    }> = [];
 
     visA.forEach((id) => {
       const r = relById.get(id);
       if (!r) return;
+      const dA = snapA.decisions[id] ?? r.initialDecision;
       if (!visB.has(id)) {
-        converged.push({ rel: r, reason: v2B.hiddenReasons[id] });
+        converged.push({ rel: r, fromDecision: dA, reason: snapB.hiddenReasons[id] });
       } else {
-        const dA = v2A.decisions[id] ?? r.initialDecision;
-        const dB = v2B.decisions[id] ?? r.initialDecision;
-        if (dA !== dB) statusChanged.push({ rel: r, from: dA, to: dB });
+        const dB = snapB.decisions[id] ?? r.initialDecision;
+        if (dA !== dB) {
+          statusChanged.push({ rel: r, from: dA, to: dB });
+        } else {
+          unchanged.push({ rel: r, decision: dB });
+        }
       }
     });
+
     visB.forEach((id) => {
       if (!visA.has(id)) {
         const r = relById.get(id);
-        if (r) restored.push(r);
+        if (r) {
+          restored.push({ rel: r, toDecision: snapB.decisions[id] ?? r.initialDecision });
+        }
       }
     });
 
     return {
       countA: visA.size,
       countB: visB.size,
+      delta: visB.size - visA.size,
       converged,
       restored,
       statusChanged,
+      unchanged,
     };
+  };
+
+  // Baseline -> Now diff (the core story users care about)
+  const baselineToNowDiff = useMemo(
+    () => computeV2Diff(baselineSnap, liveView2Snapshot),
+    [baselineSnap, liveView2Snapshot, relById, hasScope, scopeOnlyCurrent, props.scopedPort, props.scopedAsset]
+  );
+
+  // High-level summary counts
+  const v2Summary = useMemo(() => {
+    const baselineCount = baselineToNowDiff.countA;
+    const currentVisibleCount = baselineToNowDiff.countB;
+    const blockedCount = baselineToNowDiff.converged.length;
+    const allowedNewlyCount = baselineToNowDiff.statusChanged.filter((s) => s.to === 'allowed').length;
+    const restoredCount = baselineToNowDiff.restored.length;
+    const totalChanged = blockedCount + baselineToNowDiff.statusChanged.length + restoredCount;
+    const netReduced = Math.max(0, baselineCount - currentVisibleCount);
+    const reductionPct = baselineCount > 0 ? Math.round((netReduced / baselineCount) * 100) : 0;
+
+    let currentPendingCount = 0;
+    let currentAllowedCount = 0;
+    liveView2Snapshot.visibleRelationIds.forEach((id) => {
+      const r = relById.get(id);
+      if (!r || !matchesRelScope(r)) return;
+      const d = liveView2Snapshot.decisions[id] ?? r.initialDecision;
+      if (d === 'allowed') currentAllowedCount += 1;
+      else currentPendingCount += 1;
+    });
+
+    return {
+      baselineCount,
+      currentVisibleCount,
+      blockedCount,
+      allowedNewlyCount,
+      restoredCount,
+      totalChanged,
+      netReduced,
+      reductionPct,
+      currentPendingCount,
+      currentAllowedCount,
+    };
+  }, [baselineToNowDiff, liveView2Snapshot, relById, hasScope, scopeOnlyCurrent, props.scopedPort, props.scopedAsset]);
+
+  // Step-by-step entries (newest first)
+  const v2TimelineEntries = useMemo(() => {
+    const total = props.view2Snapshots.length;
+    return props.view2Snapshots.map((snap, idx) => {
+      const versionIndex = total - idx;
+      const isBaseline = idx === total - 1;
+      const prevSnap = idx < total - 1 ? props.view2Snapshots[idx + 1] : null;
+      const visCount = snap.visibleRelationIds.filter((id) => {
+        const r = relById.get(id);
+        return r ? matchesRelScope(r) : false;
+      }).length;
+      const stepDiff = prevSnap ? computeV2Diff(prevSnap, snap) : null;
+      const changedCount = stepDiff
+        ? stepDiff.converged.length + stepDiff.restored.length + stepDiff.statusChanged.length
+        : 0;
+
+      return {
+        snap,
+        versionIndex,
+        isBaseline,
+        visCount,
+        stepDiff,
+        changedCount,
+      };
+    });
+  }, [props.view2Snapshots, relById, hasScope, scopeOnlyCurrent, props.scopedPort, props.scopedAsset]);
+
+  // Custom 2-version compare choices
+  const allCompareChoices = useMemo(
+    () => [liveView2Snapshot, ...props.view2Snapshots],
+    [liveView2Snapshot, props.view2Snapshots]
+  );
+
+  const v2A = allCompareChoices.find((s) => s.id === v2CompareA) ?? baselineSnap;
+  const v2B = allCompareChoices.find((s) => s.id === v2CompareB) ?? liveView2Snapshot;
+
+  const v2CustomDiff = useMemo(() => {
+    if (!v2A || !v2B) return null;
+    return computeV2Diff(v2A, v2B);
   }, [v2A, v2B, relById, hasScope, scopeOnlyCurrent, props.scopedPort, props.scopedAsset]);
-
-  const scopedHiddenRels = useMemo(
-    () => props.view2HiddenRelations.filter((h) => matchesRelScope(h.relation)),
-    [props.view2HiddenRelations, hasScope, scopeOnlyCurrent, props.scopedPort, props.scopedAsset]
-  );
-
-  const scopedAllRels = useMemo(
-    () => props.view2AllRelations.filter((r) => matchesRelScope(r)),
-    [props.view2AllRelations, hasScope, scopeOnlyCurrent, props.scopedPort, props.scopedAsset]
-  );
 
   const v1A = props.view1Snapshots.find((s) => s.id === v1LeftId) ?? props.view1Snapshots[1];
   const v1B = props.view1Snapshots.find((s) => s.id === v1RightId) ?? props.view1Snapshots[0];
 
-  const v3A = props.view3Snapshots.find((s) => s.id === v3CompareA) ?? props.view3Snapshots[1];
-  const v3B = props.view3Snapshots.find((s) => s.id === v3CompareB) ?? props.view3Snapshots[0];
+  // View 3 helpers
+  const matchPolScope = (p: UnifiedPolicyRule) => {
+    if (!hasScope || !scopeOnlyCurrent) return true;
+    if (props.scopedPort && props.scopedAsset) {
+      return (
+        p.dstPortId === props.scopedPort.id ||
+        (p.dstIp === props.scopedAsset.ip && p.dstPort === props.scopedPort.port)
+      );
+    }
+    if (props.scopedAsset) {
+      return p.dstIp === props.scopedAsset.ip || p.srcScopeId === props.scopedAsset.ip;
+    }
+    return true;
+  };
 
-  const v3Diff = useMemo(() => {
-    if (!v3A || !v3B || v3A.id === v3B.id) return null;
-    const matchPol = (p: UnifiedPolicyRule) => {
-      if (!hasScope || !scopeOnlyCurrent) return true;
-      if (props.scopedPort && props.scopedAsset) {
-        return (
-          p.dstPortId === props.scopedPort.id ||
-          (p.dstIp === props.scopedAsset.ip && p.dstPort === props.scopedPort.port)
-        );
-      }
-      if (props.scopedAsset) {
-        return p.dstIp === props.scopedAsset.ip || p.srcScopeId === props.scopedAsset.ip;
-      }
-      return true;
-    };
-    const listA = v3A.policies.filter(matchPol);
-    const listB = v3B.policies.filter(matchPol);
+  const computeV3PairDiff = (a: View3VersionSnapshot, b: View3VersionSnapshot) => {
+    const listA = a.policies.filter(matchPolScope);
+    const listB = b.policies.filter(matchPolScope);
     const sig = (p: UnifiedPolicyRule) => `${p.kind}|${p.srcLabel}→${p.dstLabel}`;
     const setA = new Set(listA.map(sig));
     const setB = new Set(listB.map(sig));
     return {
+      countA: listA.length,
+      countB: listB.length,
       added: listB.filter((p) => !setA.has(sig(p))),
       removed: listA.filter((p) => !setB.has(sig(p))),
     };
+  };
+
+  const v3Baseline = props.view3Snapshots[props.view3Snapshots.length - 1];
+  const v3Latest = props.view3Snapshots[0];
+  const v3A = props.view3Snapshots.find((s) => s.id === v3CompareA) ?? v3Baseline;
+  const v3B = props.view3Snapshots.find((s) => s.id === v3CompareB) ?? v3Latest;
+
+  const v3Diff = useMemo(() => {
+    if (!v3A || !v3B) return null;
+    return computeV3PairDiff(v3A, v3B);
   }, [v3A, v3B, hasScope, scopeOnlyCurrent, props.scopedPort, props.scopedAsset]);
+
+  const v3OverviewDiff = useMemo(() => {
+    if (!v3Baseline || !v3Latest) return null;
+    return computeV3PairDiff(v3Baseline, v3Latest);
+  }, [v3Baseline, v3Latest, hasScope, scopeOnlyCurrent, props.scopedPort, props.scopedAsset]);
 
   if (!props.open) return null;
 
+  const toggleSnapExpand = (id: string) => {
+    setExpandedSnapIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const toggleV3Expand = (id: string) => {
+    setExpandedV3Ids((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const scopeTitle = hasScope && scopeOnlyCurrent ? `当前对象（${scopeLabel}）` : '全网范围';
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
-      <div className="aegis-panel flex max-h-[82vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-700/60 px-4 py-3">
-          <div className="flex items-center gap-2 text-[13.5px] font-semibold text-white">
-            <History className="h-4 w-4 text-indigo-300" />
-            {props.activeView === 'view1'
-              ? '图一 · 模拟快照与对比'
-              : props.activeView === 'view2'
-              ? '图二 · 访问关系历史快照与治理审计'
-              : '图三 · 只读策略版本快照与对比'}
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+      <div className="aegis-panel flex max-h-[86vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-700/70 shadow-2xl">
+        {/* Header */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/60 bg-slate-950/55 px-5 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-400/30">
+              <History className="h-4 w-4" />
+            </div>
+            <div>
+              <div className="text-[14px] font-semibold text-white">
+                {props.activeView === 'view1'
+                  ? '全网可达 · 历史沙盘对比'
+                  : props.activeView === 'view2'
+                  ? '访问关系变化记录（最初 → 现在）'
+                  : '策略变更历史记录'}
+              </div>
+              <div className="text-[11px] text-slate-400">
+                {props.activeView === 'view2'
+                  ? '一眼看清最初扫出多少条访问、你拦掉了哪些、放行了哪些、现在还剩多少条'
+                  : props.activeView === 'view3'
+                  ? '查看策略从最初到现在一共新增或移除了哪些规则，支持随时回看与恢复'
+                  : '对比不同推演快照下的防火墙阻断效果'}
+              </div>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={props.onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
+
+          <div className="flex items-center gap-2">
+            {hasScope && (props.activeView === 'view2' || props.activeView === 'view3') && (
+              <div className="flex items-center rounded-xl border border-slate-700/70 bg-slate-950/80 p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setScopeOnlyCurrent(true)}
+                  className={`rounded-lg px-2.5 py-1 font-mono transition cursor-pointer ${
+                    scopeOnlyCurrent
+                      ? 'bg-teal-500/25 text-teal-100 font-medium'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  只看 {scopeLabel}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScopeOnlyCurrent(false)}
+                  className={`rounded-lg px-2.5 py-1 transition cursor-pointer ${
+                    !scopeOnlyCurrent
+                      ? 'bg-indigo-500/30 text-white font-medium'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  看全网
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={props.onClose}
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
-        <div className="aegis-scroll flex-1 overflow-y-auto p-4 text-[11.5px]">
+        {/* Body */}
+        <div className="aegis-scroll flex-1 overflow-y-auto p-5 text-[11.5px]">
+          {/* ================= VIEW 1 ================= */}
           {props.activeView === 'view1' && (
             <div className="space-y-4">
-              {props.view1Snapshots.length >= 2 && v1A && v1B && (
-                <div className="rounded-xl border border-indigo-500/30 bg-indigo-950/25 p-3 space-y-2">
+              {props.view1Snapshots.length >= 2 && v1A && v1B ? (
+                <div className="rounded-2xl border border-indigo-500/30 bg-indigo-950/25 p-4 space-y-3">
+                  <div className="text-[12px] leading-relaxed text-slate-200">
+                    对比 <strong className="text-white">{v1A.name}</strong> 与{' '}
+                    <strong className="text-white">{v1B.name}</strong>：潜在关联对从{' '}
+                    <strong className="font-mono text-white">{v1A.stats.potentialPairCount}</strong> 变为{' '}
+                    <strong className="font-mono text-indigo-300">{v1B.stats.potentialPairCount}</strong>，防火墙规则{' '}
+                    <strong className="font-mono text-teal-300">
+                      {v1A.firewallRules.length} → {v1B.firewallRules.length}
+                    </strong>{' '}
+                    条。
+                  </div>
                   <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                    <span className="font-semibold text-indigo-200">快照对比：</span>
+                    <span className="text-slate-400">切换对比快照：</span>
                     <select
                       value={v1A.id}
                       onChange={(e) => setV1LeftId(e.target.value)}
-                      className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100"
+                      className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-slate-100"
                     >
                       {props.view1Snapshots.map((s) => (
                         <option key={s.id} value={s.id}>
-                          {s.version} · {s.name}
+                          {s.name} ({s.createdAt})
                         </option>
                       ))}
                     </select>
-                    <span className="text-slate-400">vs</span>
+                    <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
                     <select
                       value={v1B.id}
                       onChange={(e) => setV1RightId(e.target.value)}
-                      className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100"
+                      className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-slate-100"
                     >
                       {props.view1Snapshots.map((s) => (
                         <option key={s.id} value={s.id}>
-                          {s.version} · {s.name}
+                          {s.name} ({s.createdAt})
                         </option>
                       ))}
                     </select>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 text-center text-[10.5px]">
-                    <div className="rounded-lg bg-slate-950/60 p-2">
-                      <div className="text-slate-400">潜在关联对</div>
-                      <div className="font-mono text-slate-100">
-                        {v1A.stats.potentialPairCount} → {v1B.stats.potentialPairCount}
-                      </div>
-                    </div>
-                    <div className="rounded-lg bg-slate-950/60 p-2">
-                      <div className="text-slate-400">防火墙双向阻断</div>
-                      <div className="font-mono text-teal-300">
-                        {v1A.stats.blockedByFwPairCount} → {v1B.stats.blockedByFwPairCount}
-                      </div>
-                    </div>
-                    <div className="rounded-lg bg-slate-950/60 p-2">
-                      <div className="text-slate-400">防火墙规则数</div>
-                      <div className="font-mono text-indigo-300">
-                        {v1A.firewallRules.length} → {v1B.firewallRules.length}
-                      </div>
-                    </div>
-                  </div>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-slate-700/60 bg-slate-900/55 px-4 py-3 text-[11.5px] text-slate-300">
+                  当前只有 1 个初始沙盘记录。在左侧添加防火墙模拟规则并保存新快照后，即可在这里对比阻断前后的变化。
                 </div>
               )}
 
               <div className="space-y-2">
-                {props.view1Snapshots.map((s) => (
+                {props.view1Snapshots.map((s, idx) => (
                   <div
                     key={s.id}
-                    className="flex items-center justify-between rounded-xl border border-slate-700/60 bg-slate-900/55 p-3"
+                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-700/60 bg-slate-900/55 px-4 py-3"
                   >
                     <div>
-                      <div className="font-semibold text-white">
-                        {s.version} · {s.name}
+                      <div className="flex items-center gap-2">
+                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
+                          第 {props.view1Snapshots.length - idx} 版
+                        </span>
+                        <span className="font-semibold text-white">{s.name}</span>
                       </div>
-                      <div className="text-[10.5px] text-slate-400">
-                        {s.createdAt} · 关键漏洞 IP {s.stats.critAssetCount} · 潜在关联对{' '}
-                        {s.stats.potentialPairCount} · 规则 {s.firewallRules.length} 条
+                      <div className="mt-1 text-[10.5px] text-slate-400">
+                        保存于 {s.createdAt} · 关键漏洞主机 {s.stats.critAssetCount} 台 · 潜在关联对{' '}
+                        {s.stats.potentialPairCount} 对 · 防火墙规则 {s.firewallRules.length} 条
                       </div>
                     </div>
                     <button
@@ -875,10 +1119,10 @@ export const HistoryDrawerModal: React.FC<HistoryDrawerModalProps> = (props) => 
                         props.onRestoreView1Snapshot(s);
                         props.onClose();
                       }}
-                      className="flex items-center gap-1 rounded-lg bg-indigo-500/25 px-2.5 py-1 text-[10.5px] text-indigo-200 hover:bg-indigo-500/40 cursor-pointer"
+                      className="flex shrink-0 items-center gap-1 rounded-lg bg-indigo-500/25 px-3 py-1.5 text-[11px] text-indigo-200 hover:bg-indigo-500/40 cursor-pointer"
                     >
-                      <RotateCcw className="h-3 w-3" />
-                      加载该沙盘
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      切换到此状态
                     </button>
                   </div>
                 ))}
@@ -886,69 +1130,344 @@ export const HistoryDrawerModal: React.FC<HistoryDrawerModalProps> = (props) => 
             </div>
           )}
 
+          {/* ================= VIEW 2: ULTRA-CLEAR PLAIN CHINESE SNAPSHOTS ================= */}
           {props.activeView === 'view2' && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-1.5">
-                  {(
-                    [
-                      ['snapshots', `版本快照对比 (${props.view2Snapshots.length})`],
-                      ['hidden', `已隐藏拒绝/拦截 (${scopedHiddenRels.length})`],
-                      ['logs', `治理日志 (${props.view2Logs.length})`],
-                      ['all', `原始归档 (${scopedAllRels.length})`],
-                    ] as const
-                  ).map(([k, lbl]) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => setV2Tab(k)}
-                      className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium cursor-pointer ${
-                        v2Tab === k ? 'bg-indigo-500/30 text-white' : 'bg-slate-900 text-slate-400'
-                      }`}
-                    >
-                      {lbl}
-                    </button>
-                  ))}
+            <div className="space-y-4">
+              {/* 1. One-Sentence Plain-Chinese Conclusion + 3-Step Visual Story */}
+              <div className="rounded-2xl border border-slate-700/65 bg-gradient-to-br from-slate-900/95 via-slate-900/80 to-indigo-950/40 p-4 space-y-3.5">
+                <div className="flex items-start gap-2.5">
+                  <span className="mt-0.5 shrink-0 rounded-md bg-indigo-500/25 px-2 py-0.5 text-[10.5px] font-semibold text-indigo-200">
+                    一句话看懂
+                  </span>
+                  <div className="text-[12.5px] leading-relaxed text-slate-100">
+                    {v2Summary.totalChanged > 0 ? (
+                      <>
+                        {scopeTitle}最初扫描共有{' '}
+                        <strong className="font-mono text-white">{v2Summary.baselineCount} 条</strong>
+                        访问关系；目前已
+                        <strong className="mx-0.5 text-rose-300">拦掉 {v2Summary.blockedCount} 条</strong>
+                        {v2Summary.allowedNewlyCount > 0 && (
+                          <>
+                            、
+                            <strong className="mx-0.5 text-emerald-300">
+                              放行 {v2Summary.allowedNewlyCount} 条
+                            </strong>
+                          </>
+                        )}
+                        ，现在图上还剩{' '}
+                        <strong className="font-mono text-indigo-200">
+                          {v2Summary.currentVisibleCount} 条
+                        </strong>
+                        {v2Summary.netReduced > 0 && (
+                          <span className="ml-1 text-emerald-300">
+                            （比最初减少了 {v2Summary.reductionPct}%）
+                          </span>
+                        )}
+                        。
+                      </>
+                    ) : (
+                      <>
+                        {scopeTitle}最初扫描共有{' '}
+                        <strong className="font-mono text-white">{v2Summary.baselineCount} 条</strong>
+                        访问关系，目前还没有拦截或放行任何记录，与第 1 版原始记录完全一致。你在图上点击「拒绝」或「允许」后，每次变化都会自动记在这里。
+                      </>
+                    )}
+                  </div>
                 </div>
 
-                {hasScope && (
-                  <div className="flex rounded-lg bg-slate-950/80 p-0.5 text-[10px]">
-                    <button
-                      type="button"
-                      onClick={() => setScopeOnlyCurrent(true)}
-                      className={`rounded-md px-2 py-1 font-mono cursor-pointer ${
-                        scopeOnlyCurrent
-                          ? 'bg-teal-500/25 text-teal-100'
-                          : 'text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      仅 {scopeLabel}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setScopeOnlyCurrent(false)}
-                      className={`rounded-md px-2 py-1 cursor-pointer ${
-                        !scopeOnlyCurrent
-                          ? 'bg-indigo-500/30 text-white'
-                          : 'text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      全网
-                    </button>
+                {/* 3-Step Left-to-Right Flow */}
+                <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[1fr_auto_1fr_auto_1fr]">
+                  <div className="rounded-xl border border-slate-700/60 bg-slate-950/65 px-3.5 py-2.5">
+                    <div className="text-[10.5px] text-slate-400">第 1 版 · 最初扫描</div>
+                    <div className="mt-1 flex items-baseline gap-1">
+                      <span className="font-mono text-2xl font-bold text-white">
+                        {v2Summary.baselineCount}
+                      </span>
+                      <span className="text-[11px] text-slate-400">条访问</span>
+                    </div>
                   </div>
+
+                  <ArrowRight className="mx-auto hidden h-4 w-4 text-slate-500 sm:block" />
+
+                  <div className="rounded-xl border border-slate-700/60 bg-slate-950/65 px-3.5 py-2.5">
+                    <div className="text-[10.5px] text-slate-400">期间累计操作</div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px] font-semibold">
+                      <span className="rounded bg-rose-500/20 px-2 py-0.5 text-rose-300">
+                        拦掉 {v2Summary.blockedCount} 条
+                      </span>
+                      <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-emerald-300">
+                        放行 {v2Summary.allowedNewlyCount} 条
+                      </span>
+                    </div>
+                  </div>
+
+                  <ArrowRight className="mx-auto hidden h-4 w-4 text-slate-500 sm:block" />
+
+                  <div className="rounded-xl border border-indigo-500/40 bg-indigo-950/30 px-3.5 py-2.5">
+                    <div className="text-[10.5px] text-indigo-200/80">现在图上可见</div>
+                    <div className="mt-1 flex items-baseline gap-1.5">
+                      <span className="font-mono text-2xl font-bold text-white">
+                        {v2Summary.currentVisibleCount}
+                      </span>
+                      <span className="text-[11px] text-slate-300">条</span>
+                      <span className="ml-auto text-[10px] text-slate-400">
+                        待确认 {v2Summary.currentPendingCount}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 2. Two Clear Tabs */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex gap-1 rounded-xl border border-slate-700/60 bg-slate-950/65 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setV2Tab('changes')}
+                    className={`rounded-lg px-3.5 py-1.5 text-[11.5px] font-medium transition cursor-pointer ${
+                      v2Tab === 'changes'
+                        ? 'bg-indigo-500/30 text-white shadow-sm'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    变化清单（最初 → 现在）
+                    {v2Summary.totalChanged > 0 && (
+                      <span className="ml-1.5 rounded-full bg-indigo-400/25 px-1.5 py-0.2 font-mono text-[10px] text-indigo-200">
+                        {v2Summary.totalChanged}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setV2Tab('steps')}
+                    className={`rounded-lg px-3.5 py-1.5 text-[11.5px] font-medium transition cursor-pointer ${
+                      v2Tab === 'steps'
+                        ? 'bg-indigo-500/30 text-white shadow-sm'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    每次操作记录（{props.view2Snapshots.length} 版）
+                  </button>
+                </div>
+
+                {v2Tab === 'steps' && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCustomCompare((v) => !v)}
+                    className={`rounded-xl border px-3 py-1.5 text-[11px] font-medium transition cursor-pointer ${
+                      showCustomCompare
+                        ? 'border-indigo-400/50 bg-indigo-500/20 text-indigo-200'
+                        : 'border-slate-700/70 bg-slate-950/60 text-slate-300 hover:border-slate-500'
+                    }`}
+                  >
+                    {showCustomCompare ? '收起两版对比' : '任选两版对比'}
+                  </button>
                 )}
               </div>
 
-              {v2Tab === 'snapshots' && (
+              {/* TAB 1: PLAIN CHANGE LIST (Baseline -> Now) */}
+              {v2Tab === 'changes' && (
                 <div className="space-y-3">
-                  {/* Manual snapshot bar */}
-                  <div className="flex gap-1.5">
+                  {v2Summary.totalChanged === 0 ? (
+                    <div className="rounded-xl border border-slate-700/55 bg-slate-900/45 px-4 py-6 text-center space-y-2">
+                      <div className="text-[12.5px] font-medium text-slate-200">
+                        还没有任何拦截或放行变化
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        当前这 {v2Summary.baselineCount} 条访问关系都还是最初扫描时的原始状态。你可以先点下面按钮查看第 1 版原始清单，或在页面中处理访问关系后再回来对比。
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {baselineToNowDiff.converged.length > 0 && (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-2 text-[11.5px] font-semibold text-rose-300">
+                            <span className="h-2 w-2 rounded-full bg-rose-400" />
+                            <span>
+                              已拦掉 / 隐藏的访问（{baselineToNowDiff.converged.length} 条）
+                            </span>
+                          </div>
+                          <div className="space-y-1.5">
+                            {baselineToNowDiff.converged.map(({ rel, reason }) => (
+                              <div
+                                key={`chg-blk-${rel.id}`}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-950/20 px-3.5 py-2"
+                              >
+                                <div className="min-w-0">
+                                  <div className="font-mono text-[11.5px] font-semibold text-slate-100">
+                                    {rel.srcIp} → {rel.dstIp}:{rel.dstPort}
+                                  </div>
+                                  <div className="text-[10.5px] text-slate-400">
+                                    {rel.service} · 曾访问 {rel.accessCount} 次
+                                  </div>
+                                </div>
+                                <span className="rounded-md bg-rose-500/20 px-2 py-0.5 text-[10.5px] font-medium text-rose-200">
+                                  原来可见 → {formatHideReasonLabel(reason)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {baselineToNowDiff.statusChanged.length > 0 && (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-2 text-[11.5px] font-semibold text-emerald-300">
+                            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                            <span>
+                              已确认放行 / 状态调整（{baselineToNowDiff.statusChanged.length} 条）
+                            </span>
+                          </div>
+                          <div className="space-y-1.5">
+                            {baselineToNowDiff.statusChanged.map(({ rel, from, to }) => (
+                              <div
+                                key={`chg-st-${rel.id}`}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-emerald-950/20 px-3.5 py-2"
+                              >
+                                <div className="min-w-0">
+                                  <div className="font-mono text-[11.5px] font-semibold text-slate-100">
+                                    {rel.srcIp} → {rel.dstIp}:{rel.dstPort}
+                                  </div>
+                                  <div className="text-[10.5px] text-slate-400">
+                                    {rel.service} · 曾访问 {rel.accessCount} 次
+                                  </div>
+                                </div>
+                                <span className="rounded-md bg-emerald-500/20 px-2 py-0.5 text-[10.5px] font-medium text-emerald-200">
+                                  原来{formatDecisionLabel(from)} → 现已{formatDecisionLabel(to)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {baselineToNowDiff.restored.length > 0 && (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-2 text-[11.5px] font-semibold text-cyan-300">
+                            <span className="h-2 w-2 rounded-full bg-cyan-400" />
+                            <span>恢复显示的访问（{baselineToNowDiff.restored.length} 条）</span>
+                          </div>
+                          <div className="space-y-1.5">
+                            {baselineToNowDiff.restored.map(({ rel, toDecision }) => (
+                              <div
+                                key={`chg-res-${rel.id}`}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-cyan-500/30 bg-cyan-950/20 px-3.5 py-2"
+                              >
+                                <div className="font-mono text-[11.5px] text-slate-100">
+                                  {rel.srcIp} → {rel.dstIp}:{rel.dstPort}
+                                </div>
+                                <span className="rounded-md bg-cyan-500/20 px-2 py-0.5 text-[10.5px] text-cyan-200">
+                                  已恢复显示（{formatDecisionLabel(toDecision)}）
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Collapsible Unchanged / Original Baseline List */}
+                  <div className="rounded-xl border border-slate-700/55 bg-slate-900/40 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setShowBaselineList((v) => !v)}
+                      className="flex w-full items-center justify-between px-3.5 py-2.5 text-[11.5px] text-slate-300 hover:bg-slate-800/50 cursor-pointer"
+                    >
+                      <span>
+                        {v2Summary.totalChanged === 0
+                          ? `查看第 1 版全部 ${baselineToNowDiff.unchanged.length} 条原始访问关系`
+                          : `查看未发生变化的 ${baselineToNowDiff.unchanged.length} 条原始访问`}
+                      </span>
+                      {showBaselineList ? (
+                        <ChevronDown className="h-4 w-4 text-slate-400" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4 text-slate-400" />
+                      )}
+                    </button>
+                    {showBaselineList && (
+                      <div className="max-h-56 space-y-1 overflow-y-auto border-t border-slate-800/80 bg-slate-950/45 p-3 aegis-scroll">
+                        {baselineToNowDiff.unchanged.length === 0 ? (
+                          <div className="py-4 text-center text-[11px] text-slate-500">
+                            原始记录均已处理完毕
+                          </div>
+                        ) : (
+                          baselineToNowDiff.unchanged.slice(0, 100).map(({ rel, decision }) => (
+                            <div
+                              key={`same-${rel.id}`}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-slate-900/55 px-3 py-1.5 text-[11px]"
+                            >
+                              <div className="min-w-0">
+                                <span className="font-mono text-slate-200">
+                                  {rel.srcIp} → {rel.dstIp}:{rel.dstPort}
+                                </span>
+                                <span className="ml-2 text-[10px] text-slate-500">
+                                  {rel.service} · {rel.accessCount}次
+                                </span>
+                              </div>
+                              <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-400">
+                                保持{formatDecisionLabel(decision)}
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 2: STEP-BY-STEP OPERATION HISTORY */}
+              {v2Tab === 'steps' && (
+                <div className="space-y-3">
+                  {/* Optional Custom 2-Version Compare Drawer */}
+                  {showCustomCompare && v2A && v2B && v2CustomDiff && (
+                    <div className="rounded-xl border border-indigo-500/35 bg-indigo-950/20 p-3.5 space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                        <span className="font-semibold text-indigo-200">选择两版：</span>
+                        <select
+                          value={v2A.id}
+                          onChange={(e) => setV2CompareA(e.target.value)}
+                          className="max-w-[230px] rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100"
+                        >
+                          {allCompareChoices.map((s) => (
+                            <option key={`ca-${s.id}`} value={s.id}>
+                              {s.id === baselineSnap.id ? '第 1 版（最初扫描）' : `${s.summary} (${s.createdAt})`}
+                            </option>
+                          ))}
+                        </select>
+                        <ArrowRight className="h-3.5 w-3.5 text-indigo-300" />
+                        <select
+                          value={v2B.id}
+                          onChange={(e) => setV2CompareB(e.target.value)}
+                          className="max-w-[230px] rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100"
+                        >
+                          {allCompareChoices.map((s) => (
+                            <option key={`cb-${s.id}`} value={s.id}>
+                              {s.id === baselineSnap.id ? '第 1 版（最初扫描）' : `${s.summary} (${s.createdAt})`}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="text-[11px] text-slate-200">
+                        可见访问从 <strong className="font-mono">{v2CustomDiff.countA} 条</strong> 变为{' '}
+                        <strong className="font-mono">{v2CustomDiff.countB} 条</strong>：拦掉{' '}
+                        <strong className="text-rose-300">{v2CustomDiff.converged.length} 条</strong>，放行/改状态{' '}
+                        <strong className="text-emerald-300">{v2CustomDiff.statusChanged.length} 条</strong>，保持不变{' '}
+                        <strong className="text-slate-300">{v2CustomDiff.unchanged.length} 条</strong>。
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Save Current State as Snapshot */}
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-700/55 bg-slate-900/45 px-3 py-2">
+                    <span className="text-[11px] text-slate-400">手动留底：</span>
                     <input
                       type="text"
                       value={v2SnapNote}
                       onChange={(e) => setV2SnapNote(e.target.value)}
-                      placeholder="输入备注手动保存当前访问关系快照（每次策略下发也会自动保存）"
-                      className="min-w-0 flex-1 rounded-xl border border-slate-700/60 bg-slate-950/60 px-3 py-1.5 text-[11px] text-slate-100 placeholder-slate-500 outline-none"
+                      placeholder="写一句备注，把当前状态存成一版快照..."
+                      className="min-w-[180px] flex-1 rounded-lg border border-slate-700/65 bg-slate-950/65 px-2.5 py-1 text-[11px] text-slate-100 placeholder-slate-500 outline-none focus:border-indigo-400/60"
                     />
                     <button
                       type="button"
@@ -956,245 +1475,231 @@ export const HistoryDrawerModal: React.FC<HistoryDrawerModalProps> = (props) => 
                         props.onSaveView2Snapshot(
                           v2SnapNote.trim() ||
                             (scopeOnlyCurrent && scopeLabel
-                              ? `${scopeLabel} 手动快照`
-                              : '手动保存访问关系快照')
+                              ? `留存 ${scopeLabel} 当前状态`
+                              : '手动留存当前状态')
                         );
                         setV2SnapNote('');
                       }}
-                      className="shrink-0 rounded-xl bg-indigo-500/25 px-3 py-1.5 text-[11px] font-medium text-indigo-200 ring-1 ring-indigo-400/40 hover:bg-indigo-500/40 cursor-pointer"
+                      className="flex shrink-0 items-center gap-1 rounded-lg bg-indigo-500/25 px-3 py-1 text-[11px] font-medium text-indigo-200 ring-1 ring-indigo-400/40 hover:bg-indigo-500/40 cursor-pointer"
                     >
-                      + 保存快照
+                      <Plus className="h-3.5 w-3.5" />
+                      存一版快照
                     </button>
                   </div>
 
-                  {/* Side-by-side version comparison */}
-                  {v2A && v2B && v2Diff && (
-                    <div className="rounded-xl border border-indigo-500/35 bg-indigo-950/25 p-3 space-y-2.5">
-                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                        <span className="font-semibold text-indigo-200">
-                          {hasScope && scopeOnlyCurrent ? `${scopeLabel} 版本对比：` : '全网版本对比：'}
-                        </span>
-                        <select
-                          value={v2A.id}
-                          onChange={(e) => setV2CompareA(e.target.value)}
-                          className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100"
-                        >
-                          {props.view2Snapshots.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.version} · {s.summary}
-                            </option>
-                          ))}
-                        </select>
-                        <span className="text-slate-400">→</span>
-                        <select
-                          value={v2B.id}
-                          onChange={(e) => setV2CompareB(e.target.value)}
-                          className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-slate-100"
-                        >
-                          {props.view2Snapshots.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.version} · {s.summary}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-2 text-center text-[10.5px]">
-                        <div className="rounded-lg bg-slate-950/65 p-2">
-                          <div className="text-slate-400">可见访问关系</div>
-                          <div className="font-mono text-sm font-bold text-white">
-                            {v2Diff.countA} → {v2Diff.countB}
-                          </div>
-                        </div>
-                        <div className="rounded-lg bg-slate-950/65 p-2">
-                          <div className="text-slate-400">已收敛 / 隐藏</div>
-                          <div className="font-mono text-sm font-bold text-rose-300">
-                            -{v2Diff.converged.length}
-                          </div>
-                        </div>
-                        <div className="rounded-lg bg-slate-950/65 p-2">
-                          <div className="text-slate-400">状态确认变更</div>
-                          <div className="font-mono text-sm font-bold text-emerald-300">
-                            {v2Diff.statusChanged.length} 条
-                          </div>
-                        </div>
-                      </div>
-
-                      {v2Diff.converged.length === 0 &&
-                      v2Diff.restored.length === 0 &&
-                      v2Diff.statusChanged.length === 0 ? (
-                        <div className="rounded-lg bg-slate-950/45 py-2 text-center text-[10.5px] text-slate-400">
-                          {v2A.id === v2B.id
-                            ? '当前仅选了同一版本，下发策略或保存新快照后即可对比差异'
-                            : '这两个版本在当前范围内无访问关系差异'}
-                        </div>
-                      ) : (
-                        <div className="max-h-44 space-y-1 overflow-y-auto pr-0.5 aegis-scroll text-[10.5px]">
-                          {v2Diff.converged.map(({ rel, reason }) => (
+                  {/* Version Timeline Cards */}
+                  <div className="space-y-2">
+                    {v2TimelineEntries.map(
+                      ({ snap, versionIndex, isBaseline, visCount, stepDiff, changedCount }) => {
+                        const isExpanded = Boolean(expandedSnapIds[snap.id]);
+                        const hasDetails = !isBaseline && stepDiff && changedCount > 0;
+                        return (
+                          <div
+                            key={snap.id}
+                            className={`overflow-hidden rounded-xl border transition ${
+                              isExpanded
+                                ? 'border-indigo-500/45 bg-slate-900/85'
+                                : 'border-slate-700/60 bg-slate-900/55'
+                            }`}
+                          >
                             <div
-                              key={`conv-${rel.id}`}
-                              className="flex items-center justify-between rounded-lg border border-rose-500/30 bg-rose-950/20 px-2.5 py-1.5"
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => hasDetails && toggleSnapExpand(snap.id)}
+                              onKeyDown={(e) => {
+                                if (hasDetails && (e.key === 'Enter' || e.key === ' ')) {
+                                  e.preventDefault();
+                                  toggleSnapExpand(snap.id);
+                                }
+                              }}
+                              className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-3 ${
+                                hasDetails ? 'cursor-pointer hover:bg-slate-800/40' : ''
+                              }`}
                             >
-                              <span className="font-mono text-slate-100">
-                                - {rel.srcIp} → {rel.dstIp}:{rel.dstPort}
-                              </span>
-                              <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[9.5px] text-rose-200">
-                                {reason === 'blocked_by_all_blacklist'
-                                  ? 'ALL 兜底拦截'
-                                  : '已拒绝隐藏'}
-                              </span>
-                            </div>
-                          ))}
-                          {v2Diff.statusChanged.map(({ rel, from, to }) => (
-                            <div
-                              key={`chg-${rel.id}`}
-                              className="flex items-center justify-between rounded-lg border border-emerald-500/30 bg-emerald-950/20 px-2.5 py-1.5"
-                            >
-                              <span className="font-mono text-slate-100">
-                                ~ {rel.srcIp} → {rel.dstIp}:{rel.dstPort}
-                              </span>
-                              <span className="text-[9.5px] text-emerald-300">
-                                {from === 'allowed' ? '已允许' : '待确认'} →{' '}
-                                {to === 'allowed' ? '已允许' : '待确认'}
-                              </span>
-                            </div>
-                          ))}
-                          {v2Diff.restored.map((rel) => (
-                            <div
-                              key={`res-${rel.id}`}
-                              className="flex items-center justify-between rounded-lg border border-cyan-500/30 bg-cyan-950/20 px-2.5 py-1.5"
-                            >
-                              <span className="font-mono text-slate-100">
-                                + {rel.srcIp} → {rel.dstIp}:{rel.dstPort}
-                              </span>
-                              <span className="text-[9.5px] text-cyan-300">恢复可见</span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
+                              <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                                <span
+                                  className={`mt-0.5 shrink-0 rounded-md px-2 py-0.5 text-[10.5px] font-semibold ${
+                                    isBaseline
+                                      ? 'bg-slate-800 text-slate-200'
+                                      : 'bg-indigo-500/25 text-indigo-200'
+                                  }`}
+                                >
+                                  {isBaseline ? '第 1 版' : `第 ${versionIndex} 版`}
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <div className="text-[12px] font-semibold text-white">
+                                    {isBaseline ? '最初扫描基线（起点）' : snap.summary}
+                                  </div>
+                                  <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10.5px] text-slate-400">
+                                    <span>{snap.createdAt}</span>
+                                    {isBaseline ? (
+                                      <span className="text-slate-300">
+                                        共记录 <strong className="font-mono text-white">{visCount} 条</strong>原始访问
+                                      </span>
+                                    ) : stepDiff ? (
+                                      <>
+                                        <span className="rounded bg-slate-950/80 px-1.5 py-0.5 font-mono text-slate-200">
+                                          操作前 {stepDiff.countA} 条 → 操作后 {stepDiff.countB} 条
+                                        </span>
+                                        {stepDiff.converged.length > 0 && (
+                                          <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-rose-300">
+                                            拦掉 {stepDiff.converged.length} 条
+                                          </span>
+                                        )}
+                                        {stepDiff.statusChanged.length > 0 && (
+                                          <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-emerald-300">
+                                            放行/调整 {stepDiff.statusChanged.length} 条
+                                          </span>
+                                        )}
+                                        {changedCount === 0 && (
+                                          <span className="text-slate-500">本步未影响当前对象的访问数量</span>
+                                        )}
+                                      </>
+                                    ) : null}
+                                  </div>
+                                </div>
+                              </div>
 
-                  {/* Timeline list */}
-                  <div className="space-y-1.5">
-                    {props.view2Snapshots.map((snap) => {
-                      const visCount = snap.visibleRelationIds.filter((id) => {
-                        const r = relById.get(id);
-                        return r ? matchesRelScope(r) : false;
-                      }).length;
-                      const hiddenCount = Object.keys(snap.hiddenReasons).filter((id) => {
-                        const r = relById.get(id);
-                        return r ? matchesRelScope(r) : false;
-                      }).length;
-                      return (
-                        <div
-                          key={snap.id}
-                          className="flex items-center justify-between rounded-xl border border-slate-700/55 bg-slate-900/55 px-3 py-2"
-                        >
-                          <div>
-                            <div className="font-mono text-[11px] font-semibold text-white">
-                              {snap.version}{' '}
-                              <span className="font-sans font-normal text-slate-300">
-                                · {snap.summary}
-                              </span>
+                              {hasDetails && (
+                                <span className="flex shrink-0 items-center gap-1 rounded-lg bg-slate-800/80 px-2.5 py-1 text-[10.5px] text-slate-300">
+                                  {isExpanded ? '收起详情' : `看这步改了哪 ${changedCount} 条`}
+                                  {isExpanded ? (
+                                    <ChevronDown className="h-3.5 w-3.5 text-indigo-300" />
+                                  ) : (
+                                    <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+                                  )}
+                                </span>
+                              )}
                             </div>
-                            <div className="mt-0.5 text-[10px] text-slate-400">
-                              {snap.createdAt} · 可见{' '}
-                              <span className="font-mono text-emerald-300">{visCount}</span> 条 ·
-                              隐藏 <span className="font-mono text-rose-300">{hiddenCount}</span> 条
-                            </div>
+
+                            {isExpanded && stepDiff && changedCount > 0 && (
+                              <div className="border-t border-slate-800/90 bg-slate-950/55 px-4 py-2.5 space-y-1.5">
+                                {stepDiff.converged.map(({ rel, reason }) => (
+                                  <div
+                                    key={`s-blk-${rel.id}`}
+                                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/25 bg-rose-950/20 px-2.5 py-1.5 text-[11px]"
+                                  >
+                                    <span className="font-mono text-slate-100">
+                                      {rel.srcIp} → {rel.dstIp}:{rel.dstPort}{' '}
+                                      <span className="font-sans text-[10px] text-slate-400">
+                                        ({rel.service})
+                                      </span>
+                                    </span>
+                                    <span className="text-[10px] text-rose-200">
+                                      {formatHideReasonLabel(reason)}
+                                    </span>
+                                  </div>
+                                ))}
+                                {stepDiff.statusChanged.map(({ rel, from, to }) => (
+                                  <div
+                                    key={`s-chg-${rel.id}`}
+                                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/25 bg-emerald-950/20 px-2.5 py-1.5 text-[11px]"
+                                  >
+                                    <span className="font-mono text-slate-100">
+                                      {rel.srcIp} → {rel.dstIp}:{rel.dstPort}{' '}
+                                      <span className="font-sans text-[10px] text-slate-400">
+                                        ({rel.service})
+                                      </span>
+                                    </span>
+                                    <span className="text-[10px] text-emerald-200">
+                                      {formatDecisionLabel(from)} → {formatDecisionLabel(to)}
+                                    </span>
+                                  </div>
+                                ))}
+                                {stepDiff.restored.map(({ rel, toDecision }) => (
+                                  <div
+                                    key={`s-res-${rel.id}`}
+                                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyan-500/25 bg-cyan-950/20 px-2.5 py-1.5 text-[11px]"
+                                  >
+                                    <span className="font-mono text-slate-100">
+                                      {rel.srcIp} → {rel.dstIp}:{rel.dstPort}
+                                    </span>
+                                    <span className="text-[10px] text-cyan-200">
+                                      恢复显示（{formatDecisionLabel(toDecision)}）
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                           </div>
-                          <span className="rounded bg-slate-800 px-2 py-0.5 text-[9.5px] text-slate-300">
-                            只读快照
-                          </span>
-                        </div>
-                      );
-                    })}
+                        );
+                      }
+                    )}
                   </div>
-                </div>
-              )}
 
-              {v2Tab === 'hidden' && (
-                <div className="space-y-1.5">
-                  {scopedHiddenRels.length === 0 ? (
-                    <div className="py-8 text-center text-slate-500">
-                      当前范围内暂无被隐藏的拒绝/ALL 拦截关系
-                    </div>
-                  ) : (
-                    scopedHiddenRels.map((h) => (
-                      <div
-                        key={h.relation.id}
-                        className="flex items-center justify-between rounded-xl border border-slate-700/50 bg-slate-900/55 px-3 py-2"
-                      >
-                        <div>
-                          <div className="font-mono text-slate-100">
-                            {h.relation.srcIp} → {h.relation.dstIp}:{h.relation.dstPort} ({h.relation.service})
-                          </div>
-                          <div className="text-[10px] text-slate-400">
-                            来源：{h.relation.sources.map((s) => (s === 'bypass' ? '旁路' : 'Agent')).join('+')} · 访问{' '}
-                            {h.relation.accessCount} 次
-                          </div>
-                        </div>
-                        <span className="rounded bg-rose-500/20 px-2 py-0.5 text-[10px] text-rose-300">
-                          {h.reason === 'blocked_by_all_blacklist'
-                            ? 'ALL 兜底拦截'
-                            : h.reason === 'denied_enforced'
-                            ? '已生效拒绝'
-                            : '已确认拒绝(待下发)'}
-                        </span>
+                  {/* Recent Operation Logs (compact) */}
+                  {props.view2Logs.length > 0 && (
+                    <div className="space-y-1.5 pt-1">
+                      <div className="text-[11px] font-semibold text-slate-400">
+                        最近操作流水（{props.view2Logs.length}）
                       </div>
-                    ))
+                      <div className="max-h-40 space-y-1 overflow-y-auto pr-0.5 aegis-scroll">
+                        {props.view2Logs.slice(0, 20).map((log) => {
+                          const badge = formatActionTypeBadge(log.actionType);
+                          return (
+                            <div
+                              key={log.id}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800/80 bg-slate-900/45 px-3 py-1.5 text-[10.5px]"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className={`shrink-0 rounded border px-1.5 py-0.2 text-[9.5px] font-medium ${badge.cls}`}
+                                >
+                                  {badge.label}
+                                </span>
+                                <span className="truncate text-slate-200">{log.summary}</span>
+                              </div>
+                              <span className="shrink-0 font-mono text-[10px] text-slate-500">
+                                {log.timestamp}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
                   )}
-                </div>
-              )}
-
-              {v2Tab === 'logs' && (
-                <div className="space-y-1.5">
-                  {props.view2Logs.map((log) => (
-                    <div
-                      key={log.id}
-                      className="rounded-xl border border-slate-700/50 bg-slate-900/55 px-3 py-2"
-                    >
-                      <div className="flex justify-between text-[10.5px]">
-                        <span className="font-medium text-slate-100">{log.summary}</span>
-                        <span className="font-mono text-slate-500">{log.timestamp}</span>
-                      </div>
-                      {log.detail && <div className="mt-0.5 text-[10px] text-slate-400">{log.detail}</div>}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {v2Tab === 'all' && (
-                <div className="space-y-1.5">
-                  {scopedAllRels.slice(0, 100).map((r) => (
-                    <div
-                      key={r.id}
-                      className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/45 px-3 py-1.5 text-[10.5px]"
-                    >
-                      <span className="font-mono text-slate-200">
-                        {r.srcIp} → {r.dstIp}:{r.dstPort}
-                      </span>
-                      <span className="text-slate-400">
-                        {r.srcAppName} · 合并 {r.rawRecordCount} 条
-                      </span>
-                    </div>
-                  ))}
                 </div>
               )}
             </div>
           )}
 
+          {/* ================= VIEW 3: POLICY VERSION HISTORY ================= */}
           {props.activeView === 'view3' && (
             <div className="space-y-4">
-              <div className="rounded-xl border border-slate-700/60 bg-slate-900/45 px-3 py-2 text-[10.5px] text-slate-300">
-                所有策略版本快照均为<span className="text-indigo-300 font-semibold">只读不可变</span>。恢复历史版本时，系统仅生成新的策略变更草稿，需经模拟预览与二次确认后下发。
-              </div>
+              {v3Baseline && v3Latest && v3OverviewDiff && (
+                <div className="rounded-2xl border border-slate-700/65 bg-gradient-to-br from-slate-900/95 via-slate-900/80 to-indigo-950/40 p-4 space-y-3">
+                  <div className="flex items-start gap-2.5">
+                    <span className="mt-0.5 shrink-0 rounded-md bg-indigo-500/25 px-2 py-0.5 text-[10.5px] font-semibold text-indigo-200">
+                      一句话看懂
+                    </span>
+                    <div className="text-[12.5px] leading-relaxed text-slate-100">
+                      {scopeTitle}最初共有{' '}
+                      <strong className="font-mono text-white">{v3OverviewDiff.countA} 条</strong>
+                      生效策略，现在有{' '}
+                      <strong className="font-mono text-indigo-200">{v3OverviewDiff.countB} 条</strong>
+                      {v3OverviewDiff.added.length > 0 || v3OverviewDiff.removed.length > 0 ? (
+                        <>
+                          （累计新增{' '}
+                          <strong className="text-emerald-300">{v3OverviewDiff.added.length} 条</strong>、移除{' '}
+                          <strong className="text-rose-300">{v3OverviewDiff.removed.length} 条</strong>）
+                        </>
+                      ) : (
+                        '（与最初版本完全一致）'
+                      )}
+                      ；端口防护罩从{' '}
+                      <strong className="font-mono text-violet-200">
+                        {v3Baseline.stats.shieldedPortCount} → {v3Latest.stats.shieldedPortCount}
+                      </strong>{' '}
+                      个。
+                    </div>
+                  </div>
+                </div>
+              )}
 
-              {props.view3Snapshots.length >= 2 && v3A && v3B && (
-                <div className="rounded-xl border border-indigo-500/30 bg-indigo-950/25 p-3 space-y-2">
+              {props.view3Snapshots.length >= 2 && v3A && v3B && v3Diff && (
+                <div className="rounded-xl border border-indigo-500/30 bg-indigo-950/20 p-3.5 space-y-2.5">
                   <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                    <span className="font-semibold text-indigo-200">版本差异对比：</span>
+                    <span className="font-semibold text-indigo-200">对比两版策略：</span>
                     <select
                       value={v3A.id}
                       onChange={(e) => setV3CompareA(e.target.value)}
@@ -1202,11 +1707,11 @@ export const HistoryDrawerModal: React.FC<HistoryDrawerModalProps> = (props) => 
                     >
                       {props.view3Snapshots.map((s) => (
                         <option key={s.id} value={s.id}>
-                          {s.version}
+                          {s.summary} ({s.createdAt})
                         </option>
                       ))}
                     </select>
-                    <span className="text-slate-400">→</span>
+                    <ArrowRight className="h-3.5 w-3.5 text-slate-400" />
                     <select
                       value={v3B.id}
                       onChange={(e) => setV3CompareB(e.target.value)}
@@ -1214,67 +1719,151 @@ export const HistoryDrawerModal: React.FC<HistoryDrawerModalProps> = (props) => 
                     >
                       {props.view3Snapshots.map((s) => (
                         <option key={s.id} value={s.id}>
-                          {s.version}
+                          {s.summary} ({s.createdAt})
                         </option>
                       ))}
                     </select>
+                    <span className="ml-auto text-[10.5px] text-slate-300">
+                      {v3Diff.countA} → {v3Diff.countB} 条（
+                      <span className="font-mono text-emerald-300">+{v3Diff.added.length}</span> /{' '}
+                      <span className="font-mono text-rose-300">-{v3Diff.removed.length}</span>）
+                    </span>
                   </div>
-                  {v3Diff && (
-                    <div className="text-[10.5px] text-slate-300">
-                      新增 <span className="text-emerald-300 font-mono">{v3Diff.added.length}</span> 条 · 移除{' '}
-                      <span className="text-rose-300 font-mono">{v3Diff.removed.length}</span> 条
+
+                  {(v3Diff.added.length > 0 || v3Diff.removed.length > 0) && (
+                    <div className="max-h-36 space-y-1 overflow-y-auto pr-0.5 aegis-scroll text-[10.5px]">
+                      {v3Diff.added.map((p) => (
+                        <div
+                          key={`v3add-${p.id}`}
+                          className="flex items-center justify-between rounded-lg border border-emerald-500/25 bg-emerald-950/20 px-2.5 py-1"
+                        >
+                          <span className="font-mono text-slate-100">
+                            + {p.srcLabel} → {p.dstLabel}
+                          </span>
+                          <span className="text-[10px] text-emerald-300">新增策略</span>
+                        </div>
+                      ))}
+                      {v3Diff.removed.map((p) => (
+                        <div
+                          key={`v3rem-${p.id}`}
+                          className="flex items-center justify-between rounded-lg border border-rose-500/25 bg-rose-950/20 px-2.5 py-1"
+                        >
+                          <span className="font-mono text-slate-100">
+                            − {p.srcLabel} → {p.dstLabel}
+                          </span>
+                          <span className="text-[10px] text-rose-300">移除策略</span>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
               )}
 
               <div className="space-y-2">
-                {props.view3Snapshots.map((snap) => (
-                  <div
-                    key={snap.id}
-                    className="rounded-xl border border-slate-700/60 bg-slate-900/55 p-3"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <div className="font-mono font-semibold text-white">
-                          {snap.version}{' '}
-                          <span className="font-sans text-[11px] font-normal text-slate-300">
-                            · {snap.summary}
+                {props.view3Snapshots.map((snap, idx) => {
+                  const total = props.view3Snapshots.length;
+                  const versionNum = total - idx;
+                  const isBase = idx === total - 1;
+                  const prevSnap = idx < total - 1 ? props.view3Snapshots[idx + 1] : null;
+                  const stepDiff = prevSnap ? computeV3PairDiff(prevSnap, snap) : null;
+                  const isExpanded = Boolean(expandedV3Ids[snap.id]);
+                  const hasDetail =
+                    (snap.changeDetails && snap.changeDetails.length > 0) ||
+                    (stepDiff && (stepDiff.added.length > 0 || stepDiff.removed.length > 0));
+
+                  return (
+                    <div
+                      key={snap.id}
+                      className="overflow-hidden rounded-xl border border-slate-700/60 bg-slate-900/55"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-3">
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => hasDetail && toggleV3Expand(snap.id)}
+                          onKeyDown={(e) => {
+                            if (hasDetail && (e.key === 'Enter' || e.key === ' ')) {
+                              e.preventDefault();
+                              toggleV3Expand(snap.id);
+                            }
+                          }}
+                          className={`flex min-w-0 flex-1 items-start gap-2.5 ${
+                            hasDetail ? 'cursor-pointer' : ''
+                          }`}
+                        >
+                          <span
+                            className={`mt-0.5 shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+                              isBase
+                                ? 'bg-slate-800 text-slate-200'
+                                : 'bg-indigo-500/25 text-indigo-200'
+                            }`}
+                          >
+                            {isBase ? '第 1 版' : `第 ${versionNum} 版`}
                           </span>
+                          <div className="min-w-0">
+                            <div className="font-semibold text-white">
+                              {isBase ? '初始生效策略基线' : snap.summary}
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10.5px] text-slate-400">
+                              <span>{snap.createdAt}</span>
+                              <span>
+                                共 <strong className="font-mono text-slate-200">{snap.stats.totalEnforced}</strong>{' '}
+                                条策略（白名单 {snap.stats.whitelistCount} / 单黑 {snap.stats.singleBlacklistCount} /
+                                ALL 兜底 {snap.stats.allBlacklistCount}）
+                              </span>
+                              {stepDiff && (stepDiff.added.length > 0 || stepDiff.removed.length > 0) && (
+                                <span className="rounded bg-slate-950/75 px-1.5 py-0.5 font-mono text-[10px]">
+                                  {stepDiff.countA} → {stepDiff.countB} 条
+                                  {stepDiff.added.length > 0 && (
+                                    <span className="ml-1 text-emerald-300">+{stepDiff.added.length}</span>
+                                  )}
+                                  {stepDiff.removed.length > 0 && (
+                                    <span className="ml-1 text-rose-300">-{stepDiff.removed.length}</span>
+                                  )}
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         </div>
-                        <div className="mt-0.5 text-[10px] text-slate-400">
-                          {snap.createdAt} · 生效 {snap.stats.totalEnforced} 条（白名单{' '}
-                          {snap.stats.whitelistCount} / 单条黑 {snap.stats.singleBlacklistCount} / ALL{' '}
-                          {snap.stats.allBlacklistCount}）· 护罩 {snap.stats.shieldedPortCount}
+
+                        <div className="flex shrink-0 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              props.onPreviewView3Snapshot(snap);
+                              props.onClose();
+                            }}
+                            className="flex items-center gap-1 rounded-lg border border-slate-600 px-2.5 py-1 text-[10.5px] text-slate-200 hover:bg-slate-800 cursor-pointer"
+                          >
+                            <Eye className="h-3 w-3" />
+                            回看画面
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              props.onRestoreView3Snapshot(snap);
+                              props.onClose();
+                            }}
+                            className="flex items-center gap-1 rounded-lg bg-indigo-500/25 px-2.5 py-1 text-[10.5px] text-indigo-200 hover:bg-indigo-500/40 cursor-pointer"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            恢复此版本
+                          </button>
                         </div>
                       </div>
-                      <div className="flex gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            props.onPreviewView3Snapshot(snap);
-                            props.onClose();
-                          }}
-                          className="flex items-center gap-1 rounded-lg border border-slate-600 px-2 py-1 text-[10.5px] text-slate-200 hover:bg-slate-800 cursor-pointer"
-                        >
-                          <Eye className="h-3 w-3" />
-                          只读预览
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            props.onRestoreView3Snapshot(snap);
-                            props.onClose();
-                          }}
-                          className="flex items-center gap-1 rounded-lg bg-indigo-500/25 px-2 py-1 text-[10.5px] text-indigo-200 hover:bg-indigo-500/40 cursor-pointer"
-                        >
-                          <RotateCcw className="h-3 w-3" />
-                          生成恢复草稿
-                        </button>
-                      </div>
+
+                      {isExpanded && hasDetail && (
+                        <div className="border-t border-slate-800/90 bg-slate-950/55 px-4 py-2.5 space-y-1 text-[10.5px]">
+                          {snap.changeDetails.map((line, i) => (
+                            <div key={`cd-${i}`} className="text-slate-300">
+                              • {line}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
