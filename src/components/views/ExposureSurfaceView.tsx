@@ -534,8 +534,6 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
   const [manualNatBypass, setManualNatBypass] = useState(false);
   const [manualProtocol, setManualProtocol] = useState('');
   const [manualComponent, setManualComponent] = useState('');
-  const [manualHasWeakPwd, setManualHasWeakPwd] = useState(false);
-  const [manualWeakPwdNote, setManualWeakPwdNote] = useState('');
   const [manualSubmitAttempted, setManualSubmitAttempted] = useState(false);
   const [manualFormError, setManualFormError] = useState<string | null>(null);
 
@@ -973,8 +971,6 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
     setManualExternalIp('');
     setManualExternalPort('');
     setManualNatBypass(false);
-    setManualHasWeakPwd(false);
-    setManualWeakPwdNote('');
     setManualSubmitAttempted(false);
     setManualFormError(null);
     setManualAddModalOpen(true);
@@ -1103,13 +1099,7 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
       isHighRiskComponent: mappedVulns.some(
         (v) => v.severity === 'key-vuln' || v.severity === 'urgent' || v.severity === 'high'
       ),
-      hasWeakPassword: manualHasWeakPwd,
-      weakPasswordVulnName: manualHasWeakPwd
-        ? `${selectedManualPort.service} 人工排查弱口令风险`
-        : undefined,
-      weakPasswordNote: manualHasWeakPwd
-        ? manualWeakPwdNote.trim() || '手动新增暴露面时同步标记存在弱口令风险，建议立即改密并收敛。'
-        : undefined,
+      hasWeakPassword: false,
       source: 'manual',
       discoveredAt: '刚刚',
       discoveredHoursAgo: 0,
@@ -4738,21 +4728,6 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
             />
           </div>
 
-          {/* 弱口令人工标记（可选） */}
-          <div className="space-y-2">
-            <AegisCheckbox
-              checked={manualHasWeakPwd}
-              onChange={setManualHasWeakPwd}
-              label="同时标记存在弱口令风险"
-            />
-            {manualHasWeakPwd && (
-              <AegisInput
-                placeholder="弱口令说明（可选），如：默认管理口令未修改"
-                value={manualWeakPwdNote}
-                onChange={(e) => setManualWeakPwdNote(e.target.value)}
-              />
-            )}
-          </div>
         </div>
       </AegisModal>
 

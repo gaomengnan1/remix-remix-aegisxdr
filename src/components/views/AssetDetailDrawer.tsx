@@ -70,6 +70,7 @@ import {
   AegisModal,
   AegisPagination,
 } from '../ui';
+import { useAegisToast } from '../aegis/AegisToast';
 import { normalizePolicySource } from './microSegPolicies';
 import { ZombieStatusBadge } from './ZombieStatusBadge';
 
@@ -394,14 +395,41 @@ function CopyIconBtn({
 
 const DETAIL_TABLE_PAGE_SIZE = 5;
 
+function DetailListPagination({
+  currentPage,
+  totalPages,
+  totalItems,
+  onPageChange,
+}: {
+  currentPage: number;
+  totalPages: number;
+  totalItems: number;
+  onPageChange: (page: number) => void;
+}) {
+  return (
+    <div className="shrink-0 px-5 py-1.5 border-t border-slate-100 dark:border-white/[0.06] bg-slate-50/40 dark:bg-white/[0.015]">
+      <AegisPagination
+        variant="minimal"
+        currentPage={currentPage}
+        totalPages={totalPages}
+        totalItems={totalItems}
+        pageSize={DETAIL_TABLE_PAGE_SIZE}
+        onPageChange={onPageChange}
+      />
+    </div>
+  );
+}
+
 function ExposureRecordsTable({
   exposures,
   unmappedIds,
   resetKey,
+  scrollRef,
 }: {
   exposures: ExposureAssetRecord[];
   unmappedIds?: Set<string>;
   resetKey?: string;
+  scrollRef?: React.Ref<HTMLDivElement>;
 }) {
   const [page, setPage] = useState(1);
 
@@ -421,8 +449,8 @@ function ExposureRecordsTable({
   );
 
   return (
-    <div className="min-h-full flex flex-col justify-between">
-      <div className="overflow-x-auto aegis-scroll">
+    <div className="flex-1 min-h-0 flex flex-col">
+      <div ref={scrollRef} className="flex-1 min-h-0 overflow-auto aegis-scroll">
         <table className="w-full text-left border-collapse">
           <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-[#181B2C]/95 backdrop-blur-sm">
             <tr className="border-b border-slate-200/80 dark:border-white/[0.08] text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -534,16 +562,12 @@ function ExposureRecordsTable({
           </tbody>
         </table>
       </div>
-      <div className="shrink-0 px-5 py-1.5 border-t border-slate-100 dark:border-white/[0.06] bg-slate-50/40 dark:bg-white/[0.015]">
-        <AegisPagination
-          variant="minimal"
-          currentPage={safePage}
-          totalPages={totalPages}
-          totalItems={exposures.length}
-          pageSize={DETAIL_TABLE_PAGE_SIZE}
-          onPageChange={setPage}
-        />
-      </div>
+      <DetailListPagination
+        currentPage={safePage}
+        totalPages={totalPages}
+        totalItems={exposures.length}
+        onPageChange={setPage}
+      />
     </div>
   );
 }
@@ -563,6 +587,7 @@ export function AssetDetailDrawer({
   onAddExposure,
 }: AssetDetailDrawerProps) {
   const prefersReducedMotion = useReducedMotion();
+  const { pushToast } = useAegisToast();
   const moduleBodyRef = useRef<HTMLDivElement>(null);
   const manualSourceInputRef = useRef<HTMLDivElement>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -577,14 +602,12 @@ export function AssetDetailDrawer({
   const [customPoliciesByPortKey, setCustomPoliciesByPortKey] = useState<
     Record<string, AssetPortPolicy[]>
   >({});
-  const [highlightedManualPolicyIds, setHighlightedManualPolicyIds] = useState<Record<string, boolean>>({});
   const [policyFormOpen, setPolicyFormOpen] = useState(false);
   const [agentGuardOpen, setAgentGuardOpen] = useState(false);
   const [manualSource, setManualSource] = useState('');
   const [manualAction, setManualAction] = useState<'allow' | 'deny'>('allow');
   const [manualSourceError, setManualSourceError] = useState('');
   const [pendingManualPolicy, setPendingManualPolicy] = useState<ManualPolicyDraft | null>(null);
-  const [policyNotice, setPolicyNotice] = useState<{ text: string; success: boolean } | null>(null);
 
   const [localAddedExposures, setLocalAddedExposures] = useState<ExposureAssetRecord[]>([]);
   const [manualExposureModalOpen, setManualExposureModalOpen] = useState(false);
@@ -593,8 +616,6 @@ export function AssetDetailDrawer({
   const [manualNatBypass, setManualNatBypass] = useState(false);
   const [manualProtocol, setManualProtocol] = useState('');
   const [manualComponent, setManualComponent] = useState('');
-  const [manualHasWeakPwd, setManualHasWeakPwd] = useState(false);
-  const [manualWeakPwdNote, setManualWeakPwdNote] = useState('');
   const [manualExposureError, setManualExposureError] = useState<string | null>(null);
   const [exposureNotice, setExposureNotice] = useState<string | null>(null);
 
@@ -684,7 +705,6 @@ export function AssetDetailDrawer({
       setManualSource('');
       setManualAction('allow');
       setManualSourceError('');
-      setPolicyNotice(null);
       setManualExposureModalOpen(false);
       setManualExposureError(null);
       setExposureNotice(null);
@@ -702,7 +722,6 @@ export function AssetDetailDrawer({
     setManualSource('');
     setManualAction('allow');
     setManualSourceError('');
-    setPolicyNotice(null);
     setManualExposureModalOpen(false);
     setManualExposureError(null);
     setExposureNotice(null);
@@ -717,7 +736,6 @@ export function AssetDetailDrawer({
     setManualSource('');
     setManualAction('allow');
     setManualSourceError('');
-    setPolicyNotice(null);
     setManualExposureModalOpen(false);
     setManualExposureError(null);
     setExposureNotice(null);
@@ -798,7 +816,6 @@ export function AssetDetailDrawer({
   const isAgentInstalled = asset ? asset.agentStatus === '在线' || asset.agentStatus === '离线' : false;
 
   const handleToggleManualPolicy = () => {
-    setPolicyNotice(null);
     if (!isAgentInstalled) {
       setPolicyFormOpen(false);
       setPendingManualPolicy(null);
@@ -872,18 +889,17 @@ export function AssetDetailDrawer({
       ...prev,
       [storageKey]: [newPolicy, ...(prev[storageKey] ?? [])],
     }));
-    setHighlightedManualPolicyIds((prev) => ({ ...prev, [newId]: true }));
     setPendingManualPolicy(null);
     setPolicyFormOpen(false);
     setManualSource('');
     setManualSourceError('');
     setPolicyPage(1);
-    setPolicyNotice({
-      text:
+    pushToast({
+      tone: 'success',
+      title:
         asset.agentStatus === '离线'
           ? '已下发 1 条入站策略，将在 Agent 上线后同步生效'
           : '已手动下发 1 条入站策略',
-      success: true,
     });
   };
 
@@ -894,8 +910,6 @@ export function AssetDetailDrawer({
     setManualNatBypass(false);
     setManualProtocol(`${activePort.protocol} / ${activePort.service.toUpperCase()}`);
     setManualComponent(activePort.version);
-    setManualHasWeakPwd(false);
-    setManualWeakPwdNote('');
     setManualExposureError(null);
     setManualExposureModalOpen(true);
   };
@@ -1009,14 +1023,7 @@ export function AssetDetailDrawer({
         (v) =>
           v.severity === 'key-vuln' || v.severity === 'urgent' || v.severity === 'high'
       ),
-      hasWeakPassword: manualHasWeakPwd,
-      weakPasswordVulnName: manualHasWeakPwd
-        ? `${activePort.service} 人工排查弱口令风险`
-        : undefined,
-      weakPasswordNote: manualHasWeakPwd
-        ? manualWeakPwdNote.trim() ||
-          '手动新增暴露面时同步标记存在弱口令风险，建议立即改密并收敛。'
-        : undefined,
+      hasWeakPassword: false,
       source: 'manual',
       discoveredAt: '刚刚',
       discoveredHoursAgo: 0,
@@ -1912,23 +1919,39 @@ export function AssetDetailDrawer({
                       })}
                     </nav>
 
-                    {activePort && (
-                      <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-400 dark:text-slate-500 shrink-0">
-                        <span>当前端口</span>
-                        <span className="font-mono font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
-                          {activePort.port}/{activePort.protocol}
-                        </span>
-                      </div>
+                    {activeModule === 'exposures' && (
+                      <AegisButton
+                        variant="primary"
+                        size="table"
+                        disabled={!activePort}
+                        leftIcon={<Plus className="size-3.5" />}
+                        onClick={handleOpenManualExposureModal}
+                      >
+                        手动添加暴露面
+                      </AegisButton>
+                    )}
+                    {activePort && activeModule === 'policies' && (
+                      <AegisButton
+                        variant={
+                          policyFormOpen || agentGuardOpen || pendingManualPolicy
+                            ? 'outline'
+                            : 'primary'
+                        }
+                        size="table"
+                        leftIcon={<Plus className="size-3.5" />}
+                        onClick={handleToggleManualPolicy}
+                      >
+                        {policyFormOpen || agentGuardOpen || pendingManualPolicy
+                          ? '收起手动下发'
+                          : '手动下发策略'}
+                      </AegisButton>
                     )}
                   </div>
 
-                  <div
-                    ref={moduleBodyRef}
-                    className="flex-1 min-h-0 overflow-y-auto aegis-scroll"
-                  >
+                  <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
                     {!activePort &&
                       !(activeModule === 'exposures' && bundle.unmappedExposures.length > 0) && (
-                        <div className="h-full flex flex-col items-center justify-center py-14 px-6 text-center">
+                        <div className="flex-1 min-h-0 flex flex-col items-center justify-center py-14 px-6 text-center">
                           <div className="w-11 h-11 rounded-2xl bg-slate-100 dark:bg-white/[0.04] flex items-center justify-center mb-3">
                             <Layers className="w-5 h-5 text-slate-400 dark:text-slate-500" />
                           </div>
@@ -1952,21 +1975,22 @@ export function AssetDetailDrawer({
                         (vulnSafePage - 1) * DETAIL_TABLE_PAGE_SIZE,
                         vulnSafePage * DETAIL_TABLE_PAGE_SIZE
                       );
-                      return totalVulns === 0 ? (
-                        <div className="py-14 px-6 flex flex-col items-center justify-center text-center">
-                          <div className="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center mb-2.5">
-                            <CheckCircle2 className="w-5 h-5 text-emerald-500" />
-                          </div>
-                          <p className="text-[13px] font-medium text-slate-700 dark:text-slate-200">
-                            该端口暂无关联漏洞
-                          </p>
-                          <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-                            当前服务组件未检出已匹配的风险漏洞记录
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="min-h-full flex flex-col justify-between">
-                          <div className="overflow-x-auto aegis-scroll">
+                      return (
+                        <div className="flex-1 min-h-0 flex flex-col">
+                          <div ref={moduleBodyRef} className="flex-1 min-h-0 overflow-auto aegis-scroll">
+                            {totalVulns === 0 ? (
+                              <div className="h-full min-h-[220px] py-14 px-6 flex flex-col items-center justify-center text-center">
+                                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 flex items-center justify-center mb-2.5">
+                                  <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                                </div>
+                                <p className="text-[13px] font-medium text-slate-700 dark:text-slate-200">
+                                  该端口暂无关联漏洞
+                                </p>
+                                <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+                                  当前服务组件未检出已匹配的风险漏洞记录
+                                </p>
+                              </div>
+                            ) : (
                             <table className="w-full text-left border-collapse">
                               <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-[#181B2C]/95 backdrop-blur-sm">
                                 <tr className="border-b border-slate-200/80 dark:border-white/[0.08] text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -2016,17 +2040,14 @@ export function AssetDetailDrawer({
                                 ))}
                               </tbody>
                             </table>
+                            )}
                           </div>
-                          <div className="shrink-0 px-5 py-1.5 border-t border-slate-100 dark:border-white/[0.06] bg-slate-50/40 dark:bg-white/[0.015]">
-                            <AegisPagination
-                              variant="minimal"
-                              currentPage={vulnSafePage}
-                              totalPages={vulnTotalPages}
-                              totalItems={totalVulns}
-                              pageSize={DETAIL_TABLE_PAGE_SIZE}
-                              onPageChange={setVulnPage}
-                            />
-                          </div>
+                          <DetailListPagination
+                            currentPage={vulnSafePage}
+                            totalPages={vulnTotalPages}
+                            totalItems={totalVulns}
+                            onPageChange={setVulnPage}
+                          />
                         </div>
                       );
                     })()}
@@ -2038,51 +2059,25 @@ export function AssetDetailDrawer({
                         : bundle.exposures;
                       const unmappedIdSet = new Set(bundle.unmappedExposures.map((e) => e.id));
                       return (
-                        <div className="min-h-full flex flex-col justify-between">
-                          <div className="flex-1 min-h-0 flex flex-col">
-                            {/* 暴露面列表操作栏 */}
-                            <div className="shrink-0 px-5 py-2.5 border-b border-slate-100 dark:border-white/[0.06] bg-slate-50/40 dark:bg-white/[0.015] flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                                <span className="text-[13px] font-semibold text-slate-900 dark:text-white">
-                                  暴露面列表
-                                </span>
-                                <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                                  {exposureRows.length} 条记录
-                                </span>
-                                <span aria-hidden="true" className="text-[11px] text-slate-300 dark:text-slate-600">
-                                  ·
-                                </span>
-                                <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                                  {activePort
-                                    ? `默认关联当前 ${asset.ip}:${activePort.port}`
-                                    : '请先在左侧选择开放端口'}
-                                </span>
-                              </div>
-                              <AegisButton
-                                variant="primary"
-                                size="table"
-                                disabled={!activePort}
-                                leftIcon={<Plus className="size-3.5" />}
-                                onClick={handleOpenManualExposureModal}
+                        <div className="flex-1 min-h-0 flex flex-col">
+                          {exposureNotice && (
+                            <div className="shrink-0 px-5 py-3 border-b border-slate-100 dark:border-white/[0.06] bg-slate-50/35 dark:bg-white/[0.01]">
+                              <p
+                                role="status"
+                                className="flex items-center gap-1.5 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2 text-xs font-medium text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300"
                               >
-                                手动添加暴露面
-                              </AegisButton>
+                                <CircleCheck className="size-3.5 shrink-0" aria-hidden="true" />
+                                <span>{exposureNotice}</span>
+                              </p>
                             </div>
+                          )}
 
-                            {exposureNotice && (
-                              <div className="shrink-0 px-5 py-3 border-b border-slate-100 dark:border-white/[0.06] bg-slate-50/35 dark:bg-white/[0.01]">
-                                <p
-                                  role="status"
-                                  className="flex items-center gap-1.5 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2 text-xs font-medium text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300"
-                                >
-                                  <CircleCheck className="size-3.5 shrink-0" aria-hidden="true" />
-                                  <span>{exposureNotice}</span>
-                                </p>
-                              </div>
-                            )}
-
-                            {exposureRows.length === 0 ? (
-                              <div className="py-14 px-6 flex flex-col items-center justify-center text-center">
+                          {exposureRows.length === 0 ? (
+                            <>
+                              <div
+                                ref={moduleBodyRef}
+                                className="flex-1 min-h-0 overflow-auto aegis-scroll flex flex-col items-center justify-center py-14 px-6 text-center"
+                              >
                                 <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-white/[0.04] flex items-center justify-center mb-2.5">
                                   <Radar className="w-5 h-5 text-slate-400" />
                                 </div>
@@ -2095,16 +2090,21 @@ export function AssetDetailDrawer({
                                     : '该端口暂未发现外部映射入口或被动流量暴露'}
                                 </p>
                               </div>
-                            ) : (
-                              <div className="flex-1 min-h-0 flex flex-col">
-                                <ExposureRecordsTable
-                                  exposures={exposureRows}
-                                  unmappedIds={unmappedIdSet}
-                                  resetKey={`${asset.id}-${activePort ? `${activePort.port}-${activePort.protocol}` : 'none'}`}
-                                />
-                              </div>
-                            )}
-                          </div>
+                              <DetailListPagination
+                                currentPage={1}
+                                totalPages={1}
+                                totalItems={0}
+                                onPageChange={() => {}}
+                              />
+                            </>
+                          ) : (
+                            <ExposureRecordsTable
+                              exposures={exposureRows}
+                              unmappedIds={unmappedIdSet}
+                              resetKey={`${asset.id}-${activePort ? `${activePort.port}-${activePort.protocol}` : 'none'}`}
+                              scrollRef={moduleBodyRef}
+                            />
+                          )}
                         </div>
                       );
                     })()}
@@ -2118,55 +2118,12 @@ export function AssetDetailDrawer({
                         (policySafePage - 1) * DETAIL_TABLE_PAGE_SIZE,
                         policySafePage * DETAIL_TABLE_PAGE_SIZE
                       );
-                      const isExpanded = policyFormOpen || agentGuardOpen || Boolean(pendingManualPolicy);
                       return (
-                        <div className="min-h-full flex flex-col justify-between">
-                          <div>
-                            {/* 策略列表操作栏（参考微隔离收敛抽屉手动下发样式） */}
-                            <div className="px-5 py-2.5 border-b border-slate-100 dark:border-white/[0.06] bg-slate-50/40 dark:bg-white/[0.015] flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                                <span className="text-[13px] font-semibold text-slate-900 dark:text-white">
-                                  策略列表
-                                </span>
-                                <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                                  {totalPolicies} 条规则
-                                </span>
-                                <span aria-hidden="true" className="text-[11px] text-slate-300 dark:text-slate-600">
-                                  ·
-                                </span>
-                                <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                                  默认仅控制入站方向，不控制出站流量
-                                </span>
-                              </div>
-                              <AegisButton
-                                variant={isExpanded ? 'outline' : 'primary'}
-                                size="table"
-                                leftIcon={<Plus className="size-3.5" />}
-                                onClick={handleToggleManualPolicy}
-                              >
-                                {isExpanded ? '收起手动下发' : '手动下发策略'}
-                              </AegisButton>
-                            </div>
-
-                            {/* 通知提示 / 未安装 Agent 拦截提示 / 手动下发表单 / 策略终端预览 */}
-                            {(policyNotice || agentGuardOpen || policyFormOpen || pendingManualPolicy) && (
+                        <div className="flex-1 min-h-0 flex flex-col">
+                          <div ref={moduleBodyRef} className="flex-1 min-h-0 overflow-auto aegis-scroll">
+                            {/* 未安装 Agent 拦截提示 / 手动下发表单 / 策略终端预览 */}
+                            {(agentGuardOpen || policyFormOpen || pendingManualPolicy) && (
                               <div className="px-5 py-3.5 border-b border-slate-100 dark:border-white/[0.06] bg-slate-50/35 dark:bg-white/[0.01] space-y-3">
-                                {policyNotice && (
-                                  <p
-                                    role="status"
-                                    className={`flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium ${
-                                      policyNotice.success
-                                        ? 'border-emerald-200/80 bg-emerald-50/70 text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300'
-                                        : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300'
-                                    }`}
-                                  >
-                                    {policyNotice.success && (
-                                      <CircleCheck className="size-3.5 shrink-0" aria-hidden="true" />
-                                    )}
-                                    <span>{policyNotice.text}</span>
-                                  </p>
-                                )}
-
                                 {/* Agent 未安装拦截提示与部署入口 */}
                                 {agentGuardOpen && !isAgentInstalled && (
                                   <motion.div
@@ -2453,7 +2410,7 @@ export function AssetDetailDrawer({
 
                             {/* 策略空状态或规则表 */}
                             {!activePort.hasPolicy ? (
-                              <div className="py-12 px-6 flex flex-col items-center justify-center text-center">
+                              <div className="min-h-[220px] py-12 px-6 flex flex-col items-center justify-center text-center">
                                 <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-white/[0.04] flex items-center justify-center mb-2.5">
                                   <ShieldOff className="w-5 h-5 text-slate-400" />
                                 </div>
@@ -2481,26 +2438,16 @@ export function AssetDetailDrawer({
                                   </thead>
                                   <tbody className="divide-y divide-slate-200/60 dark:divide-white/[0.06] text-[13px]">
                                     {pagedPolicies.map((pol) => {
-                                      const isNewlyIssued = Boolean(highlightedManualPolicyIds[pol.id]);
                                       return (
                                         <tr
                                           key={pol.id}
-                                          className={`group/prow transition-colors ${
-                                            isNewlyIssued
-                                              ? 'bg-emerald-50/65 dark:bg-emerald-500/[0.08]'
-                                              : 'hover:bg-slate-50/80 dark:hover:bg-white/[0.025]'
-                                          }`}
+                                          className="group/prow transition-colors hover:bg-slate-50/80 dark:hover:bg-white/[0.025]"
                                         >
                                           <td className="py-3 px-5 whitespace-nowrap">
                                             <div className="inline-flex items-center gap-1.5">
                                               <span className="font-mono text-[13px] font-semibold tracking-tight text-slate-900 dark:text-white tabular-nums">
                                                 {pol.ruleId}
                                               </span>
-                                              {isNewlyIssued && (
-                                                <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                                                  新下发
-                                                </span>
-                                              )}
                                               <span className="opacity-0 group-hover/prow:opacity-100 focus-within:opacity-100 transition-opacity">
                                                 <CopyIconBtn
                                                   value={pol.ruleId}
@@ -2547,18 +2494,12 @@ export function AssetDetailDrawer({
                             )}
                           </div>
 
-                          {activePort.hasPolicy && (
-                            <div className="shrink-0 px-5 py-1.5 border-t border-slate-100 dark:border-white/[0.06] bg-slate-50/40 dark:bg-white/[0.015]">
-                              <AegisPagination
-                                variant="minimal"
-                                currentPage={policySafePage}
-                                totalPages={policyTotalPages}
-                                totalItems={totalPolicies}
-                                pageSize={DETAIL_TABLE_PAGE_SIZE}
-                                onPageChange={setPolicyPage}
-                              />
-                            </div>
-                          )}
+                          <DetailListPagination
+                            currentPage={policySafePage}
+                            totalPages={policyTotalPages}
+                            totalItems={totalPolicies}
+                            onPageChange={setPolicyPage}
+                          />
                         </div>
                       );
                     })()}
@@ -2734,21 +2675,6 @@ export function AssetDetailDrawer({
               />
             </div>
 
-            {/* 弱口令人工标记（可选） */}
-            <div className="space-y-2">
-              <AegisCheckbox
-                checked={manualHasWeakPwd}
-                onChange={setManualHasWeakPwd}
-                label="同时标记存在弱口令风险"
-              />
-              {manualHasWeakPwd && (
-                <AegisInput
-                  placeholder="弱口令说明（可选），如：默认管理口令未修改"
-                  value={manualWeakPwdNote}
-                  onChange={(e) => setManualWeakPwdNote(e.target.value)}
-                />
-              )}
-            </div>
           </form>
         )}
       </AegisModal>

@@ -19,7 +19,6 @@ import {
   Pencil,
   Plus,
   Radar,
-  RefreshCw,
   RotateCcw,
   Search,
   Server,
@@ -64,7 +63,6 @@ import { AssetFormModal } from './AssetFormModal';
 import { DeployAgentModal } from './DeployAgentModal';
 import { ScanTaskModals } from './scan-task/ScanTaskModals';
 import { DEFAULT_PORT_LIST, formatDateTime, SCAN_CATEGORIES } from './scan-task/scanTaskMeta';
-import { LearningScopeModal } from './workbench/LearningScopeModal';
 import { ZombieAssetPanel } from './ZombieAssetPanel';
 import { ZombiePortProbeModal } from './ZombiePortProbeModal';
 import { ZombieStatusBadge } from './ZombieStatusBadge';
@@ -223,7 +221,6 @@ export function AssetListView() {
     exposureAssets,
     setExposureAssets,
     baselineRelations,
-    learningPhase,
     deleteAssetRecord,
     zombieConfig,
     zombieSyncCache,
@@ -269,7 +266,6 @@ export function AssetListView() {
   const [newTaskPorts, setNewTaskPorts] = useState('1010');
   const [newTaskMode, setNewTaskMode] = useState<ScanScheduleMode>('manual');
 
-  const [scopeModalOpen, setScopeModalOpen] = useState(false);
   const [addAssetOpen, setAddAssetOpen] = useState(false);
   const [fieldManagerOpen, setFieldManagerOpen] = useState(false);
 
@@ -1126,16 +1122,6 @@ export function AssetListView() {
           <AegisButton
             variant="default"
             size="table"
-            leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
-            onClick={() =>
-              pushToast('success', '资产台账已刷新', `已同步最新资产快照，当前匹配 ${filteredAssets.length} 项资产。`)
-            }
-          >
-            刷新台账
-          </AegisButton>
-          <AegisButton
-            variant="default"
-            size="table"
             leftIcon={<Cpu className="w-3.5 h-3.5" />}
             onClick={() => setDeployAgentOpen(true)}
           >
@@ -1324,27 +1310,6 @@ export function AssetListView() {
             </button>
         </div>
       </section>
-
-      {learningPhase === 'learning' && (
-        <div className="shrink-0 rounded-xl border border-violet-300/75 dark:border-violet-400/25 bg-violet-50/70 dark:bg-violet-500/[0.08] px-4 py-2 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-700 dark:text-slate-200">
-            <span className="font-semibold text-violet-700 dark:text-violet-300 whitespace-nowrap">
-              基线学习期进行中
-            </span>
-            <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-            <span className="text-slate-600 dark:text-slate-300">
-              新增资产自动并入对应子网学习范围，不自动生成访问关系且不回溯历史流量。
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setScopeModalOpen(true)}
-            className="text-xs font-medium text-violet-700 dark:text-violet-300 hover:underline whitespace-nowrap cursor-pointer"
-          >
-            查看学习范围
-          </button>
-        </div>
-      )}
 
       <ZombieAssetPanel
         open={zombiePanelOpen}
@@ -1870,12 +1835,6 @@ export function AssetListView() {
           台资产，此操作不可撤销。
         </p>
       </AegisModal>
-
-      <LearningScopeModal
-        open={scopeModalOpen}
-        onClose={() => setScopeModalOpen(false)}
-        onPhaseChanged={(msg) => pushToast('success', '学习期状态已更新', msg)}
-      />
 
       <ZombiePortProbeModal
         asset={zombiePortModalAsset}
