@@ -1,18 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   ArrowUpRight,
   CheckCircle2,
+  Clock,
   Copy,
   Cpu,
   HardDrive,
   KeyRound,
   Maximize2,
-  MemoryStick,
   Minimize2,
   Network,
   Radar,
   RefreshCw,
+  Server,
   ShieldCheck,
   Terminal,
   Trash2,
@@ -45,8 +47,8 @@ function MemoryGauge({ percent }: { percent: number }) {
   const clamped = Math.max(0, Math.min(100, percent));
   const waterTop = 57 - (50 * clamped) / 100;
   return (
-    <div className="relative w-14 h-14 shrink-0 flex items-center justify-center">
-      <svg viewBox="0 0 64 64" className="w-14 h-14">
+    <div className="relative w-12 h-12 shrink-0 flex items-center justify-center">
+      <svg viewBox="0 0 64 64" className="w-12 h-12">
         <defs>
           <clipPath id="aegis-mem-water-clip">
             <circle cx="32" cy="32" r="24" />
@@ -58,8 +60,8 @@ function MemoryGauge({ percent }: { percent: number }) {
           r="27"
           fill="none"
           stroke="currentColor"
-          strokeWidth="2.4"
-          className="text-violet-500/40 dark:text-violet-400/45"
+          strokeWidth="2.5"
+          className="text-violet-500/35 dark:text-violet-400/40"
         />
         <g clipPath="url(#aegis-mem-water-clip)">
           <rect
@@ -75,7 +77,7 @@ function MemoryGauge({ percent }: { percent: number }) {
           />
         </g>
       </svg>
-      <span className="absolute font-mono text-[11.5px] font-semibold tabular-nums text-slate-900 dark:text-white">
+      <span className="absolute font-mono text-[10.5px] font-semibold tabular-nums text-slate-900 dark:text-white">
         {clamped}%
       </span>
     </div>
@@ -91,8 +93,8 @@ function CpuGauge({ percent }: { percent: number }) {
   const angle = -90 + (clamped / 100) * 180;
 
   return (
-    <div className="relative w-16 h-12 shrink-0 flex items-end justify-center">
-      <svg viewBox="0 0 80 48" className="w-16 h-10 overflow-visible">
+    <div className="relative w-14 h-10 shrink-0 flex items-end justify-center">
+      <svg viewBox="0 0 80 48" className="w-14 h-9 overflow-visible">
         <path
           d="M 16 42 A 24 24 0 0 1 64 42"
           fill="none"
@@ -163,6 +165,7 @@ function getLicenseVisualState(valid: boolean, remainDays: number) {
       statusTextClass: 'text-rose-600 dark:text-rose-400',
       daysTextClass: 'text-rose-600 dark:text-rose-400',
       barClass: 'bg-rose-500 dark:bg-rose-400',
+      surfaceTintClass: 'bg-rose-50/40 dark:bg-rose-500/[0.04]',
       progressPct: 0,
     };
   }
@@ -174,6 +177,7 @@ function getLicenseVisualState(valid: boolean, remainDays: number) {
       statusTextClass: 'text-amber-600 dark:text-amber-400',
       daysTextClass: 'text-amber-600 dark:text-amber-400',
       barClass: 'bg-amber-500 dark:bg-amber-400',
+      surfaceTintClass: 'bg-amber-50/45 dark:bg-amber-500/[0.045]',
       progressPct: Math.max(6, Math.min(100, Math.round((remainDays / 365) * 100))),
     };
   }
@@ -183,7 +187,8 @@ function getLicenseVisualState(valid: boolean, remainDays: number) {
     label: '已激活',
     statusTextClass: 'text-emerald-600 dark:text-emerald-400',
     daysTextClass: 'text-slate-900 dark:text-white',
-    barClass: 'bg-emerald-500 dark:bg-emerald-400',
+    barClass: 'bg-emerald-500/85 dark:bg-emerald-400/85',
+    surfaceTintClass: '',
     progressPct: Math.max(12, Math.min(100, Math.round((remainDays / 365) * 100))),
   };
 }
@@ -235,6 +240,7 @@ export function SystemStatusView({ onNavigate }: SystemStatusViewProps) {
   ).length;
   const healthyLicenseCount = 3 - warningLicenseCount;
   const usedMemoryGb = ((128 * memoryPercent) / 100).toFixed(1);
+  const onlineServiceCount = (ndrOnline ? 1 : 0) + (hawkStatus.serviceOnline ? 1 : 0);
 
   // 三个独立授权操作弹窗状态
   const [productModalOpen, setProductModalOpen] = useState(false);
@@ -286,11 +292,11 @@ export function SystemStatusView({ onNavigate }: SystemStatusViewProps) {
     e.preventDefault();
     const startY = e.clientY;
     const startHeight =
-      consoleHeight ?? Math.round(inlineConsoleRef.current?.getBoundingClientRect().height ?? 280);
+      consoleHeight ?? Math.round(inlineConsoleRef.current?.getBoundingClientRect().height ?? 320);
     setIsResizingConsole(true);
 
     const onMove = (ev: PointerEvent) => {
-      const next = Math.round(Math.max(220, Math.min(760, startHeight + (ev.clientY - startY))));
+      const next = Math.round(Math.max(260, Math.min(760, startHeight + (ev.clientY - startY))));
       setConsoleHeight(next);
     };
     const onUp = () => {
@@ -505,7 +511,7 @@ export function SystemStatusView({ onNavigate }: SystemStatusViewProps) {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-14">
       <PageHeader
         title="系统状态"
         subtitle="平台运行资源、硬件规格、各项授权状态与网络故障排查"
@@ -516,149 +522,504 @@ export function SystemStatusView({ onNavigate }: SystemStatusViewProps) {
             leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
             onClick={handleRefreshMetrics}
           >
-            刷新
+            刷新状态
           </AegisButton>
         }
       />
 
-      {/* ==================== 第 1 行：系统资源监控（5列） + 硬件规格与核心服务（7列） ==================== */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
-        {/* 左：系统资源监控（内存 + CPU + 物理资源摘要，底部与右卡引擎栏齐平） */}
-        <section className={`xl:col-span-5 ${CARD_SURFACE} overflow-hidden flex flex-col`}>
-          <div className="px-5 py-3.5 border-b border-slate-200/75 dark:border-white/[0.07] flex items-center justify-between">
-            <h2 className="text-[14.5px] font-semibold text-slate-900 dark:text-white font-display">
-              系统资源监控
-            </h2>
-            <span className="text-[11.5px] text-slate-400 dark:text-slate-500">实时采集</span>
-          </div>
-
-          <div className="flex-1 grid grid-cols-2 divide-x divide-slate-200/75 dark:divide-white/[0.07]">
-            <div className="px-5 py-4 flex items-center justify-between gap-3">
-              <div className="space-y-1 min-w-0">
-                <div className="text-[12px] text-slate-500 dark:text-slate-400">系统内存</div>
-                <div className="font-mono text-[24px] font-semibold tabular-nums text-slate-900 dark:text-white leading-none">
+      {/* ==================== 第 1 行：平台运行概览条（四列等权统一视图） ==================== */}
+      <section className={`${CARD_SURFACE} overflow-hidden`}>
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/75 dark:divide-white/[0.07]">
+          {/* 1. 系统内存 */}
+          <div className="px-5 py-4 flex items-center justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <div className="text-[12px] font-medium text-slate-500 dark:text-slate-400">
+                系统内存
+              </div>
+              <div className="flex items-baseline gap-2">
+                <span className="font-mono text-[24px] font-semibold tabular-nums text-slate-900 dark:text-white leading-none">
                   {memoryPercent}%
-                </div>
-                <div className="font-mono text-[11px] tabular-nums text-slate-400 dark:text-slate-500">
-                  {usedMemoryGb} / 128 GB
-                </div>
+                </span>
               </div>
-              <MemoryGauge percent={memoryPercent} />
+              <div className="font-mono text-[11.5px] tabular-nums text-slate-400 dark:text-slate-500">
+                {usedMemoryGb} / 128 GB
+              </div>
             </div>
+            <MemoryGauge percent={memoryPercent} />
+          </div>
 
-            <div className="px-5 py-4 flex items-center justify-between gap-3">
-              <div className="space-y-1 min-w-0">
-                <div className="text-[12px] text-slate-500 dark:text-slate-400">CPU 使用率</div>
-                <div className="font-mono text-[24px] font-semibold tabular-nums text-slate-900 dark:text-white leading-none">
+          {/* 2. CPU 使用率 */}
+          <div className="px-5 py-4 flex items-center justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <div className="text-[12px] font-medium text-slate-500 dark:text-slate-400">
+                CPU 使用率
+              </div>
+              <div className="flex items-baseline gap-2">
+                <span className="font-mono text-[24px] font-semibold tabular-nums text-slate-900 dark:text-white leading-none">
                   {cpuPercent}%
-                </div>
-                <div className="text-[11px] text-slate-400 dark:text-slate-500">运行平稳</div>
+                </span>
+                <span className="text-[11.5px] text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap">
+                  运行平稳
+                </span>
               </div>
-              <CpuGauge percent={cpuPercent} />
+              <div className="font-mono text-[11.5px] tabular-nums text-slate-400 dark:text-slate-500">
+                16 核 · 节点负载 1.18
+              </div>
             </div>
+            <CpuGauge percent={cpuPercent} />
           </div>
 
-          <div className="px-5 py-3 border-t border-slate-200/70 dark:border-white/[0.07] bg-slate-50/55 dark:bg-white/[0.02] flex items-center justify-between gap-3 text-[12px] text-slate-500 dark:text-slate-400">
-            <span className="truncate">
-              节点负载 <span className="font-mono font-medium tabular-nums text-slate-700 dark:text-slate-200">1.18</span>
-            </span>
-            <span className="shrink-0 font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              连续运行 48 天 14 小时
-            </span>
-          </div>
-        </section>
-
-        {/* 右：系统信息（硬件规格三大组 + 核心引擎服务状态） */}
-        <section className={`xl:col-span-7 ${CARD_SURFACE} overflow-hidden flex flex-col`}>
-          <div className="px-5 py-3.5 border-b border-slate-200/75 dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h2 className="text-[14.5px] font-semibold text-slate-900 dark:text-white font-display">
-                系统信息
-              </h2>
-              <span className="text-slate-300 dark:text-slate-600">·</span>
-              <span className="text-[13px] font-medium text-slate-800 dark:text-slate-100">
-                风险治理平台
+          {/* 3. 平台版本与连续运行 */}
+          <div className="px-5 py-4 flex flex-col justify-between gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-slate-500 dark:text-slate-400">
+                <Clock className="w-3.5 h-3.5 text-violet-600 dark:text-violet-300 shrink-0" />
+                <span>连续运行</span>
+              </span>
+              <span className="font-mono text-[11.5px] tabular-nums text-slate-400 dark:text-slate-500">
+                v2.5.9
               </span>
             </div>
-            <span className="font-mono text-[12.5px] tabular-nums text-slate-500 dark:text-slate-400">
-              系统版本 v2.5.9
+            <div className="font-mono text-[22px] font-semibold tabular-nums text-slate-900 dark:text-white leading-none">
+              48 <span className="text-[12.5px] font-sans font-normal text-slate-500 dark:text-slate-400">天</span>{' '}
+              14 <span className="text-[12.5px] font-sans font-normal text-slate-500 dark:text-slate-400">小时</span>
+            </div>
+            <div className="text-[11.5px] text-slate-400 dark:text-slate-500 truncate">
+              风险治理平台 · 实时采集
+            </div>
+          </div>
+
+          {/* 4. 核心引擎状态总览 */}
+          <div className="px-5 py-4 flex flex-col justify-between gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-slate-500 dark:text-slate-400">
+                <Activity className="w-3.5 h-3.5 text-violet-600 dark:text-violet-300 shrink-0" />
+                <span>核心引擎</span>
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 text-[11.5px] font-medium ${
+                  onlineServiceCount === 2
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-amber-600 dark:text-amber-400'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    onlineServiceCount === 2 ? 'bg-emerald-500' : 'bg-amber-500'
+                  }`}
+                />
+                <span>{onlineServiceCount === 2 ? '全部在线' : '部分离线'}</span>
+              </span>
+            </div>
+            <div className="font-mono text-[22px] font-semibold tabular-nums text-slate-900 dark:text-white leading-none">
+              {onlineServiceCount} / 2{' '}
+              <span className="text-[12.5px] font-sans font-normal text-slate-500 dark:text-slate-400">
+                运行中
+              </span>
+            </div>
+            <div className="text-[11.5px] text-slate-400 dark:text-slate-500 truncate">
+              NDR 流量检测 · Hawk 扫描引擎
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ==================== 第 2 行：通栏三列横排「授权信息」总览 ==================== */}
+      <section className={`${CARD_SURFACE} overflow-hidden`}>
+        <div className="px-5 py-3.5 border-b border-slate-200/75 dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-violet-600 dark:text-violet-300 shrink-0" />
+            <h2 className="text-[14.5px] font-semibold text-slate-900 dark:text-white font-display">
+              授权信息
+            </h2>
+            <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
+              ·
+            </span>
+            <span className="text-[12px] text-slate-500 dark:text-slate-400">
+              各项授权相互独立，支持按模块分别上传与激活
             </span>
           </div>
 
-          {/* 三分组硬件规格区：计算单元 / 网口配置 / 硬盘分层 */}
-          <div className="flex-1 grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200/70 dark:divide-white/[0.07]">
-            {/* 组 1：计算单元 */}
-            <div className="p-4 space-y-3">
-              <div className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-500 dark:text-slate-400">
-                <Cpu className="w-3.5 h-3.5 text-violet-600 dark:text-violet-300" />
-                <span>计算与内存</span>
+          <div className="flex items-center gap-2 text-[12px]">
+            <span className="font-medium text-emerald-600 dark:text-emerald-400 tabular-nums">
+              {healthyLicenseCount} 项正常
+            </span>
+            {warningLicenseCount > 0 && (
+              <>
+                <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
+                  ·
+                </span>
+                <span className="font-medium text-amber-600 dark:text-amber-400 tabular-nums">
+                  {warningLicenseCount} 项临期提醒
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/75 dark:divide-white/[0.07]">
+          {/* 授权列 1：产品整体授权 */}
+          <div className={`p-5 flex flex-col justify-between gap-4 ${productState.surfaceTintClass}`}>
+            <div className="space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                      产品整体授权
+                    </h3>
+                    <span
+                      className={`inline-flex items-center gap-1 text-[12px] font-medium whitespace-nowrap ${productState.statusTextClass}`}
+                    >
+                      {productState.isWarning ? (
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>{productState.label}</span>
+                    </span>
+                  </div>
+                  <p className="text-[12px] text-slate-500 dark:text-slate-400 truncate">
+                    {productLicense.company} · {productLicense.type}
+                  </p>
+                </div>
+
+                <AegisButton
+                  variant="default"
+                  size="table"
+                  leftIcon={<Upload className="w-3 h-3" />}
+                  onClick={() => {
+                    setProductFiles([]);
+                    setProductModalOpen(true);
+                  }}
+                >
+                  上传授权
+                </AegisButton>
               </div>
-              <div className="space-y-2.5">
-                <div>
-                  <div className="text-[11.5px] text-slate-400 dark:text-slate-500">CPU</div>
-                  <div className="mt-0.5 text-[13.5px] font-semibold text-slate-900 dark:text-white">
-                    Intel Xeon Gold 16核
+
+              <div className="space-y-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-[12px] text-slate-400 dark:text-slate-500">剩余</span>
+                    <span
+                      className={`font-mono text-[26px] font-semibold tabular-nums leading-none ${productState.daysTextClass}`}
+                    >
+                      {productRemainDays}
+                    </span>
+                    <span className="text-[12px] text-slate-500 dark:text-slate-400">天</span>
+                  </div>
+                  <span className="font-mono text-[11.5px] tabular-nums text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                    至 {productLicense.endAt}
+                  </span>
+                </div>
+                <div className="h-1 w-full rounded-full bg-slate-100 dark:bg-white/[0.07] overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${productState.barClass}`}
+                    style={{ width: `${productState.progressPct}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <dl className="pt-3 border-t border-slate-200/65 dark:border-white/[0.06] space-y-2 text-[12px]">
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-slate-400 dark:text-slate-500 shrink-0">有效周期</dt>
+                <dd className="font-mono tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                  {productLicense.activatedAt} ~ {productLicense.endAt}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-slate-400 dark:text-slate-500 shrink-0">设备序列号</dt>
+                <dd className="flex items-center gap-1 min-w-0">
+                  <span
+                    title={productLicense.serial}
+                    className="font-mono text-[11.5px] tabular-nums text-slate-700 dark:text-slate-200 truncate"
+                  >
+                    {productLicense.serial}
+                  </span>
+                  <button
+                    type="button"
+                    title="复制设备序列号"
+                    onClick={() => copyText(productLicense.serial, '设备序列号')}
+                    className="p-1 rounded-md text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-500/10 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Copy className="w-3 h-3" />
+                  </button>
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          {/* 授权列 2：mGuard（Agent 授权） */}
+          <div className={`p-5 flex flex-col justify-between gap-4 ${mguardState.surfaceTintClass}`}>
+            <div className="space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                      mGuard（Agent 授权）
+                    </h3>
+                    <span
+                      className={`inline-flex items-center gap-1 text-[12px] font-medium whitespace-nowrap ${mguardState.statusTextClass}`}
+                    >
+                      {mguardState.isWarning ? (
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>{mguardState.label}</span>
+                    </span>
+                  </div>
+                  <p className="text-[12px] text-slate-500 dark:text-slate-400 truncate">
+                    终端探针许可 · {mguardLicense.type}
+                  </p>
+                </div>
+
+                <AegisButton
+                  variant="default"
+                  size="table"
+                  leftIcon={<Upload className="w-3 h-3" />}
+                  onClick={() => {
+                    setMguardFiles([]);
+                    setMguardModalOpen(true);
+                  }}
+                >
+                  上传授权
+                </AegisButton>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-[12px] text-slate-400 dark:text-slate-500">剩余</span>
+                    <span
+                      className={`font-mono text-[26px] font-semibold tabular-nums leading-none ${mguardState.daysTextClass}`}
+                    >
+                      {mguardRemainDays}
+                    </span>
+                    <span className="text-[12px] text-slate-500 dark:text-slate-400">天</span>
+                  </div>
+                  <div className="flex items-baseline gap-1 whitespace-nowrap">
+                    <span className="text-[11.5px] text-slate-400 dark:text-slate-500">上限</span>
+                    <span className="font-mono text-[14.5px] font-semibold tabular-nums text-slate-900 dark:text-white">
+                      {mguardLicense.agentQuota.toLocaleString()}
+                    </span>
+                    <span className="text-[11.5px] text-slate-500 dark:text-slate-400">台</span>
                   </div>
                 </div>
-                <div className="pt-2 border-t border-slate-200/60 dark:border-white/[0.06] flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1 text-[12px] text-slate-500 dark:text-slate-400">
-                    <MemoryStick className="w-3 h-3" />
-                    <span>内存</span>
-                  </span>
-                  <span className="font-mono text-[13px] font-semibold tabular-nums text-slate-900 dark:text-white">
-                    4条*32G
-                  </span>
+                <div className="h-1 w-full rounded-full bg-slate-100 dark:bg-white/[0.07] overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${mguardState.barClass}`}
+                    style={{ width: `${mguardState.progressPct}%` }}
+                  />
                 </div>
               </div>
             </div>
 
-            {/* 组 2：网络接口 */}
-            <div className="p-4 space-y-3">
-              <div className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-500 dark:text-slate-400">
-                <Network className="w-3.5 h-3.5 text-violet-600 dark:text-violet-300" />
-                <span>网口配置</span>
+            <dl className="pt-3 border-t border-slate-200/65 dark:border-white/[0.06] space-y-2 text-[12px]">
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-slate-400 dark:text-slate-500 shrink-0">有效周期</dt>
+                <dd className="font-mono tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                  {mguardLicense.activatedAt} ~ {mguardLicense.endAt}
+                </dd>
               </div>
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[12.5px] text-slate-600 dark:text-slate-300">千兆电口</span>
-                  <span className="font-mono text-[15px] font-semibold tabular-nums text-slate-900 dark:text-white">
-                    2 <span className="text-[11px] font-normal text-slate-400">个</span>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-slate-400 dark:text-slate-500 shrink-0">纳管范围</dt>
+                <dd className="text-slate-700 dark:text-slate-200 truncate">
+                  Linux / Windows 主机微隔离探针
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          {/* 授权列 3：Hawk（扫描授权） */}
+          <div className={`p-5 flex flex-col justify-between gap-4 ${hawkState.surfaceTintClass}`}>
+            <div className="space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                      Hawk（扫描授权）
+                    </h3>
+                    <span
+                      className={`inline-flex items-center gap-1 text-[12px] font-medium whitespace-nowrap ${hawkState.statusTextClass}`}
+                    >
+                      {hawkState.isWarning ? (
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>{hawkState.label}</span>
+                    </span>
+                  </div>
+                  <p className="text-[12px] text-slate-500 dark:text-slate-400 truncate">
+                    漏洞与弱口令扫描引擎 · 授权 ID 激活
+                  </p>
+                </div>
+
+                <AegisButton
+                  variant={hawkState.isWarning ? 'subtle' : 'default'}
+                  size="table"
+                  leftIcon={<KeyRound className="w-3 h-3" />}
+                  onClick={() => {
+                    setHawkLicenseInput('');
+                    setHawkLicenseModalOpen(true);
+                  }}
+                >
+                  激活授权
+                </AegisButton>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-[12px] text-slate-400 dark:text-slate-500">剩余</span>
+                    <span
+                      className={`font-mono text-[26px] font-semibold tabular-nums leading-none ${hawkState.daysTextClass}`}
+                    >
+                      {hawkRemainDays}
+                    </span>
+                    <span className="text-[12px] text-slate-500 dark:text-slate-400">天</span>
+                  </div>
+                  <span
+                    className={`font-mono text-[11.5px] tabular-nums whitespace-nowrap ${
+                      hawkState.isWarning
+                        ? 'text-amber-600 dark:text-amber-400 font-medium'
+                        : 'text-slate-400 dark:text-slate-500'
+                    }`}
+                  >
+                    至 {hawkStatus.licenseExpire.split(' ')[0]}
                   </span>
                 </div>
-                <div className="pt-2 border-t border-slate-200/60 dark:border-white/[0.06] flex items-center justify-between gap-2">
-                  <span className="text-[12.5px] text-slate-600 dark:text-slate-300">万兆光口</span>
-                  <span className="font-mono text-[15px] font-semibold tabular-nums text-slate-900 dark:text-white">
-                    2 <span className="text-[11px] font-normal text-slate-400">个</span>
-                  </span>
+                <div className="h-1 w-full rounded-full bg-slate-100 dark:bg-white/[0.07] overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${hawkState.barClass}`}
+                    style={{ width: `${hawkState.progressPct}%` }}
+                  />
                 </div>
               </div>
             </div>
 
-            {/* 组 3：存储硬盘 */}
-            <div className="p-4 space-y-3">
-              <div className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-500 dark:text-slate-400">
-                <HardDrive className="w-3.5 h-3.5 text-violet-600 dark:text-violet-300" />
-                <span>硬盘配置</span>
+            <dl className="pt-3 border-t border-slate-200/65 dark:border-white/[0.06] space-y-2 text-[12px]">
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-slate-400 dark:text-slate-500 shrink-0">到期时间</dt>
+                <dd className="flex items-center gap-2.5 min-w-0">
+                  <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                    {hawkStatus.licenseExpire}
+                  </span>
+                  {onNavigate && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('config', 'hawk-management')}
+                      className="inline-flex items-center gap-0.5 text-[11.5px] font-medium text-violet-600 dark:text-violet-300 hover:underline cursor-pointer shrink-0 whitespace-nowrap"
+                    >
+                      <span>管理</span>
+                      <ArrowUpRight className="w-3 h-3" />
+                    </button>
+                  )}
+                </dd>
               </div>
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[12.5px] text-slate-600 dark:text-slate-300">高速缓存盘</span>
-                  <span className="font-mono text-[13.5px] font-semibold tabular-nums text-slate-900 dark:text-white">
-                    2*960G
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-slate-400 dark:text-slate-500 shrink-0">授权 ID</dt>
+                <dd className="flex items-center gap-1 min-w-0">
+                  <span
+                    title={hawkStatus.licenseId}
+                    className="font-mono text-[11.5px] tabular-nums text-slate-700 dark:text-slate-200 truncate"
+                  >
+                    {hawkStatus.licenseId}
                   </span>
-                </div>
-                <div className="pt-2 border-t border-slate-200/60 dark:border-white/[0.06] flex items-center justify-between gap-2">
-                  <span className="text-[12.5px] text-slate-600 dark:text-slate-300">冷数据盘</span>
-                  <span className="font-mono text-[13.5px] font-semibold tabular-nums text-slate-900 dark:text-white">
-                    4*8T
-                  </span>
-                </div>
+                  <button
+                    type="button"
+                    title="复制 Hawk 授权 ID"
+                    onClick={() => copyText(hawkStatus.licenseId, 'Hawk 授权 ID')}
+                    className="p-1 rounded-md text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-500/10 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Copy className="w-3 h-3" />
+                  </button>
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      {/* ==================== 第 3 行：硬件规格与核心引擎（5列） + 网络故障排查终端（7列） ==================== */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+        {/* 左：硬件规格 + 核心引擎服务 */}
+        <section className={`xl:col-span-5 ${CARD_SURFACE} overflow-hidden flex flex-col`}>
+          <div className="px-5 py-3.5 border-b border-slate-200/75 dark:border-white/[0.07] flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Server className="w-4 h-4 text-violet-600 dark:text-violet-300 shrink-0" />
+              <h2 className="text-[14.5px] font-semibold text-slate-900 dark:text-white font-display">
+                硬件规格与核心服务
+              </h2>
+            </div>
+            <span className="text-[11.5px] text-slate-400 dark:text-slate-500">物理整机节点</span>
+          </div>
+
+          {/* 硬件规格：整齐对齐的两列参数表 */}
+          <div className="p-5 flex-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3.5">
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-200/65 dark:border-white/[0.06]">
+                <span className="inline-flex items-center gap-1.5 text-[12px] text-slate-500 dark:text-slate-400 shrink-0">
+                  <Cpu className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
+                  <span>处理器</span>
+                </span>
+                <span className="text-[13px] font-semibold text-slate-900 dark:text-white text-right truncate">
+                  Xeon Gold 16核
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-200/65 dark:border-white/[0.06]">
+                <span className="text-[12px] text-slate-500 dark:text-slate-400 shrink-0">
+                  内存配置
+                </span>
+                <span className="font-mono text-[13px] font-semibold tabular-nums text-slate-900 dark:text-white">
+                  4条 × 32G
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-200/65 dark:border-white/[0.06]">
+                <span className="inline-flex items-center gap-1.5 text-[12px] text-slate-500 dark:text-slate-400 shrink-0">
+                  <Network className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
+                  <span>千兆电口</span>
+                </span>
+                <span className="font-mono text-[13px] font-semibold tabular-nums text-slate-900 dark:text-white">
+                  2 <span className="text-[11px] font-sans font-normal text-slate-400">个</span>
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-200/65 dark:border-white/[0.06]">
+                <span className="text-[12px] text-slate-500 dark:text-slate-400 shrink-0">
+                  万兆光口
+                </span>
+                <span className="font-mono text-[13px] font-semibold tabular-nums text-slate-900 dark:text-white">
+                  2 <span className="text-[11px] font-sans font-normal text-slate-400">个</span>
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-[12px] text-slate-500 dark:text-slate-400 shrink-0">
+                  <HardDrive className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" />
+                  <span>高速缓存盘</span>
+                </span>
+                <span className="font-mono text-[13px] font-semibold tabular-nums text-slate-900 dark:text-white">
+                  2 × 960G
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12px] text-slate-500 dark:text-slate-400 shrink-0">
+                  冷数据盘
+                </span>
+                <span className="font-mono text-[13px] font-semibold tabular-nums text-slate-900 dark:text-white">
+                  4 × 8T
+                </span>
               </div>
             </div>
           </div>
 
-          {/* 核心引擎服务在线状态（双列紧凑布局） */}
-          <div className="border-t border-slate-200/70 dark:border-white/[0.07] bg-slate-50/55 dark:bg-white/[0.02] grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-200/70 dark:divide-white/[0.07]">
+          {/* 核心引擎服务：清晰双行分隔 */}
+          <div className="border-t border-slate-200/75 dark:border-white/[0.07] bg-slate-50/55 dark:bg-white/[0.02] divide-y divide-slate-200/65 dark:divide-white/[0.06]">
             {/* NDR 流量服务 */}
             <div className="px-5 py-3 flex items-center justify-between gap-3 min-w-0">
               <div className="min-w-0 space-y-0.5">
@@ -696,7 +1057,7 @@ export function SystemStatusView({ onNavigate }: SystemStatusViewProps) {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2.5 shrink-0">
+              <div className="flex items-center gap-3 shrink-0">
                 <button
                   type="button"
                   disabled={ndrChecking}
@@ -774,7 +1135,7 @@ export function SystemStatusView({ onNavigate }: SystemStatusViewProps) {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2.5 shrink-0">
+              <div className="flex items-center gap-3 shrink-0">
                 <button
                   type="button"
                   disabled={hawkChecking}
@@ -813,390 +1174,69 @@ export function SystemStatusView({ onNavigate }: SystemStatusViewProps) {
             </div>
           </div>
         </section>
-      </div>
 
-      {/* ==================== 第 2 行：通栏三列横排「授权信息」总览（产品整体 / mGuard Agent / Hawk 扫描） ==================== */}
-      <section className={`${CARD_SURFACE} overflow-hidden`}>
-        <div className="px-5 py-3.5 border-b border-slate-200/75 dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-violet-600 dark:text-violet-300 shrink-0" />
-            <h2 className="text-[14.5px] font-semibold text-slate-900 dark:text-white font-display">
-              授权信息
-            </h2>
-            <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
-              ·
-            </span>
-            <span className="text-[12px] text-slate-500 dark:text-slate-400">
-              各项授权相互独立，支持按模块分别上传与激活
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2 text-[12px]">
-            <span className="font-medium text-emerald-600 dark:text-emerald-400 tabular-nums">
-              {healthyLicenseCount} 项正常
-            </span>
-            {warningLicenseCount > 0 && (
-              <>
-                <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
-                  ·
-                </span>
-                <span className="font-medium text-amber-600 dark:text-amber-400 tabular-nums">
-                  {warningLicenseCount} 项临期提醒
-                </span>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/75 dark:divide-white/[0.07]">
-          {/* 授权列 1：产品整体授权 */}
-          <div className="p-5 flex flex-col justify-between gap-4">
-            <div className="space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white whitespace-nowrap">
-                      产品整体授权
-                    </h3>
-                    <span
-                      className={`inline-flex items-center gap-1 text-[12px] font-medium whitespace-nowrap ${productState.statusTextClass}`}
-                    >
-                      {productState.isWarning ? (
-                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                      ) : (
-                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                      )}
-                      <span>{productState.label}</span>
-                    </span>
-                  </div>
-                  <p className="text-[12px] text-slate-500 dark:text-slate-400 truncate">
-                    {productLicense.company} · {productLicense.type}
-                  </p>
-                </div>
-
-                <AegisButton
-                  variant="default"
-                  size="table"
-                  leftIcon={<Upload className="w-3 h-3" />}
-                  onClick={() => {
-                    setProductFiles([]);
-                    setProductModalOpen(true);
-                  }}
-                >
-                  上传授权
-                </AegisButton>
-              </div>
-
-              {/* 核心指标：剩余天数 + 有效期进度条 */}
-              <div className="space-y-2">
-                <div className="flex items-baseline justify-between gap-3">
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="text-[12px] text-slate-400 dark:text-slate-500">剩余</span>
-                    <span
-                      className={`font-mono text-[26px] font-semibold tabular-nums leading-none ${productState.daysTextClass}`}
-                    >
-                      {productRemainDays}
-                    </span>
-                    <span className="text-[12px] text-slate-500 dark:text-slate-400">天</span>
-                  </div>
-                  <span className="font-mono text-[11.5px] tabular-nums text-slate-400 dark:text-slate-500 whitespace-nowrap">
-                    至 {productLicense.endAt}
-                  </span>
-                </div>
-                <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-white/[0.07] overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${productState.barClass}`}
-                    style={{ width: `${productState.progressPct}%` }}
-                  />
-                </div>
-              </div>
+        {/* 右：网络故障排查终端（与左卡齐平，柔和深灰质感） */}
+        <section
+          ref={inlineConsoleRef}
+          style={consoleHeight !== null ? { height: `${consoleHeight}px` } : undefined}
+          className={`xl:col-span-7 relative rounded-2xl bg-[#161E2E] dark:bg-[#0D1424] border border-slate-700/75 dark:border-white/[0.1] shadow-[0_8px_24px_-12px_rgba(15,23,42,0.35)] overflow-hidden flex flex-col text-slate-200 ${
+            consoleHeight !== null ? 'flex-none' : 'min-h-[296px]'
+          } ${isResizingConsole ? 'select-none ring-1 ring-violet-400/50' : ''}`}
+        >
+          <div className="px-5 py-3 border-b border-white/[0.08] bg-white/[0.025] flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Terminal className="w-4 h-4 text-violet-400 shrink-0" />
+              <h2 className="text-[14px] font-semibold text-white font-display">故障排查</h2>
+              <span className="hidden sm:inline text-[11.5px] text-slate-400">
+                · 支持 ping (-l) / telnet
+              </span>
             </div>
 
-            <dl className="pt-3 border-t border-slate-200/65 dark:border-white/[0.06] space-y-2 text-[12px]">
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-slate-400 dark:text-slate-500 shrink-0">有效周期</dt>
-                <dd className="font-mono tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                  {productLicense.activatedAt} ~ {productLicense.endAt}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-slate-400 dark:text-slate-500 shrink-0">设备序列号</dt>
-                <dd className="flex items-center gap-1 min-w-0">
-                  <span
-                    title={productLicense.serial}
-                    className="font-mono text-[11.5px] tabular-nums text-slate-700 dark:text-slate-200 truncate"
-                  >
-                    {productLicense.serial}
-                  </span>
-                  <button
-                    type="button"
-                    title="复制设备序列号"
-                    onClick={() => copyText(productLicense.serial, '设备序列号')}
-                    className="p-1 rounded-md text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-500/10 transition-colors cursor-pointer shrink-0"
-                  >
-                    <Copy className="w-3 h-3" />
-                  </button>
-                </dd>
-              </div>
-            </dl>
-          </div>
-
-          {/* 授权列 2：mGuard（Agent 授权） */}
-          <div className="p-5 flex flex-col justify-between gap-4">
-            <div className="space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white whitespace-nowrap">
-                      mGuard（Agent 授权）
-                    </h3>
-                    <span
-                      className={`inline-flex items-center gap-1 text-[12px] font-medium whitespace-nowrap ${mguardState.statusTextClass}`}
-                    >
-                      {mguardState.isWarning ? (
-                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                      ) : (
-                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                      )}
-                      <span>{mguardState.label}</span>
-                    </span>
-                  </div>
-                  <p className="text-[12px] text-slate-500 dark:text-slate-400 truncate">
-                    终端探针许可 · {mguardLicense.type}
-                  </p>
-                </div>
-
-                <AegisButton
-                  variant="default"
-                  size="table"
-                  leftIcon={<Upload className="w-3 h-3" />}
-                  onClick={() => {
-                    setMguardFiles([]);
-                    setMguardModalOpen(true);
-                  }}
-                >
-                  上传授权
-                </AegisButton>
-              </div>
-
-              {/* 核心指标：剩余天数 + Agent 点数上限 + 有效期进度条 */}
-              <div className="space-y-2">
-                <div className="flex items-baseline justify-between gap-3">
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="text-[12px] text-slate-400 dark:text-slate-500">剩余</span>
-                    <span
-                      className={`font-mono text-[26px] font-semibold tabular-nums leading-none ${mguardState.daysTextClass}`}
-                    >
-                      {mguardRemainDays}
-                    </span>
-                    <span className="text-[12px] text-slate-500 dark:text-slate-400">天</span>
-                  </div>
-                  <div className="flex items-baseline gap-1 whitespace-nowrap">
-                    <span className="text-[11.5px] text-slate-400 dark:text-slate-500">上限</span>
-                    <span className="font-mono text-[15px] font-semibold tabular-nums text-slate-900 dark:text-white">
-                      {mguardLicense.agentQuota.toLocaleString()}
-                    </span>
-                    <span className="text-[11.5px] text-slate-500 dark:text-slate-400">台</span>
-                  </div>
-                </div>
-                <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-white/[0.07] overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${mguardState.barClass}`}
-                    style={{ width: `${mguardState.progressPct}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <dl className="pt-3 border-t border-slate-200/65 dark:border-white/[0.06] space-y-2 text-[12px]">
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-slate-400 dark:text-slate-500 shrink-0">有效周期</dt>
-                <dd className="font-mono tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                  {mguardLicense.activatedAt} ~ {mguardLicense.endAt}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-slate-400 dark:text-slate-500 shrink-0">纳管范围</dt>
-                <dd className="text-slate-700 dark:text-slate-200 truncate">
-                  Linux / Windows 主机微隔离探针
-                </dd>
-              </div>
-            </dl>
-          </div>
-
-          {/* 授权列 3：Hawk（扫描授权） */}
-          <div className="p-5 flex flex-col justify-between gap-4">
-            <div className="space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white whitespace-nowrap">
-                      Hawk（扫描授权）
-                    </h3>
-                    <span
-                      className={`inline-flex items-center gap-1 text-[12px] font-medium whitespace-nowrap ${hawkState.statusTextClass}`}
-                    >
-                      {hawkState.isWarning ? (
-                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                      ) : (
-                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                      )}
-                      <span>{hawkState.label}</span>
-                    </span>
-                  </div>
-                  <p className="text-[12px] text-slate-500 dark:text-slate-400 truncate">
-                    漏洞与弱口令扫描引擎 · 授权 ID 激活
-                  </p>
-                </div>
-
-                <AegisButton
-                  variant={hawkState.isWarning ? 'subtle' : 'default'}
-                  size="table"
-                  leftIcon={<KeyRound className="w-3 h-3" />}
-                  onClick={() => {
-                    setHawkLicenseInput('');
-                    setHawkLicenseModalOpen(true);
-                  }}
-                >
-                  激活授权
-                </AegisButton>
-              </div>
-
-              {/* 核心指标：剩余天数 + 到期提示 + 有效期进度条 */}
-              <div className="space-y-2">
-                <div className="flex items-baseline justify-between gap-3">
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="text-[12px] text-slate-400 dark:text-slate-500">剩余</span>
-                    <span
-                      className={`font-mono text-[26px] font-semibold tabular-nums leading-none ${hawkState.daysTextClass}`}
-                    >
-                      {hawkRemainDays}
-                    </span>
-                    <span className="text-[12px] text-slate-500 dark:text-slate-400">天</span>
-                  </div>
-                  <span
-                    className={`font-mono text-[11.5px] tabular-nums whitespace-nowrap ${
-                      hawkState.isWarning
-                        ? 'text-amber-600 dark:text-amber-400 font-medium'
-                        : 'text-slate-400 dark:text-slate-500'
-                    }`}
-                  >
-                    至 {hawkStatus.licenseExpire.split(' ')[0]}
-                  </span>
-                </div>
-                <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-white/[0.07] overflow-hidden">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${hawkState.barClass}`}
-                    style={{ width: `${hawkState.progressPct}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <dl className="pt-3 border-t border-slate-200/65 dark:border-white/[0.06] space-y-2 text-[12px]">
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-slate-400 dark:text-slate-500 shrink-0">到期时间</dt>
-                <dd className="flex items-center gap-2.5 min-w-0">
-                  <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                    {hawkStatus.licenseExpire}
-                  </span>
-                  {onNavigate && (
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('config', 'hawk-management')}
-                      className="inline-flex items-center gap-0.5 text-[11.5px] font-medium text-violet-600 dark:text-violet-300 hover:underline cursor-pointer shrink-0 whitespace-nowrap"
-                    >
-                      <span>管理</span>
-                      <ArrowUpRight className="w-3 h-3" />
-                    </button>
-                  )}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <dt className="text-slate-400 dark:text-slate-500 shrink-0">授权 ID</dt>
-                <dd className="flex items-center gap-1 min-w-0">
-                  <span
-                    title={hawkStatus.licenseId}
-                    className="font-mono text-[11.5px] tabular-nums text-slate-700 dark:text-slate-200 truncate"
-                  >
-                    {hawkStatus.licenseId}
-                  </span>
-                  <button
-                    type="button"
-                    title="复制 Hawk 授权 ID"
-                    onClick={() => copyText(hawkStatus.licenseId, 'Hawk 授权 ID')}
-                    className="p-1 rounded-md text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-500/10 transition-colors cursor-pointer shrink-0"
-                  >
-                    <Copy className="w-3 h-3" />
-                  </button>
-                </dd>
-              </div>
-            </dl>
-          </div>
-        </div>
-      </section>
-
-      {/* ==================== 第 3 行：通栏「故障排查」沉浸式深色诊断终端 ==================== */}
-      <section
-        ref={inlineConsoleRef}
-        style={consoleHeight !== null ? { height: `${consoleHeight}px` } : undefined}
-        className={`relative rounded-2xl bg-[#111827] dark:bg-[#0B111E] border border-slate-800/90 dark:border-white/[0.1] shadow-[0_12px_28px_-14px_rgba(15,23,42,0.45)] overflow-hidden flex flex-col text-slate-200 ${
-          consoleHeight !== null ? 'flex-none' : 'min-h-[220px]'
-        } ${isResizingConsole ? 'select-none ring-1 ring-violet-400/50' : ''}`}
-      >
-            <div className="px-5 py-3 border-b border-white/[0.08] bg-white/[0.02] flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Terminal className="w-4 h-4 text-violet-400 shrink-0" />
-                <h2 className="text-[13.5px] font-semibold text-white font-display">故障排查</h2>
-                <span className="hidden sm:inline text-[11.5px] text-slate-400">
-                  · ping（支持 -l） / telnet &lt;host&gt; &lt;port&gt;
-                </span>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                disabled={cmdRunning}
+                onClick={() => executeConsoleCommand('ping 10.20.66.200')}
+                className="h-6 px-2 rounded-md border border-white/12 bg-white/[0.05] hover:bg-violet-500/20 hover:border-violet-400/40 text-[11px] font-mono text-slate-300 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              >
+                ping 10.20.66.200
+              </button>
+              <button
+                type="button"
+                disabled={cmdRunning}
+                onClick={() => executeConsoleCommand('telnet 10.42.0.10 443')}
+                className="h-6 px-2 rounded-md border border-white/12 bg-white/[0.05] hover:bg-violet-500/20 hover:border-violet-400/40 text-[11px] font-mono text-slate-300 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              >
+                telnet 10.42.0.10 443
+              </button>
+              {consoleEntries.length > 0 && (
                 <button
                   type="button"
                   disabled={cmdRunning}
-                  onClick={() => executeConsoleCommand('ping 10.20.66.200')}
-                  className="h-6 px-2 rounded-md border border-white/12 bg-white/[0.05] hover:bg-violet-500/20 hover:border-violet-400/40 text-[11px] font-mono text-slate-300 transition-colors cursor-pointer disabled:opacity-50"
+                  onClick={() => setConsoleEntries([])}
+                  className="h-6 px-2 rounded-md text-[11px] text-slate-400 hover:text-white hover:bg-white/[0.08] inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
                 >
-                  ping 10.20.66.200
+                  <Trash2 className="w-3 h-3" />
+                  <span>清空</span>
                 </button>
-                <button
-                  type="button"
-                  disabled={cmdRunning}
-                  onClick={() => executeConsoleCommand('telnet 10.42.0.10 443')}
-                  className="h-6 px-2 rounded-md border border-white/12 bg-white/[0.05] hover:bg-violet-500/20 hover:border-violet-400/40 text-[11px] font-mono text-slate-300 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  telnet 10.42.0.10 443
-                </button>
-                {consoleEntries.length > 0 && (
-                  <button
-                    type="button"
-                    disabled={cmdRunning}
-                    onClick={() => setConsoleEntries([])}
-                    className="h-6 px-2 rounded-md text-[11px] text-slate-400 hover:text-white hover:bg-white/[0.08] inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                    <span>清空</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setConsoleExpanded(true)}
-                  title="放大诊断终端（支持宽高自由拖拉）"
-                  className="h-6 px-2 rounded-md border border-white/12 bg-white/[0.05] hover:bg-violet-500/20 hover:border-violet-400/40 text-[11px] text-slate-300 inline-flex items-center gap-1 transition-colors cursor-pointer"
-                >
-                  <Maximize2 className="w-3 h-3" />
-                  <span>放大</span>
-                </button>
-              </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setConsoleExpanded(true)}
+                title="放大诊断终端（支持宽高自由拖拉）"
+                className="h-6 px-2 rounded-md border border-white/12 bg-white/[0.05] hover:bg-violet-500/20 hover:border-violet-400/40 text-[11px] text-slate-300 inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Maximize2 className="w-3 h-3" />
+                <span>放大</span>
+              </button>
             </div>
+          </div>
 
-            <div className="flex-1 min-h-[140px] overflow-y-auto workspace-scroll px-5 py-3.5 font-mono text-[12.5px] leading-relaxed tabular-nums space-y-1">
-              {consoleEntries.length === 0 ? (
-                <div className="text-slate-400 space-y-1.5 text-[12px]">
-                  <p className="text-slate-300">控制台支持的命令：</p>
+          <div className="flex-1 min-h-[168px] overflow-y-auto workspace-scroll px-5 py-3.5 font-mono text-[12.5px] leading-relaxed tabular-nums space-y-1">
+            {consoleEntries.length === 0 ? (
+              <div className="text-slate-400 space-y-2 text-[12px]">
+                <p className="text-slate-300 font-sans">常用连通性诊断命令：</p>
+                <div className="space-y-1.5">
                   <p>
                     <span className="text-violet-300">ping</span>{' '}
                     <span className="font-sans text-slate-400">
@@ -1206,107 +1246,113 @@ export function SystemStatusView({ onNavigate }: SystemStatusViewProps) {
                   <p>
                     <span className="text-violet-300">telnet</span>{' '}
                     <span className="font-sans text-slate-400">
-                      测试端口连通性，用法：telnet &lt;host&gt; &lt;port&gt;
+                      测试目标端口连通性，用法：telnet &lt;host&gt; &lt;port&gt;
                     </span>
                   </p>
+                  <p>
+                    <span className="text-violet-300">clear</span>{' '}
+                    <span className="font-sans text-slate-400">清空当前终端输出记录</span>
+                  </p>
                 </div>
-              ) : (
-                consoleEntries.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className={
-                      entry.kind === 'command'
-                        ? 'pt-1.5 text-violet-300 font-semibold'
-                        : entry.kind === 'error'
-                          ? 'text-rose-400'
-                          : entry.kind === 'muted'
-                            ? 'text-slate-400'
-                            : 'text-emerald-300/95'
-                    }
-                  >
-                    {entry.text}
-                  </div>
-                ))
-              )}
-              {!consoleExpanded && <div ref={consoleEndRef} />}
-            </div>
+              </div>
+            ) : (
+              consoleEntries.map((entry) => (
+                <div
+                  key={entry.id}
+                  className={
+                    entry.kind === 'command'
+                      ? 'pt-1.5 text-violet-300 font-semibold'
+                      : entry.kind === 'error'
+                        ? 'text-rose-400'
+                        : entry.kind === 'muted'
+                          ? 'text-slate-400'
+                          : 'text-emerald-300/95'
+                  }
+                >
+                  {entry.text}
+                </div>
+              ))
+            )}
+            {!consoleExpanded && <div ref={consoleEndRef} />}
+          </div>
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                executeConsoleCommand(cmdInput);
-              }}
-              className="px-5 py-2.5 border-t border-white/[0.08] bg-white/[0.02] flex items-center gap-2.5"
-            >
-              <span className="font-mono text-[13px] font-semibold text-violet-400 select-none">
-                &gt;
-              </span>
-              <input
-                type="text"
-                value={cmdInput}
-                disabled={cmdRunning}
-                onChange={(e) => setCmdInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowUp' && cmdHistory.length > 0) {
-                    e.preventDefault();
-                    const nextIdx = Math.min(cmdHistory.length - 1, historyCursor + 1);
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              executeConsoleCommand(cmdInput);
+            }}
+            className="px-5 py-2.5 border-t border-white/[0.08] bg-white/[0.02] flex items-center gap-2.5"
+          >
+            <span className="font-mono text-[13px] font-semibold text-violet-400 select-none">
+              &gt;
+            </span>
+            <input
+              type="text"
+              value={cmdInput}
+              disabled={cmdRunning}
+              onChange={(e) => setCmdInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowUp' && cmdHistory.length > 0) {
+                  e.preventDefault();
+                  const nextIdx = Math.min(cmdHistory.length - 1, historyCursor + 1);
+                  setHistoryCursor(nextIdx);
+                  setCmdInput(cmdHistory[nextIdx]);
+                } else if (e.key === 'ArrowDown' && cmdHistory.length > 0) {
+                  e.preventDefault();
+                  if (historyCursor <= 0) {
+                    setHistoryCursor(-1);
+                    setCmdInput('');
+                  } else {
+                    const nextIdx = historyCursor - 1;
                     setHistoryCursor(nextIdx);
                     setCmdInput(cmdHistory[nextIdx]);
-                  } else if (e.key === 'ArrowDown' && cmdHistory.length > 0) {
-                    e.preventDefault();
-                    if (historyCursor <= 0) {
-                      setHistoryCursor(-1);
-                      setCmdInput('');
-                    } else {
-                      const nextIdx = historyCursor - 1;
-                      setHistoryCursor(nextIdx);
-                      setCmdInput(cmdHistory[nextIdx]);
-                    }
                   }
-                }}
-                placeholder="Type and Execute commands here"
-                className="flex-1 bg-transparent text-[13px] font-mono text-white placeholder:text-slate-500 focus:outline-none disabled:opacity-60"
-              />
-              <button
-                type="submit"
-                disabled={cmdRunning || !cmdInput.trim()}
-                className="h-7 px-3 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:bg-white/[0.08] disabled:text-slate-500 text-white text-[12px] font-medium transition-colors cursor-pointer"
-              >
-                {cmdRunning ? '探测中...' : '执行'}
-              </button>
-            </form>
-
-            {/* 底部拖拉调整高度句柄（支持上下拖拉放大，双击还原） */}
-            <div
-              role="separator"
-              aria-orientation="horizontal"
-              aria-label="拖拉调整故障排查控制台高度"
-              title="上下拖拉调整控制台高度，双击还原默认大小"
-              onPointerDown={startInlineResize}
-              onDoubleClick={() => setConsoleHeight(null)}
-              className="group relative h-3.5 border-t border-white/[0.06] bg-white/[0.015] hover:bg-violet-500/15 cursor-ns-resize flex items-center justify-center transition-colors"
+                }
+              }}
+              placeholder="输入 ping 或 telnet 命令，按回车执行..."
+              className="flex-1 bg-transparent text-[13px] font-mono text-white placeholder:font-sans placeholder:text-slate-500 focus:outline-none disabled:opacity-60"
+            />
+            <button
+              type="submit"
+              disabled={cmdRunning || !cmdInput.trim()}
+              className="h-7 px-3 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:bg-white/[0.08] disabled:text-slate-500 text-white text-[12px] font-medium transition-colors cursor-pointer whitespace-nowrap"
             >
-              <span className="w-10 h-1 rounded-full bg-slate-600 group-hover:bg-violet-400 transition-colors" />
-              {consoleHeight !== null && (
-                <span className="absolute right-8 font-mono text-[10px] text-slate-400 group-hover:text-violet-300 tabular-nums">
-                  {consoleHeight}px
-                </span>
-              )}
-              <span
-                aria-hidden="true"
-                className="absolute right-2 bottom-0.5 text-slate-500 group-hover:text-violet-300 pointer-events-none"
-              >
-                <svg viewBox="0 0 10 10" className="w-2.5 h-2.5">
-                  <path
-                    d="M 9 2 L 2 9 M 9 5.5 L 5.5 9"
-                    stroke="currentColor"
-                    strokeWidth="1.2"
-                    strokeLinecap="round"
-                  />
-                </svg>
+              {cmdRunning ? '探测中...' : '执行'}
+            </button>
+          </form>
+
+          {/* 底部拖拉调整高度句柄（支持上下拖拉放大，双击还原） */}
+          <div
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="拖拉调整故障排查控制台高度"
+            title="上下拖拉调整控制台高度，双击还原默认大小"
+            onPointerDown={startInlineResize}
+            onDoubleClick={() => setConsoleHeight(null)}
+            className="group relative h-3.5 border-t border-white/[0.06] bg-white/[0.015] hover:bg-violet-500/15 cursor-ns-resize flex items-center justify-center transition-colors"
+          >
+            <span className="w-10 h-1 rounded-full bg-slate-600 group-hover:bg-violet-400 transition-colors" />
+            {consoleHeight !== null && (
+              <span className="absolute right-8 font-mono text-[10px] text-slate-400 group-hover:text-violet-300 tabular-nums">
+                {consoleHeight}px
               </span>
-            </div>
-      </section>
+            )}
+            <span
+              aria-hidden="true"
+              className="absolute right-2 bottom-0.5 text-slate-500 group-hover:text-violet-300 pointer-events-none"
+            >
+              <svg viewBox="0 0 10 10" className="w-2.5 h-2.5">
+                <path
+                  d="M 9 2 L 2 9 M 9 5.5 L 5.5 9"
+                  stroke="currentColor"
+                  strokeWidth="1.2"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </span>
+          </div>
+        </section>
+      </div>
 
       {/* 故障排查放大浮窗（支持右下角拖拉任意宽高缩放） */}
       {consoleExpanded && (
@@ -1318,7 +1364,7 @@ export function SystemStatusView({ onNavigate }: SystemStatusViewProps) {
         >
           <section
             style={{ width: `${expandedSize.width}px`, height: `${expandedSize.height}px` }}
-            className={`relative max-w-[calc(100vw-2rem)] max-h-[calc(100vh-2rem)] rounded-2xl bg-[#111827] dark:bg-[#0B111E] border border-violet-500/35 shadow-[0_24px_64px_-12px_rgba(2,6,23,0.75)] overflow-hidden flex flex-col text-slate-200 ${
+            className={`relative max-w-[calc(100vw-2rem)] max-h-[calc(100vh-2rem)] rounded-2xl bg-[#161E2E] dark:bg-[#0D1424] border border-violet-500/35 shadow-[0_24px_64px_-12px_rgba(2,6,23,0.75)] overflow-hidden flex flex-col text-slate-200 ${
               isResizingConsole ? 'select-none ring-1 ring-violet-400/60' : ''
             }`}
           >
@@ -1375,7 +1421,7 @@ export function SystemStatusView({ onNavigate }: SystemStatusViewProps) {
             <div className="flex-1 min-h-0 overflow-y-auto workspace-scroll px-5 py-4 font-mono text-[13px] leading-relaxed tabular-nums space-y-1">
               {consoleEntries.length === 0 ? (
                 <div className="text-slate-400 space-y-1.5 text-[12.5px]">
-                  <p className="text-slate-300">控制台支持的命令：</p>
+                  <p className="text-slate-300 font-sans">常用连通性诊断命令：</p>
                   <p>
                     <span className="text-violet-300">ping</span>{' '}
                     <span className="font-sans text-slate-400">
@@ -1385,7 +1431,7 @@ export function SystemStatusView({ onNavigate }: SystemStatusViewProps) {
                   <p>
                     <span className="text-violet-300">telnet</span>{' '}
                     <span className="font-sans text-slate-400">
-                      测试端口连通性，用法：telnet &lt;host&gt; &lt;port&gt;
+                      测试目标端口连通性，用法：telnet &lt;host&gt; &lt;port&gt;
                     </span>
                   </p>
                 </div>
@@ -1443,8 +1489,8 @@ export function SystemStatusView({ onNavigate }: SystemStatusViewProps) {
                     }
                   }
                 }}
-                placeholder="Type and Execute commands here"
-                className="flex-1 bg-transparent text-[13px] font-mono text-white placeholder:text-slate-500 focus:outline-none disabled:opacity-60"
+                placeholder="输入 ping 或 telnet 命令，按回车执行..."
+                className="flex-1 bg-transparent text-[13px] font-mono text-white placeholder:font-sans placeholder:text-slate-500 focus:outline-none disabled:opacity-60"
               />
               <button
                 type="submit"

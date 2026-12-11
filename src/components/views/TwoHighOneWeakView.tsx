@@ -2250,11 +2250,6 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
   const handlePageChange = (nextPage: number) => {
     const clamped = Math.max(1, Math.min(totalPages, nextPage));
     setPage(clamped);
-    if (typeof document !== 'undefined') {
-      document
-        .getElementById('asset-governance-stage')
-        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
   };
 
   const handlePageSizeChange = (nextSize: number) => {
@@ -2269,19 +2264,12 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
       setSearch(target.ip);
       setPage(1);
     }
-    if (typeof document !== 'undefined') {
-      window.setTimeout(() => {
-        document
-          .getElementById('asset-governance-stage')
-          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 60);
-    }
   };
 
   return (
-    <div className="space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3.5">
       {/* 极简页头 */}
-      <div className="flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-slate-800">
+      <div className="shrink-0 flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-slate-800">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white font-display">
             两高一弱专项治理
@@ -2314,7 +2302,7 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
       {/* 顶部单行指标摘要条 */}
       <section
         aria-label="两高一弱指标概览摘要"
-        className="rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
+        className="shrink-0 rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
       >
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
             <button

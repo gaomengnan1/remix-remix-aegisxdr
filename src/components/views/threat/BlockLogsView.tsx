@@ -310,11 +310,11 @@ function PolicyLogsSection({
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3.5">
       {/* 顶部单行指标摘要条 */}
       <section
         aria-label="策略阻断概览摘要"
-        className="rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] flex flex-wrap items-center justify-between gap-2.5"
+        className="shrink-0 rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] flex flex-wrap items-center justify-between gap-2.5"
       >
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
           <button
@@ -387,8 +387,8 @@ function PolicyLogsSection({
       </section>
 
       {/* 两层磨砂过滤工具栏 + 表格 + 胶囊分页 */}
-      <div className="space-y-3">
-        <div className="rounded-2xl bg-white/86 dark:bg-[#172136]/80 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_8px_24px_-16px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_28px_-16px_rgba(0,0,0,0.55)] p-3 space-y-2.5">
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
+        <div className="shrink-0 rounded-2xl bg-white/86 dark:bg-[#172136]/80 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_8px_24px_-16px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_28px_-16px_rgba(0,0,0,0.55)] p-3 space-y-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex-1 min-w-[180px]">
               <AegisInput
@@ -419,84 +419,91 @@ function PolicyLogsSection({
         </div>
 
         {filteredRows.length === 0 ? (
-          <AegisEmptyState
-            variant="glass"
-            title={
-              hasActiveFilter
-                ? '暂无匹配的策略阻断日志'
-                : statusView === 'pending'
-                ? '暂无待处置阻断日志'
-                : statusView === 'whitelist'
-                ? '暂无已加白记录'
-                : statusView === 'ignore'
-                ? '暂无已忽略记录'
-                : '暂无阻断日志'
-            }
-            description={
-              hasActiveFilter
-                ? '当前筛选条件未命中任何策略阻断记录，可重置筛选后查看当前列表。'
-                : statusView === 'pending'
-                ? '待处置记录都已处理，可切回全部，或查看已加白、已忽略。'
-                : statusView === 'whitelist'
-                ? '还没有执行加白的阻断日志。'
-                : statusView === 'ignore'
-                ? '还没有忽略的阻断日志。忽略只作用于当前这一条。'
-                : '当前没有可展示的阻断日志。'
-            }
-            actionLabel={hasActiveFilter ? '重置全部筛选' : statusView === 'all' ? undefined : '返回全部'}
-            onAction={
-              hasActiveFilter
-                ? resetFilters
-                : statusView === 'all'
-                ? undefined
-                : () => setStatusView('all')
-            }
-          />
-        ) : (
-          <>
-            <AegisTable
+          <div className="flex min-h-0 flex-1 flex-col justify-center">
+            <AegisEmptyState
               variant="glass"
-              rowLines={2}
-              columns={columns}
-              data={pagedRows}
-              rowKey={(r) => r.id}
-              activeRowKey={focusedLogId}
-              rowClassName={(r) =>
-                r.id === focusedLogId
-                  ? 'bg-sky-500/[0.12] dark:bg-sky-400/[0.16] shadow-[inset_3px_0_0_#0ea5e9]'
-                  : ''
+              title={
+                hasActiveFilter
+                  ? '暂无匹配的策略阻断日志'
+                  : statusView === 'pending'
+                  ? '暂无待处置阻断日志'
+                  : statusView === 'whitelist'
+                  ? '暂无已加白记录'
+                  : statusView === 'ignore'
+                  ? '暂无已忽略记录'
+                  : '暂无阻断日志'
               }
-              sortKey={sortActive ? 'time' : ''}
-              sortOrder={sortOrder}
-              onSort={() => {
-                if (!sortActive) {
-                  setSortActive(true);
-                  setSortOrder('asc');
-                } else if (sortOrder === 'asc') {
-                  setSortOrder('desc');
-                } else {
-                  setSortActive(false);
+              description={
+                hasActiveFilter
+                  ? '当前筛选条件未命中任何策略阻断记录，可重置筛选后查看当前列表。'
+                  : statusView === 'pending'
+                  ? '待处置记录都已处理，可切回全部，或查看已加白、已忽略。'
+                  : statusView === 'whitelist'
+                  ? '还没有执行加白的阻断日志。'
+                  : statusView === 'ignore'
+                  ? '还没有忽略的阻断日志。忽略只作用于当前这一条。'
+                  : '当前没有可展示的阻断日志。'
+              }
+              actionLabel={hasActiveFilter ? '重置全部筛选' : statusView === 'all' ? undefined : '返回全部'}
+              onAction={
+                hasActiveFilter
+                  ? resetFilters
+                  : statusView === 'all'
+                  ? undefined
+                  : () => setStatusView('all')
+              }
+            />
+          </div>
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col gap-3">
+            <div className="flex min-h-0 flex-1 flex-col">
+              <AegisTable
+                variant="glass"
+                fillHeight
+                rowLines={2}
+                columns={columns}
+                data={pagedRows}
+                rowKey={(r) => r.id}
+                activeRowKey={focusedLogId}
+                rowClassName={(r) =>
+                  r.id === focusedLogId
+                    ? 'bg-sky-500/[0.12] dark:bg-sky-400/[0.16] shadow-[inset_3px_0_0_#0ea5e9]'
+                    : ''
                 }
-              }}
-              onRowClick={(r) => setAnalyzeRow(r)}
-              rowActions={getRowActions}
-              className="[&_th]:px-3 [&_td]:px-3 [&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4"
-            />
+                sortKey={sortActive ? 'time' : ''}
+                sortOrder={sortOrder}
+                onSort={() => {
+                  if (!sortActive) {
+                    setSortActive(true);
+                    setSortOrder('asc');
+                  } else if (sortOrder === 'asc') {
+                    setSortOrder('desc');
+                  } else {
+                    setSortActive(false);
+                  }
+                }}
+                onRowClick={(r) => setAnalyzeRow(r)}
+                rowActions={getRowActions}
+                className="[&_th]:px-3 [&_td]:px-3 [&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4"
+              />
+            </div>
 
-            <AegisPagination
-              variant="capsule-bar"
-              currentPage={safePage}
-              totalPages={totalPages}
-              totalItems={filteredRows.length}
-              pageSize={pageSize}
-              pageSizeOptions={[10, 20, 50]}
-              onPageChange={setPage}
-              onPageSizeChange={(size) => {
-                setPageSize(size);
-                setPage(1);
-              }}
-            />
-          </>
+            <div className="shrink-0">
+              <AegisPagination
+                variant="capsule-bar"
+                currentPage={safePage}
+                totalPages={totalPages}
+                totalItems={filteredRows.length}
+                pageSize={pageSize}
+                pageSizeOptions={[10, 20, 50]}
+                onPageChange={setPage}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }}
+              />
+            </div>
+          </div>
         )}
       </div>
 
@@ -551,8 +558,8 @@ export function BlockLogsView() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="pb-3 border-b border-slate-200/80 dark:border-slate-800">
+    <div className="flex min-h-0 flex-1 flex-col gap-3.5">
+      <div className="shrink-0 pb-3 border-b border-slate-200/80 dark:border-slate-800">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white font-display">
             阻断日志

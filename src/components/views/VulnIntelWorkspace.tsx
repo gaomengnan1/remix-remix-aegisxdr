@@ -2445,11 +2445,11 @@ export function VulnIntelWorkspace({
   );
 
   const splitWorkspaceContent = (
-    <div className="space-y-3.5">
+    <div className="flex-1 min-h-0 flex flex-col gap-3.5">
       {consecutiveFailures > 5 && (
         <div
           role="alert"
-          className="px-4 py-2.5 rounded-2xl border border-[var(--c-danger)]/35 bg-[var(--c-danger-bg)] flex flex-wrap items-center justify-between gap-3"
+          className="shrink-0 px-4 py-2.5 rounded-2xl border border-[var(--c-danger)]/35 bg-[var(--c-danger-bg)] flex flex-wrap items-center justify-between gap-3"
         >
           <div className="flex items-center gap-2.5 text-[12.5px] text-[var(--c-danger)]">
             <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -2548,15 +2548,17 @@ export function VulnIntelWorkspace({
   );
 
   return (
-    <div className="space-y-4">
+    <div className="flex-1 min-h-0 flex flex-col gap-3.5">
       {pageTitle ? (
-        <PageHeader
-          title={pageTitle}
-          subtitle={pageSubtitle ?? ''}
-          actions={headerActionButtons}
-        />
+        <div className="shrink-0">
+          <PageHeader
+            title={pageTitle}
+            subtitle={pageSubtitle ?? ''}
+            actions={headerActionButtons}
+          />
+        </div>
       ) : (
-        <div className="flex justify-end">{headerActionButtons}</div>
+        <div className="shrink-0 flex justify-end">{headerActionButtons}</div>
       )}
       {splitWorkspaceContent}
       {sharedOverlays}

@@ -344,9 +344,30 @@ function AppShell() {
             const isScanTaskPage =
               activePrimaryId === 'risk' &&
               (secondarySelectionByPrimary.risk || 'vuln-intel') === 'scan-tasks';
+            const isVulnIntelPage =
+              activePrimaryId === 'risk' &&
+              (secondarySelectionByPrimary.risk || 'vuln-intel') === 'vuln-intel';
+            const riskGovSubId =
+              secondarySelectionByPrimary['risk-governance'] || 'two-high-one-weak';
             const isExposurePage =
+              activePrimaryId === 'risk-governance' && riskGovSubId === 'exposure';
+            const isTwoHighOneWeakPage =
+              activePrimaryId === 'risk-governance' && riskGovSubId === 'two-high-one-weak';
+            const isAttackSurfacePage =
+              activePrimaryId === 'risk-governance' && riskGovSubId === 'attack-surface';
+            const isThreatAlertsPage =
+              activePrimaryId === 'risk-governance' && riskGovSubId === 'alert-logs';
+            const isBlockLogsPage =
               activePrimaryId === 'risk-governance' &&
-              (secondarySelectionByPrimary['risk-governance'] || 'two-high-one-weak') === 'exposure';
+              (riskGovSubId === 'block-logs' ||
+                riskGovSubId === 'block-logs-policy' ||
+                riskGovSubId === 'block-logs-ndr');
+            const isStrictLockedListPage =
+              isVulnIntelPage ||
+              isTwoHighOneWeakPage ||
+              isAttackSurfacePage ||
+              isThreatAlertsPage ||
+              isBlockLogsPage;
             const isFillHeightPage =
               isViewportLockedPage ||
               isWorkbenchPage ||
@@ -355,19 +376,25 @@ function AppShell() {
               isNetworkTrafficPage ||
               isObjectsPage ||
               isScanTaskPage ||
-              isExposurePage;
+              isExposurePage ||
+              isStrictLockedListPage;
             return (
               <main
                 className={
                   isFillHeightPage
-                    ? `flex-1 min-h-0 overflow-y-auto lg:overflow-hidden workspace-scroll flex flex-col ${
+                    ? `flex-1 min-h-0 ${
+                        isStrictLockedListPage
+                          ? 'overflow-hidden'
+                          : 'overflow-y-auto lg:overflow-hidden workspace-scroll'
+                      } flex flex-col ${
                         isNetworkTrafficPage
                           ? 'px-4 lg:px-5 pb-3 pt-[82px]'
                           : isIncidentPage ||
                               isAssetsLedgerPage ||
                               isObjectsPage ||
                               isScanTaskPage ||
-                              isExposurePage
+                              isExposurePage ||
+                              isStrictLockedListPage
                             ? 'px-6 lg:px-10 pb-4 pt-[86px]'
                             : isWorkbenchPage
                               ? 'px-6 lg:px-10 pb-4 pt-[86px]'
@@ -387,7 +414,11 @@ function AppShell() {
                   }
                   className={
                     isFillHeightPage
-                      ? 'w-full flex-1 min-h-0 flex flex-col lg:overflow-hidden'
+                      ? `w-full flex-1 min-h-0 flex flex-col ${
+                          isStrictLockedListPage
+                            ? 'overflow-hidden'
+                            : 'lg:overflow-hidden'
+                        }`
                       : 'w-full'
                   }
                 >

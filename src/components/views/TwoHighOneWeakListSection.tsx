@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   BellRing,
   Check,
@@ -333,14 +333,20 @@ export function TwoHighOneWeakListSection({
     },
   ];
 
+  const listScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    listScrollRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+  }, [safePage, pageSize, activeTab, dispositionFilter]);
+
   return (
     <section
       id="asset-governance-stage"
       aria-label="风险资产总览独立单条治理列表"
-      className="space-y-3"
+      className="flex min-h-0 flex-1 flex-col gap-3"
     >
       {/* 顶部主控制栏：标题 + 3 维度独立 Tab + 搜索排序 + Tab 专属筛选条 */}
-      <div className="relative z-20 rounded-2xl bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08]">
+      <div className="shrink-0 relative z-20 rounded-2xl bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08]">
         {/* 第一排：标题 + 3 个独立风险维度 Tab + 搜索与排序 */}
         <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3 min-w-0">
@@ -659,36 +665,44 @@ export function TwoHighOneWeakListSection({
         </div>
       </div>
 
-      {/* 独立单条列表主体 */}
+      {/* 独立单条列表主体 + 底部常驻分页（参考暴露面 fillHeight 样式） */}
       {currentTabTotal === 0 ? (
-        <AegisEmptyState
-          variant="glass"
-          title={dispositionFilter === 'resolved' ? '暂无已处置记录' : '暂无符合条件的待处置风险'}
-          description={
-            hasFilters
-              ? '当前筛选条件下没有匹配的记录，可以尝试放宽筛选或切回待处置视图。'
-              : dispositionFilter === 'resolved'
-              ? '当前维度下暂未产生已处置闭环记录。'
-              : '当前维度下的待处置风险均已完成治理闭环，可切换至「已处置」查看闭环记录。'
-          }
-          actionLabel={
-            hasFilters
-              ? '重置筛选条件'
-              : dispositionFilter === 'resolved'
-              ? '返回待处置列表'
-              : '查看已处置记录'
-          }
-          onAction={
-            hasFilters
-              ? onResetFilters
-              : () =>
-                  onDispositionFilterChange(
-                    dispositionFilter === 'resolved' ? 'pending' : 'resolved'
-                  )
-          }
-        />
+        <div className="flex min-h-0 flex-1 flex-col justify-center">
+          <AegisEmptyState
+            variant="glass"
+            title={dispositionFilter === 'resolved' ? '暂无已处置记录' : '暂无符合条件的待处置风险'}
+            description={
+              hasFilters
+                ? '当前筛选条件下没有匹配的记录，可以尝试放宽筛选或切回待处置视图。'
+                : dispositionFilter === 'resolved'
+                ? '当前维度下暂未产生已处置闭环记录。'
+                : '当前维度下的待处置风险均已完成治理闭环，可切换至「已处置」查看闭环记录。'
+            }
+            actionLabel={
+              hasFilters
+                ? '重置筛选条件'
+                : dispositionFilter === 'resolved'
+                ? '返回待处置列表'
+                : '查看已处置记录'
+            }
+            onAction={
+              hasFilters
+                ? onResetFilters
+                : () =>
+                    onDispositionFilterChange(
+                      dispositionFilter === 'resolved' ? 'pending' : 'resolved'
+                    )
+            }
+          />
+        </div>
       ) : (
-        <div className="rounded-2xl bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] divide-y divide-slate-200/75 dark:divide-white/[0.07] overflow-hidden">
+        <div className="flex min-h-0 flex-1 flex-col gap-3">
+          <div className="flex min-h-0 flex-1 flex-col rounded-2xl bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] overflow-hidden">
+            <div
+              ref={listScrollRef}
+              className="min-h-0 flex-1 overflow-y-auto workspace-scroll"
+            >
+              <div className="divide-y divide-slate-200/75 dark:divide-white/[0.07] border-b border-slate-200/70 dark:border-white/[0.06]">
           {/* Tab 1: 关键漏洞独立单条列表 */}
           {activeTab === 'key-vuln' &&
             paginatedKeyVulns.map(({ asset, vuln, ruleType }) => {
@@ -1239,21 +1253,24 @@ export function TwoHighOneWeakListSection({
                 </div>
               );
             })}
-        </div>
-      )}
+              </div>
+            </div>
+          </div>
 
-      {/* 分页条 */}
-      {currentTabTotal > 0 && (
-        <AegisPagination
-          variant="capsule-bar"
-          currentPage={safePage}
-          totalPages={totalPages}
-          totalItems={currentTabTotal}
-          pageSize={pageSize}
-          pageSizeOptions={[10, 20, 50, 100]}
-          onPageChange={onPageChange}
-          onPageSizeChange={onPageSizeChange}
-        />
+          {/* 底部常驻分页条 */}
+          <div className="shrink-0">
+            <AegisPagination
+              variant="capsule-bar"
+              currentPage={safePage}
+              totalPages={totalPages}
+              totalItems={currentTabTotal}
+              pageSize={pageSize}
+              pageSizeOptions={[10, 20, 50, 100]}
+              onPageChange={onPageChange}
+              onPageSizeChange={onPageSizeChange}
+            />
+          </div>
+        </div>
       )}
     </section>
   );

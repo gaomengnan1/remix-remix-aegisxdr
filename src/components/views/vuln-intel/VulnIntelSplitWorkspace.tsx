@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Columns3,
@@ -334,11 +334,10 @@ export function VulnIntelSplitWorkspace({
     setQueuePage(1);
   };
 
-  const scrollToFilterCard = () => {
-    if (typeof document === 'undefined') return;
-    document
-      .getElementById('vuln-intel-split-controls')
-      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const intelScrollRef = useRef<HTMLDivElement>(null);
+
+  const scrollIntelToTop = () => {
+    intelScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const renderIntelCard = (item: VulnIntelRecord) => {
@@ -454,10 +453,10 @@ export function VulnIntelSplitWorkspace({
     <section
       id="vuln-intel-split-controls"
       aria-label="漏洞情报分块工作区"
-      className="space-y-3.5"
+      className="flex-1 min-h-0 flex flex-col gap-3.5"
     >
       {/* ==================== 1. 独立标签与双排筛选控制卡 ==================== */}
-      <div className={`relative z-20 ${GLASS_CARD_SURFACE}`}>
+      <div className={`relative z-20 shrink-0 ${GLASS_CARD_SURFACE}`}>
         {/* 第一排：业务标签切换 + 计数 + 搜索 / 视图切换 / 条件排查 */}
         <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5 min-w-0">
@@ -776,50 +775,61 @@ export function VulnIntelSplitWorkspace({
         </div>
       </div>
 
-      {/* ==================== 2. 漏洞情报库分块内容区（直接铺在画布上，无大框嵌套） ==================== */}
+      {/* ==================== 2. 漏洞情报库分块内容区（中间滚动，分页始终固定底部） ==================== */}
       {activeTab === 'intel-db' && (
-        <div className="space-y-3.5">
+        <div className="flex-1 min-h-0 flex flex-col gap-3.5">
           {/* View A: 3 列流畅毛玻璃情报卡片 */}
           {intelViewMode === 'card' && (
             <>
-              {pagedIntel.length === 0 ? (
-                <AegisEmptyState
-                  variant="glass"
-                  title="未匹配到符合条件的漏洞情报"
-                  description="可调整搜索关键词、风险等级或状态筛选后重试。"
-                  actionLabel="重置筛选"
-                  onAction={resetIntelFilters}
-                />
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
-                  {pagedIntel.map(renderIntelCard)}
-                </div>
-              )}
+              <div
+                ref={intelScrollRef}
+                className="flex-1 min-h-0 overflow-y-auto workspace-scroll pr-1"
+              >
+                {pagedIntel.length === 0 ? (
+                  <AegisEmptyState
+                    variant="glass"
+                    title="未匹配到符合条件的漏洞情报"
+                    description="可调整搜索关键词、风险等级或状态筛选后重试。"
+                    actionLabel="重置筛选"
+                    onAction={resetIntelFilters}
+                  />
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 pb-1">
+                    {pagedIntel.map(renderIntelCard)}
+                  </div>
+                )}
+              </div>
 
               {displayIntel.length > 0 && (
-                <AegisPagination
-                  variant="capsule-bar"
-                  currentPage={safeIntelPage}
-                  totalPages={intelTotalPages}
-                  totalItems={displayIntel.length}
-                  pageSize={intelPageSize}
-                  pageSizeOptions={[9, 12, 20, 50]}
-                  onPageChange={(next) => {
-                    setIntelPage(next);
-                    scrollToFilterCard();
-                  }}
-                  onPageSizeChange={(size) => {
-                    setIntelPageSize(size);
-                    setIntelPage(1);
-                  }}
-                />
+                <div className="shrink-0">
+                  <AegisPagination
+                    variant="capsule-bar"
+                    currentPage={safeIntelPage}
+                    totalPages={intelTotalPages}
+                    totalItems={displayIntel.length}
+                    pageSize={intelPageSize}
+                    pageSizeOptions={[9, 12, 20, 50]}
+                    onPageChange={(next) => {
+                      setIntelPage(next);
+                      scrollIntelToTop();
+                    }}
+                    onPageSizeChange={(size) => {
+                      setIntelPageSize(size);
+                      setIntelPage(1);
+                      scrollIntelToTop();
+                    }}
+                  />
+                </div>
               )}
             </>
           )}
 
           {/* View B: 按风险等级分组（独立分组块自然流式排列） */}
           {intelViewMode === 'severity-group' && (
-            <>
+            <div
+              ref={intelScrollRef}
+              className="flex-1 min-h-0 overflow-y-auto workspace-scroll pr-1"
+            >
               {displayIntel.length === 0 ? (
                 <AegisEmptyState
                   variant="glass"
@@ -829,7 +839,7 @@ export function VulnIntelSplitWorkspace({
                   onAction={resetIntelFilters}
                 />
               ) : (
-                <div className="space-y-4">
+                <div className="space-y-4 pb-2">
                   {(
                     [
                       { key: 'critical' as const, label: '紧急漏洞情报', colorVar: 'var(--rs-level-critical)' },
@@ -864,166 +874,178 @@ export function VulnIntelSplitWorkspace({
                   })}
                 </div>
               )}
-            </>
+            </div>
           )}
 
           {/* View C: 独立毛玻璃表格卡片 */}
           {intelViewMode === 'table' && (
             <>
-              {pagedIntel.length === 0 ? (
-                <AegisEmptyState
-                  variant="glass"
-                  title="未匹配到符合条件的漏洞情报"
-                  description="可调整搜索关键词或风险等级筛选条件后重试。"
-                  actionLabel="重置筛选"
-                  onAction={resetIntelFilters}
-                />
-              ) : (
-                <div className={`${GLASS_CARD_SURFACE} overflow-hidden`}>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="border-b border-slate-200/80 dark:border-white/[0.07] bg-slate-50/75 dark:bg-white/[0.02] text-[12px] text-slate-500 dark:text-slate-400">
-                          <th className="py-3 px-4 w-10">
-                            <input
-                              type="checkbox"
-                              aria-label="全选当前页有效情报"
-                              checked={
-                                pagedIntel.filter((i) => i.lifecycleStatus === 'active').length >
-                                  0 &&
-                                pagedIntel
-                                  .filter((i) => i.lifecycleStatus === 'active')
-                                  .every((i) => selectedIntelIds.includes(i.id))
-                              }
-                              onChange={(e) => {
-                                const activeIds = pagedIntel
-                                  .filter((i) => i.lifecycleStatus === 'active')
-                                  .map((i) => i.id);
-                                if (e.target.checked) {
-                                  setSelectedIntelIds((prev) =>
-                                    Array.from(new Set([...prev, ...activeIds]))
-                                  );
-                                } else {
-                                  setSelectedIntelIds((prev) =>
-                                    prev.filter((id) => !activeIds.includes(id))
-                                  );
+              <div className="flex-1 min-h-0 flex flex-col">
+                {pagedIntel.length === 0 ? (
+                  <div className="flex-1 min-h-0 overflow-y-auto workspace-scroll">
+                    <AegisEmptyState
+                      variant="glass"
+                      title="未匹配到符合条件的漏洞情报"
+                      description="可调整搜索关键词或风险等级筛选条件后重试。"
+                      actionLabel="重置筛选"
+                      onAction={resetIntelFilters}
+                    />
+                  </div>
+                ) : (
+                  <div
+                    className={`${GLASS_CARD_SURFACE} max-h-full flex flex-col overflow-hidden`}
+                  >
+                    <div
+                      ref={intelScrollRef}
+                      className="flex-1 min-h-0 overflow-auto workspace-scroll"
+                    >
+                      <table className="w-full text-left border-collapse">
+                        <thead className="sticky top-0 z-10 bg-slate-50/95 dark:bg-[#192338]/95 backdrop-blur-md">
+                          <tr className="border-b border-slate-200/80 dark:border-white/[0.07] text-[12px] text-slate-500 dark:text-slate-400">
+                            <th className="py-3 px-4 w-10">
+                              <input
+                                type="checkbox"
+                                aria-label="全选当前页有效情报"
+                                checked={
+                                  pagedIntel.filter((i) => i.lifecycleStatus === 'active').length >
+                                    0 &&
+                                  pagedIntel
+                                    .filter((i) => i.lifecycleStatus === 'active')
+                                    .every((i) => selectedIntelIds.includes(i.id))
                                 }
-                              }}
-                              className="h-3.5 w-3.5 rounded accent-[var(--c-primary)] cursor-pointer"
-                            />
-                          </th>
-                          <th className="py-3 px-3 font-medium">CVE / 漏洞名称</th>
-                          <th className="py-3 px-3 font-medium w-[86px]">风险等级</th>
-                          <th className="py-3 px-3 font-medium w-[150px]">受影响组件</th>
-                          <th className="py-3 px-3 font-medium">影响版本范围</th>
-                          <th className="py-3 px-3 font-medium w-[142px]">更新时间</th>
-                          <th className="py-3 px-4 font-medium text-right w-[180px]">操作</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200/65 dark:divide-white/[0.06] text-[12.5px]">
-                        {pagedIntel.map((item) => {
-                          const isOffline = item.lifecycleStatus === 'offline';
-                          const isChecked = selectedIntelIds.includes(item.id);
-
-                          return (
-                            <tr
-                              key={item.id}
-                              className={`transition-colors hover:bg-slate-50/75 dark:hover:bg-white/[0.025] ${
-                                isOffline ? 'opacity-65' : ''
-                              }`}
-                            >
-                              <td className="py-3 px-4">
-                                <input
-                                  type="checkbox"
-                                  checked={isChecked}
-                                  disabled={isOffline}
-                                  aria-label={`选择 ${item.cveId}`}
-                                  onChange={(e) => {
+                                onChange={(e) => {
+                                  const activeIds = pagedIntel
+                                    .filter((i) => i.lifecycleStatus === 'active')
+                                    .map((i) => i.id);
+                                  if (e.target.checked) {
                                     setSelectedIntelIds((prev) =>
-                                      e.target.checked
-                                        ? [...prev, item.id]
-                                        : prev.filter((id) => id !== item.id)
+                                      Array.from(new Set([...prev, ...activeIds]))
                                     );
-                                  }}
-                                  className="h-3.5 w-3.5 rounded accent-[var(--c-primary)] cursor-pointer disabled:opacity-35"
-                                />
-                              </td>
-                              <td className="py-3 px-3">
-                                <div className="flex items-center gap-2">
-                                  <span className="font-mono text-[12px] font-semibold text-[var(--c-primary-light)] tabular-nums">
-                                    {item.cveId}
-                                  </span>
-                                  {isOffline && (
-                                    <span className="text-[11px] text-amber-600 dark:text-amber-400">
-                                      · 已下线
+                                  } else {
+                                    setSelectedIntelIds((prev) =>
+                                      prev.filter((id) => !activeIds.includes(id))
+                                    );
+                                  }
+                                }}
+                                className="h-3.5 w-3.5 rounded accent-[var(--c-primary)] cursor-pointer"
+                              />
+                            </th>
+                            <th className="py-3 px-3 font-medium">CVE / 漏洞名称</th>
+                            <th className="py-3 px-3 font-medium w-[86px]">风险等级</th>
+                            <th className="py-3 px-3 font-medium w-[150px]">受影响组件</th>
+                            <th className="py-3 px-3 font-medium">影响版本范围</th>
+                            <th className="py-3 px-3 font-medium w-[142px]">更新时间</th>
+                            <th className="py-3 px-4 font-medium text-right w-[180px]">操作</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200/65 dark:divide-white/[0.06] text-[12.5px]">
+                          {pagedIntel.map((item) => {
+                            const isOffline = item.lifecycleStatus === 'offline';
+                            const isChecked = selectedIntelIds.includes(item.id);
+
+                            return (
+                              <tr
+                                key={item.id}
+                                className={`transition-colors hover:bg-slate-50/75 dark:hover:bg-white/[0.025] ${
+                                  isOffline ? 'opacity-65' : ''
+                                }`}
+                              >
+                                <td className="py-3 px-4">
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    disabled={isOffline}
+                                    aria-label={`选择 ${item.cveId}`}
+                                    onChange={(e) => {
+                                      setSelectedIntelIds((prev) =>
+                                        e.target.checked
+                                          ? [...prev, item.id]
+                                          : prev.filter((id) => id !== item.id)
+                                      );
+                                    }}
+                                    className="h-3.5 w-3.5 rounded accent-[var(--c-primary)] cursor-pointer disabled:opacity-35"
+                                  />
+                                </td>
+                                <td className="py-3 px-3">
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-mono text-[12px] font-semibold text-[var(--c-primary-light)] tabular-nums">
+                                      {item.cveId}
                                     </span>
-                                  )}
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenIntelDetail(item.id)}
-                                  className="mt-0.5 text-left font-medium text-slate-900 dark:text-white hover:text-violet-600 dark:hover:text-violet-300 transition-colors cursor-pointer line-clamp-1"
-                                >
-                                  {item.title}
-                                </button>
-                              </td>
-                              <td className="py-3 px-3">
-                                <AegisSeverityBadge
-                                  severity={item.severity}
-                                  size="sm"
-                                  showIcon={false}
-                                />
-                              </td>
-                              <td className="py-3 px-3 text-slate-600 dark:text-slate-300">
-                                {item.component}
-                              </td>
-                              <td className="py-3 px-3 text-slate-500 dark:text-slate-400 max-w-[260px]">
-                                <span className="line-clamp-1">{item.impact}</span>
-                              </td>
-                              <td className="py-3 px-3 font-mono text-[11.5px] text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
-                                {item.updatedAt}
-                              </td>
-                              <td className="py-3 px-4 text-right">
-                                <div className="inline-flex justify-end">
+                                    {isOffline && (
+                                      <span className="text-[11px] text-amber-600 dark:text-amber-400">
+                                        · 已下线
+                                      </span>
+                                    )}
+                                  </div>
                                   <button
                                     type="button"
-                                    disabled={isOffline || verifyingIntelIds.includes(item.id)}
-                                    onClick={() => onTriggerSingleFromIntel(item)}
-                                    className="inline-flex items-center justify-center gap-1.5 h-[26px] px-2.5 rounded-lg text-xs font-medium bg-violet-600/[0.09] dark:bg-violet-500/[0.16] text-violet-700 dark:text-violet-300 border border-violet-500/20 dark:border-violet-400/25 hover:bg-violet-600/[0.16] dark:hover:bg-violet-500/[0.25] hover:border-violet-500/35 transition-colors cursor-pointer disabled:opacity-60 disabled:pointer-events-none whitespace-nowrap"
+                                    onClick={() => onOpenIntelDetail(item.id)}
+                                    className="mt-0.5 text-left font-medium text-slate-900 dark:text-white hover:text-violet-600 dark:hover:text-violet-300 transition-colors cursor-pointer line-clamp-1"
                                   >
-                                    {verifyingIntelIds.includes(item.id) && (
-                                      <Loader2 className="w-3 h-3 animate-spin" />
-                                    )}
-                                    {verifyingIntelIds.includes(item.id) ? '验证中...' : '发起验证'}
+                                    {item.title}
                                   </button>
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                                </td>
+                                <td className="py-3 px-3">
+                                  <AegisSeverityBadge
+                                    severity={item.severity}
+                                    size="sm"
+                                    showIcon={false}
+                                  />
+                                </td>
+                                <td className="py-3 px-3 text-slate-600 dark:text-slate-300">
+                                  {item.component}
+                                </td>
+                                <td className="py-3 px-3 text-slate-500 dark:text-slate-400 max-w-[260px]">
+                                  <span className="line-clamp-1">{item.impact}</span>
+                                </td>
+                                <td className="py-3 px-3 font-mono text-[11.5px] text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+                                  {item.updatedAt}
+                                </td>
+                                <td className="py-3 px-4 text-right">
+                                  <div className="inline-flex justify-end">
+                                    <button
+                                      type="button"
+                                      disabled={isOffline || verifyingIntelIds.includes(item.id)}
+                                      onClick={() => onTriggerSingleFromIntel(item)}
+                                      className="inline-flex items-center justify-center gap-1.5 h-[26px] px-2.5 rounded-lg text-xs font-medium bg-violet-600/[0.09] dark:bg-violet-500/[0.16] text-violet-700 dark:text-violet-300 border border-violet-500/20 dark:border-violet-400/25 hover:bg-violet-600/[0.16] dark:hover:bg-violet-500/[0.25] hover:border-violet-500/35 transition-colors cursor-pointer disabled:opacity-60 disabled:pointer-events-none whitespace-nowrap"
+                                    >
+                                      {verifyingIntelIds.includes(item.id) && (
+                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                      )}
+                                      {verifyingIntelIds.includes(item.id) ? '验证中...' : '发起验证'}
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
+              </div>
 
               {displayIntel.length > 0 && (
-                <AegisPagination
-                  variant="capsule-bar"
-                  currentPage={safeIntelPage}
-                  totalPages={intelTotalPages}
-                  totalItems={displayIntel.length}
-                  pageSize={intelPageSize}
-                  pageSizeOptions={[10, 20, 50]}
-                  onPageChange={(next) => {
-                    setIntelPage(next);
-                    scrollToFilterCard();
-                  }}
-                  onPageSizeChange={(size) => {
-                    setIntelPageSize(size);
-                    setIntelPage(1);
-                  }}
-                />
+                <div className="shrink-0">
+                  <AegisPagination
+                    variant="capsule-bar"
+                    currentPage={safeIntelPage}
+                    totalPages={intelTotalPages}
+                    totalItems={displayIntel.length}
+                    pageSize={intelPageSize}
+                    pageSizeOptions={[10, 20, 50]}
+                    onPageChange={(next) => {
+                      setIntelPage(next);
+                      scrollIntelToTop();
+                    }}
+                    onPageSizeChange={(size) => {
+                      setIntelPageSize(size);
+                      setIntelPage(1);
+                      scrollIntelToTop();
+                    }}
+                  />
+                </div>
               )}
             </>
           )}
@@ -1032,12 +1054,14 @@ export function VulnIntelSplitWorkspace({
 
       {/* ==================== 3. 待处置漏洞 ==================== */}
       {activeTab === 'triage-queue' && (
-        <PendingVerifyVulnsTab
-          mode="split"
-          keyword={pendingKeyword}
-          filterKey={pendingFilterKey}
-          onVendorFeedback={onVendorFeedback}
-        />
+        <div className="flex-1 min-h-0 overflow-y-auto workspace-scroll pr-1">
+          <PendingVerifyVulnsTab
+            mode="split"
+            keyword={pendingKeyword}
+            filterKey={pendingFilterKey}
+            onVendorFeedback={onVendorFeedback}
+          />
+        </div>
       )}
     </section>
   );

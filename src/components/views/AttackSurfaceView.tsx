@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { isAgentInstalled } from '../../data/assetAccessGraph';
-import { AegisButton, AegisInput, AegisSelect } from '../ui';
+import { AegisButton, AegisInput, AegisPagination, AegisSelect } from '../ui';
 import { AegisEmptyState } from '../aegis/AegisEmptyState';
 import { useAegisToast } from '../aegis/AegisToast';
 import {
@@ -312,6 +312,26 @@ export function AttackSurfaceView() {
     });
   }, [items, disposition, focusFilter, agentFilter, keyword, sortBy]);
 
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const listScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setPage(1);
+  }, [disposition, focusFilter, agentFilter, keyword, sortBy, pageSize]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+
+  useEffect(() => {
+    listScrollRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+  }, [safePage, pageSize, disposition]);
+
+  const pagedItems = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredItems.slice(start, start + pageSize);
+  }, [filteredItems, safePage, pageSize]);
+
   const activeFilterCount =
     (focusFilter !== 'all' ? 1 : 0) +
     (agentFilter !== 'all' ? 1 : 0) +
@@ -542,9 +562,9 @@ export function AttackSurfaceView() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3.5">
       {/* 顶部页头 */}
-      <div className="flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-slate-800">
+      <div className="shrink-0 flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-slate-800">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white font-display">
             攻击面
@@ -558,7 +578,7 @@ export function AttackSurfaceView() {
       {/* 顶部单行指标摘要条 */}
       <section
         aria-label="攻击面概览摘要"
-        className="rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
+        className="shrink-0 rounded-2xl px-4 py-2.5 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5"
       >
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
             <button
@@ -649,8 +669,8 @@ export function AttackSurfaceView() {
       </section>
 
       {/* 主列表区：单排精简工具栏 + 主次分明的 IP:端口聚合列表 */}
-      <section aria-label="攻击面 IP 端口聚合治理列表" className="space-y-3">
-        <div className="relative z-20 rounded-2xl px-4 py-3 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
+      <section aria-label="攻击面 IP 端口聚合治理列表" className="flex min-h-0 flex-1 flex-col gap-3">
+        <div className="shrink-0 relative z-20 rounded-2xl px-4 py-3 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3 min-w-0">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-white tracking-tight shrink-0">
               攻击面总览
@@ -747,42 +767,50 @@ export function AttackSurfaceView() {
           </div>
         </div>
 
-        {/* IP + 端口聚合列表主体：三段式清晰层级 */}
+        {/* IP + 端口聚合列表主体 + 底部常驻分页 */}
         {filteredItems.length === 0 ? (
-          <div className="rounded-2xl bg-white/92 dark:bg-[#161F33]/88 border border-slate-200/90 dark:border-white/[0.08] p-4">
-            <AegisEmptyState
-              variant="no-results"
-              size="md"
-              title={disposition === 'converged' ? '暂无已收敛攻击面' : '未匹配到待收敛攻击面'}
-              description={
-                activeFilterCount > 0
-                  ? '当前筛选条件下没有匹配的 IP:端口记录，可重置筛选或切换收敛状态查看。'
-                  : disposition === 'converged'
-                  ? '暂无已收敛闭环的端口记录。'
-                  : '当前待收敛攻击面均已完成闭环，可切换至「已收敛」查看策略台账。'
-              }
-              action={
-                <AegisButton
-                  variant="outline"
-                  size="table"
-                  onClick={
-                    activeFilterCount > 0
-                      ? handleResetFilters
-                      : () => setDisposition(disposition === 'converged' ? 'pending' : 'converged')
-                  }
-                >
-                  {activeFilterCount > 0
-                    ? '重置筛选条件'
+          <div className="flex min-h-0 flex-1 flex-col justify-center">
+            <div className="rounded-2xl bg-white/92 dark:bg-[#161F33]/88 border border-slate-200/90 dark:border-white/[0.08] p-4">
+              <AegisEmptyState
+                variant="no-results"
+                size="md"
+                title={disposition === 'converged' ? '暂无已收敛攻击面' : '未匹配到待收敛攻击面'}
+                description={
+                  activeFilterCount > 0
+                    ? '当前筛选条件下没有匹配的 IP:端口记录，可重置筛选或切换收敛状态查看。'
                     : disposition === 'converged'
-                    ? '返回待收敛列表'
-                    : '查看已收敛记录'}
-                </AegisButton>
-              }
-            />
+                    ? '暂无已收敛闭环的端口记录。'
+                    : '当前待收敛攻击面均已完成闭环，可切换至「已收敛」查看策略台账。'
+                }
+                action={
+                  <AegisButton
+                    variant="outline"
+                    size="table"
+                    onClick={
+                      activeFilterCount > 0
+                        ? handleResetFilters
+                        : () => setDisposition(disposition === 'converged' ? 'pending' : 'converged')
+                    }
+                  >
+                    {activeFilterCount > 0
+                      ? '重置筛选条件'
+                      : disposition === 'converged'
+                      ? '返回待收敛列表'
+                      : '查看已收敛记录'}
+                  </AegisButton>
+                }
+              />
+            </div>
           </div>
         ) : (
-          <div className="rounded-2xl bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] divide-y divide-slate-200/70 dark:divide-white/[0.07] overflow-hidden">
-            {filteredItems.map((item) => {
+          <div className="flex min-h-0 flex-1 flex-col gap-3">
+            <div className="flex min-h-0 flex-1 flex-col rounded-2xl bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] overflow-hidden">
+              <div
+                ref={listScrollRef}
+                className="min-h-0 flex-1 overflow-y-auto workspace-scroll"
+              >
+                <div className="divide-y divide-slate-200/70 dark:divide-white/[0.07] border-b border-slate-200/70 dark:border-white/[0.06]">
+                  {pagedItems.map((item) => {
               const isConverged = item.status === 'converged';
               const keyVulnCount = getKeyVulnCount(item);
               const vulnCount = item.vulns.length;
@@ -1008,6 +1036,25 @@ export function AttackSurfaceView() {
                 </div>
               );
             })}
+                </div>
+              </div>
+            </div>
+
+            <div className="shrink-0">
+              <AegisPagination
+                variant="capsule-bar"
+                currentPage={safePage}
+                totalPages={totalPages}
+                totalItems={filteredItems.length}
+                pageSize={pageSize}
+                pageSizeOptions={[10, 20, 50]}
+                onPageChange={setPage}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }}
+              />
+            </div>
           </div>
         )}
       </section>
