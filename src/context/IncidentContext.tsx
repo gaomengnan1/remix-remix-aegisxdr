@@ -4,18 +4,20 @@ import { getIncidentPortTransport, resolveIncidentAsset } from '../data/incident
 
 export type IncidentScope =
   | 'ip-comprehensive'
+  | 'attack-surface'
   | 'single-vuln'
   | 'single-port'
   | 'single-weak-password';
 
 export const INCIDENT_SCOPE_LABELS: Record<IncidentScope, string> = {
   'ip-comprehensive': '整机综合',
+  'attack-surface': '攻击面',
   'single-vuln': '关键漏洞',
   'single-port': '高危端口',
   'single-weak-password': '弱口令',
 };
 
-export type IncidentSourceModule = '两高一弱' | '暴露面' | '主动协同';
+export type IncidentSourceModule = '两高一弱' | '暴露面' | '攻击面' | '主动协同';
 export type IncidentStatus = 'pending' | 'in-progress' | 'notified' | 'completed';
 export type IncidentPriority = 'critical' | 'high' | 'medium';
 export type RiskDimension = 'vuln' | 'port' | 'weak-password';
@@ -164,6 +166,17 @@ export interface CreateSingleRiskPayload {
   extraNote?: string;
 }
 
+export interface CreateAttackSurfacePayload {
+  assetIp: string;
+  hostname: string;
+  businessUnit: string;
+  owner: string;
+  sourceModule: IncidentSourceModule;
+  priority?: IncidentPriority;
+  summaryNote?: string;
+  port: Omit<IncidentPortRisk, 'dimension'>;
+}
+
 export function formatNowTimestamp(now = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(
@@ -173,7 +186,7 @@ export function formatNowTimestamp(now = new Date()): string {
 
 export function getSingleIncidentScope(
   item: IncidentRiskItem
-): Exclude<IncidentScope, 'ip-comprehensive'> | null {
+): Exclude<IncidentScope, 'ip-comprehensive' | 'attack-surface'> | null {
   switch (item.dimension) {
     case 'vuln':
       return item.severity === 'key-vuln' ? 'single-vuln' : null;
@@ -219,8 +232,16 @@ function riskIdentityKeys(item: IncidentRiskItem) {
   return [`${item.dimension}:${item.id}`, incidentRiskKey(item)];
 }
 
+/** 整机综合只把关键漏洞当作独立处置项，其余漏洞挂在端口上。 */
+export function isComprehensiveStandaloneRisk(item: IncidentRiskItem) {
+  return item.dimension !== 'vuln' || item.severity === 'key-vuln';
+}
+
 export function computeTicketProgress(ticket: IncidentTicket) {
-  const items = ticket.riskItems;
+  const items =
+    ticket.ticketScope === 'ip-comprehensive'
+      ? ticket.riskItems.filter(isComprehensiveStandaloneRisk)
+      : ticket.riskItems;
   const vulns = items.filter((i): i is IncidentVulnRisk => i.dimension === 'vuln');
   const ports = items.filter((i): i is IncidentPortRisk => i.dimension === 'port');
   const weakPwds = items.filter(
@@ -696,9 +717,577 @@ const SEED_TICKETS: IncidentTicket[] = [
       },
     ],
   },
+  {
+    id: 'INC-20261210-004',
+    assetIp: '203.0.113.10',
+    hostname: 'edge-fw-01',
+    businessUnit: '边界接入域',
+    owner: '网络组',
+    ticketScope: 'attack-surface',
+    sourceModule: '攻击面',
+    status: 'pending',
+    priority: 'critical',
+    createdAt: '2026-12-10 09:18:40',
+    updatedAt: '2026-12-10 09:18:40',
+    slaDeadline: '2026-12-12 18:00:00',
+    summaryNote: '公网边界防火墙 445 端口直接暴露，关联永恒之蓝与 SMBv3 漏洞。',
+    riskItems: [
+      {
+        id: 'r-fw01-v1',
+        dimension: 'vuln',
+        cve: 'CVE-2017-0144',
+        title: 'Windows SMBv1 远程代码执行漏洞（EternalBlue）',
+        severity: 'key-vuln',
+        cvss: 8.1,
+        hasExp: true,
+        component: 'Windows SMBv1',
+        linkedPort: 445,
+        description: '公网可达的 SMBv1 服务可被远程投递特制报文，获取系统权限。',
+        remediation: '立即关闭公网 445 映射，禁用 SMBv1 并安装 MS17-010。',
+        ruleAction: 'none',
+        status: 'open',
+      },
+      {
+        id: 'r-fw01-v2',
+        dimension: 'vuln',
+        cve: 'CVE-2017-0145',
+        title: 'Windows SMBv1 远程代码执行漏洞（MS17-010）',
+        severity: 'key-vuln',
+        cvss: 8.1,
+        hasExp: true,
+        component: 'Windows SMBv1',
+        linkedPort: 445,
+        description: '与永恒之蓝同一补丁集的 SMBv1 远程执行缺陷，公网暴露后可被蠕虫利用。',
+        remediation: '与 CVE-2017-0144 一并打补丁，并收敛入向访问源。',
+        ruleAction: 'none',
+        status: 'open',
+      },
+      {
+        id: 'r-fw01-v3',
+        dimension: 'vuln',
+        cve: 'CVE-2020-0796',
+        title: 'SMBv3 压缩报文头整数溢出（SMBGhost）',
+        severity: 'urgent',
+        cvss: 9.0,
+        hasExp: false,
+        component: 'SMBv3',
+        linkedPort: 445,
+        description: 'SMBv3 压缩头处理存在整数溢出，可导致未认证远程代码执行。',
+        remediation: '安装对应安全更新或关闭 SMBv3 压缩，同时收敛 445 暴露面。',
+        ruleAction: 'none',
+        status: 'open',
+      },
+      {
+        id: 'r-fw01-p1',
+        dimension: 'port',
+        port: 445,
+        protocol: 'TCP / SMB',
+        service: 'SMB',
+        version: 'SMBv1/v2',
+        fingerprint: 'smb',
+        portType: '高危端口',
+        exposureLabel: '公网暴露',
+        liveness: 'alive',
+        linkedVulnCves: ['CVE-2017-0144', 'CVE-2017-0145', 'CVE-2020-0796'],
+        reason: '高危文件共享端口直接暴露于公网边界，未部署 Agent。',
+        remediation: '关闭公网 445 映射，仅保留运维网段白名单。',
+        status: 'open',
+      },
+    ],
+    activities: [
+      {
+        id: 'act-fw01-1',
+        time: '2026-12-10 09:18:40',
+        actor: '系统协同',
+        category: 'created',
+        summary: '由攻击面治理生成工单（:445 / SMB）',
+        detail: '纳入公网暴露端口及 2 项关键漏洞、1 项关联漏洞，指派网络组。',
+      },
+    ],
+  },
+  {
+    id: 'INC-20261209-016',
+    assetIp: '10.16.22.41',
+    hostname: 'web-tomcat-prod-03',
+    businessUnit: '交易核心域',
+    owner: '应用运维一组',
+    ticketScope: 'attack-surface',
+    sourceModule: '攻击面',
+    status: 'in-progress',
+    priority: 'critical',
+    createdAt: '2026-12-09 11:06:22',
+    updatedAt: '2026-12-10 16:42:08',
+    slaDeadline: '2026-12-13 18:00:00',
+    summaryNote: '生产 Tomcat 8080 公网映射，存在 Partial PUT 关键漏洞与管理后台弱口令。',
+    riskItems: [
+      {
+        id: 'r-tomcat-v1',
+        dimension: 'vuln',
+        cve: 'CVE-2025-24813',
+        title: 'Apache Tomcat Partial PUT 远程代码执行',
+        severity: 'key-vuln',
+        cvss: 9.8,
+        hasExp: true,
+        component: 'Apache Tomcat 9.0.98',
+        linkedPort: 8080,
+        description: '默认 servlet 允许 Partial PUT 写入时，攻击者可上传恶意序列化载荷并触发远程代码执行。',
+        remediation: '升级 Tomcat 并关闭默认 servlet 的写权限，同时下发边界阻断。',
+        ruleAction: 'block',
+        status: 'ruled',
+      },
+      {
+        id: 'r-tomcat-v2',
+        dimension: 'vuln',
+        cve: 'CVE-2024-50379',
+        title: 'Apache Tomcat 大小写绕过远程代码执行',
+        severity: 'high',
+        cvss: 8.1,
+        hasExp: false,
+        component: 'Apache Tomcat 9.0.98',
+        linkedPort: 8080,
+        description: 'Windows 环境下大小写不敏感路径可绕过安全约束，导致 JSP 被执行。',
+        remediation: '升级至已修复版本，并限制管理路径仅内网访问。',
+        ruleAction: 'none',
+        status: 'open',
+      },
+      {
+        id: 'r-tomcat-w1',
+        dimension: 'weak-password',
+        title: 'Tomcat Manager 默认弱口令',
+        account: 'tomcat',
+        protocol: 'HTTP / 8080',
+        port: 8080,
+        service: 'Tomcat Manager',
+        description: '管理后台仍使用默认口令，公网映射后可被直接登录并部署恶意应用。',
+        maskedSecret: 'to••••at',
+        remediation: '立即修改 Manager 口令，并限制 /manager 仅堡垒机访问。',
+        notified: true,
+        status: 'open',
+      },
+      {
+        id: 'r-tomcat-p1',
+        dimension: 'port',
+        port: 8080,
+        protocol: 'TCP / HTTP',
+        service: 'Tomcat',
+        version: '9.0.98',
+        fingerprint: 'tomcat',
+        portType: '常规端口',
+        exposureLabel: '公网映射',
+        liveness: 'alive',
+        linkedVulnCves: ['CVE-2025-24813', 'CVE-2024-50379'],
+        reason: '生产站点 8080 经公网映射暴露，关联关键漏洞与管理后台弱口令。',
+        remediation: '收敛映射，仅放行网关与堡垒机来源。',
+        status: 'open',
+      },
+    ],
+    activities: [
+      {
+        id: 'act-tomcat-2',
+        time: '2026-12-10 16:42:08',
+        actor: '林致远',
+        category: 'rule',
+        summary: '对 CVE-2025-24813 下发阻断规则',
+        detail: '已在边界拦截 Partial PUT 恶意载荷，待应用升级后复测。',
+      },
+      {
+        id: 'act-tomcat-1',
+        time: '2026-12-09 11:06:22',
+        actor: '系统协同',
+        category: 'created',
+        summary: '由攻击面治理生成工单（:8080 / Tomcat）',
+        detail: '纳入公网映射端口、关键漏洞与 Tomcat Manager 弱口令。',
+      },
+    ],
+  },
+  {
+    id: 'INC-20261208-007',
+    assetIp: '10.30.5.66',
+    hostname: 'jump-win2012-01',
+    businessUnit: '办公跳板域',
+    owner: '桌面运维',
+    ticketScope: 'single-vuln',
+    sourceModule: '两高一弱',
+    status: 'pending',
+    priority: 'critical',
+    createdAt: '2026-12-08 14:22:16',
+    updatedAt: '2026-12-08 14:22:16',
+    slaDeadline: '2026-12-11 18:00:00',
+    summaryNote: '办公跳板机仍开放 SMBv1，EternalBlue 可被横向利用。',
+    riskItems: [
+      {
+        id: 'r-jump-v1',
+        dimension: 'vuln',
+        cve: 'CVE-2017-0144',
+        title: 'Windows SMBv1 远程代码执行漏洞（EternalBlue）',
+        severity: 'key-vuln',
+        cvss: 8.1,
+        hasExp: true,
+        component: 'Windows SMBv1',
+        linkedPort: 445,
+        description: '跳板机 SMBv1 未关闭，跨网段可达后可被永恒之蓝利用接管主机。',
+        remediation: '禁用 SMBv1，安装 MS17-010，并限制 445 仅域控互信。',
+        ruleAction: 'none',
+        status: 'open',
+      },
+    ],
+    activities: [
+      {
+        id: 'act-jump-1',
+        time: '2026-12-08 14:22:16',
+        actor: '系统协同',
+        category: 'created',
+        summary: '生成关键漏洞专项工单',
+        detail: '两高一弱检出 CVE-2017-0144，指派桌面运维处置。',
+      },
+    ],
+  },
+  {
+    id: 'INC-20261207-013',
+    assetIp: '10.40.9.12',
+    hostname: 'mq-activemq-01',
+    businessUnit: '消息中台域',
+    owner: '中间件组',
+    ticketScope: 'single-vuln',
+    sourceModule: '主动协同',
+    status: 'in-progress',
+    priority: 'critical',
+    createdAt: '2026-12-07 10:11:05',
+    updatedAt: '2026-12-09 09:36:41',
+    slaDeadline: '2026-12-12 18:00:00',
+    summaryNote: 'ActiveMQ OpenWire 未认证远程代码执行，已下发告警规则等待升级。',
+    riskItems: [
+      {
+        id: 'r-mq-v1',
+        dimension: 'vuln',
+        cve: 'CVE-2023-46604',
+        title: 'Apache ActiveMQ OpenWire 远程代码执行',
+        severity: 'key-vuln',
+        cvss: 9.8,
+        hasExp: true,
+        component: 'Apache ActiveMQ 5.15.9',
+        linkedPort: 61616,
+        description: 'OpenWire 协议反序列化类加载未限制，未认证攻击者可远程执行命令。',
+        remediation: '升级至 5.15.16 / 5.16.7 / 5.17.6 及以上，并限制 61616 来源。',
+        ruleAction: 'alert',
+        status: 'ruled',
+      },
+    ],
+    activities: [
+      {
+        id: 'act-mq-2',
+        time: '2026-12-09 09:36:41',
+        actor: '林致远',
+        category: 'rule',
+        summary: '对 CVE-2023-46604 下发告警规则',
+        detail: '已在消息网关记录异常 OpenWire 载荷，待中间件升级后复测关闭。',
+      },
+      {
+        id: 'act-mq-1',
+        time: '2026-12-07 10:11:05',
+        actor: '林致远',
+        category: 'created',
+        summary: '主动协同创建关键漏洞工单',
+        detail: '覆盖 mq-activemq-01 的 CVE-2023-46604，责任人中间件组。',
+      },
+    ],
+  },
+  {
+    id: 'INC-20261206-002',
+    assetIp: '10.40.2.88',
+    hostname: 'cache-redis-04',
+    businessUnit: '缓存中台域',
+    owner: '中间件组',
+    ticketScope: 'single-port',
+    sourceModule: '两高一弱',
+    status: 'pending',
+    priority: 'high',
+    createdAt: '2026-12-06 08:47:33',
+    updatedAt: '2026-12-06 08:47:33',
+    slaDeadline: '2026-12-09 18:00:00',
+    summaryNote: '缓存 Redis 6379 对内网全通，未配置访问白名单。',
+    riskItems: [
+      {
+        id: 'r-redis04-p1',
+        dimension: 'port',
+        port: 6379,
+        protocol: 'TCP / RESP',
+        service: 'Redis',
+        version: '6.2.14',
+        fingerprint: 'redis',
+        portType: '高危端口',
+        exposureLabel: '内网可达',
+        liveness: 'alive',
+        linkedVulnCves: [],
+        reason: '内网全通未配置白名单，易引发未授权访问与横向利用。',
+        remediation: '通过微隔离仅放行缓存调用方，其余来源拒绝。',
+        status: 'open',
+      },
+    ],
+    activities: [
+      {
+        id: 'act-redis04-1',
+        time: '2026-12-06 08:47:33',
+        actor: '系统协同',
+        category: 'created',
+        summary: '生成高危端口收敛工单（:6379 / Redis）',
+        detail: '两高一弱检出内网全通的缓存端口，指派中间件组收敛。',
+      },
+    ],
+  },
+  {
+    id: 'INC-20261205-019',
+    assetIp: '10.20.8.17',
+    hostname: 'billing-api-07',
+    businessUnit: '账务结算域',
+    owner: '计费研发',
+    ticketScope: 'single-port',
+    sourceModule: '暴露面',
+    status: 'notified',
+    priority: 'high',
+    createdAt: '2026-12-05 15:28:09',
+    updatedAt: '2026-12-08 11:02:44',
+    slaDeadline: '2026-12-11 12:00:00',
+    lastNotifiedAt: '2026-12-08 11:02:44',
+    notifiedChannel: '企业微信',
+    notifiedTo: '计费研发',
+    summaryNote: '账务 Elasticsearch 9200 未收敛访问源，已通知责任人限期处理。',
+    riskItems: [
+      {
+        id: 'r-es-p1',
+        dimension: 'port',
+        port: 9200,
+        protocol: 'TCP / HTTP',
+        service: 'Elasticsearch',
+        version: '7.17.21',
+        fingerprint: 'elasticsearch',
+        portType: '高危端口',
+        exposureLabel: '内网可达',
+        liveness: 'alive',
+        linkedVulnCves: [],
+        reason: 'ES REST 接口未收敛访问源，关联多个高危组件漏洞。',
+        remediation: '仅放行账务应用节点，关闭跨网段直连。',
+        status: 'open',
+      },
+    ],
+    activities: [
+      {
+        id: 'act-es-2',
+        time: '2026-12-08 11:02:44',
+        actor: '林致远',
+        category: 'notify',
+        summary: '已通知责任人收敛 :9200',
+        detail: '通过企业微信催办计费研发于 12 月 11 日前完成访问源白名单。',
+      },
+      {
+        id: 'act-es-1',
+        time: '2026-12-05 15:28:09',
+        actor: '系统协同',
+        category: 'created',
+        summary: '由暴露面生成高危端口工单',
+        detail: '检出 billing-api-07 的 Elasticsearch 9200 暴露。',
+      },
+    ],
+  },
+  {
+    id: 'INC-20261204-011',
+    assetIp: '172.18.3.90',
+    hostname: 'edge-nginx-02',
+    businessUnit: '交易接入域',
+    owner: '应用运维一组',
+    ticketScope: 'single-weak-password',
+    sourceModule: '两高一弱',
+    status: 'pending',
+    priority: 'high',
+    createdAt: '2026-12-04 09:33:18',
+    updatedAt: '2026-12-04 09:33:18',
+    slaDeadline: '2026-12-07 18:00:00',
+    summaryNote: '边缘 Nginx 后的 Tomcat 管理后台仍使用默认口令。',
+    riskItems: [
+      {
+        id: 'r-nginx-w1',
+        dimension: 'weak-password',
+        title: 'Tomcat 管理后台默认弱口令',
+        account: 'tomcat',
+        protocol: 'HTTP',
+        port: 8080,
+        service: 'Tomcat Manager',
+        description: '管理账号命中默认口令，接入域主机被登录后可部署任意应用。',
+        maskedSecret: 'to••••at',
+        remediation: '立即修改口令并限制管理入口仅堡垒机可达。',
+        notified: false,
+        status: 'open',
+      },
+    ],
+    activities: [
+      {
+        id: 'act-nginx-1',
+        time: '2026-12-04 09:33:18',
+        actor: '系统协同',
+        category: 'created',
+        summary: '生成弱口令整改工单',
+        detail: '两高一弱检出 tomcat 默认口令，指派应用运维一组。',
+      },
+    ],
+  },
+  {
+    id: 'INC-20261203-025',
+    assetIp: '10.16.8.55',
+    hostname: 'db-mysql-prod-02',
+    businessUnit: '交易核心域',
+    owner: 'DBA',
+    ticketScope: 'single-weak-password',
+    sourceModule: '主动协同',
+    status: 'notified',
+    priority: 'high',
+    createdAt: '2026-12-03 16:18:27',
+    updatedAt: '2026-12-06 10:14:52',
+    slaDeadline: '2026-12-08 18:00:00',
+    lastNotifiedAt: '2026-12-06 10:14:52',
+    notifiedChannel: '邮件',
+    notifiedTo: 'DBA',
+    summaryNote: '生产 MySQL root 口令强度不足，已邮件催办改密。',
+    riskItems: [
+      {
+        id: 'r-mysql-w1',
+        dimension: 'weak-password',
+        title: 'MySQL Root 弱口令',
+        account: 'root',
+        protocol: 'MySQL',
+        port: 3306,
+        service: 'MySQL',
+        description: '核心库 root 口令命中弱口令字典，内网可达时存在被接管风险。',
+        maskedSecret: 'my••••88',
+        remediation: '轮换为 24 位随机口令，并取消 root 远程登录。',
+        notified: true,
+        status: 'open',
+      },
+    ],
+    activities: [
+      {
+        id: 'act-mysql-2',
+        time: '2026-12-06 10:14:52',
+        actor: '林致远',
+        category: 'notify',
+        summary: '已邮件催办 DBA 修改 root 口令',
+        detail: '要求 12 月 8 日前完成改密并关闭 root 远程登录。',
+      },
+      {
+        id: 'act-mysql-1',
+        time: '2026-12-03 16:18:27',
+        actor: '林致远',
+        category: 'created',
+        summary: '主动协同创建弱口令工单',
+        detail: '覆盖 db-mysql-prod-02 的 root 弱口令。',
+      },
+    ],
+  },
+  {
+    id: 'INC-20261128-006',
+    assetIp: '10.22.6.112',
+    hostname: 'etl-flink-job-12',
+    businessUnit: '大数据域',
+    owner: '大数据组',
+    ticketScope: 'single-weak-password',
+    sourceModule: '两高一弱',
+    status: 'completed',
+    priority: 'medium',
+    createdAt: '2026-11-28 13:40:09',
+    updatedAt: '2026-12-01 17:22:36',
+    completedAt: '2026-12-01 17:22:36',
+    slaDeadline: '2026-12-02 18:00:00',
+    summaryNote: 'Flink 作业机 SSH 运维账号已完成改密并复测通过。',
+    riskItems: [
+      {
+        id: 'r-flink-w1',
+        dimension: 'weak-password',
+        title: 'SSH 运维账户弱口令',
+        account: 'admin',
+        protocol: 'SSH',
+        port: 22,
+        service: 'SSH',
+        description: '运维账号口令强度不足，已完成轮换并关闭密码登录。',
+        maskedSecret: 'ad••••26',
+        remediation: '改为密钥登录并禁用密码认证。',
+        notified: true,
+        status: 'resolved',
+        verifiedAt: '2026-12-01 17:18:04',
+      },
+    ],
+    activities: [
+      {
+        id: 'act-flink-3',
+        time: '2026-12-01 17:22:36',
+        actor: '林致远',
+        category: 'complete',
+        summary: '确认完成并归档工单',
+        detail: 'SSH 弱口令复测未再命中，工单闭环。',
+      },
+      {
+        id: 'act-flink-2',
+        time: '2026-12-01 17:18:04',
+        actor: '大数据组',
+        category: 'verify',
+        summary: '复测验证通过',
+        detail: 'admin 口令已轮换，密码登录已关闭。',
+      },
+      {
+        id: 'act-flink-1',
+        time: '2026-11-28 13:40:09',
+        actor: '系统协同',
+        category: 'created',
+        summary: '生成弱口令整改工单',
+        detail: '两高一弱检出 etl-flink-job-12 的 SSH 弱口令。',
+      },
+    ],
+  },
 ];
 
 const SEED_OPERATION_LOGS: OperationRecordLog[] = [
+  {
+    id: 'op-07',
+    time: '2026-12-10 16:42:08',
+    category: '策略下发',
+    title: 'Tomcat 关键漏洞阻断规则下发',
+    targetIp: '10.16.22.41',
+    summary: '已针对 CVE-2025-24813 下发 Partial PUT 阻断规则，等待升级后复测。',
+    ticketId: 'INC-20261209-016',
+    status: 'success',
+    read: false,
+  },
+  {
+    id: 'op-08',
+    time: '2026-12-10 09:18:40',
+    category: '工单流转',
+    title: '公网攻击面工单生成',
+    targetIp: '203.0.113.10',
+    summary: '攻击面治理为 edge-fw-01:445 生成工单，关联永恒之蓝与 SMBGhost。',
+    ticketId: 'INC-20261210-004',
+    status: 'warning',
+    read: false,
+  },
+  {
+    id: 'op-09',
+    time: '2026-12-09 09:36:41',
+    category: '策略下发',
+    title: 'ActiveMQ 告警规则下发',
+    targetIp: '10.40.9.12',
+    summary: '已对 CVE-2023-46604 下发 OpenWire 异常载荷告警。',
+    ticketId: 'INC-20261207-013',
+    status: 'info',
+    read: false,
+  },
+  {
+    id: 'op-10',
+    time: '2026-12-08 11:02:44',
+    category: '邮件通知',
+    title: 'Elasticsearch 端口收敛催办',
+    targetIp: '10.20.8.17',
+    summary: '已通知计费研发限期收敛 :9200 访问源。',
+    ticketId: 'INC-20261205-019',
+    status: 'info',
+    read: true,
+  },
   {
     id: 'op-01',
     time: '2026-12-03 14:20:10',
@@ -787,6 +1376,9 @@ interface IncidentContextValue {
   createSingleRiskIncident: (
     payload: CreateSingleRiskPayload
   ) => { ticket: IncidentTicket; isNew: boolean };
+  createAttackSurfaceIncident: (
+    payload: CreateAttackSurfacePayload
+  ) => { ticket: IncidentTicket; isNew: boolean; addedItems: number };
   deployVulnRule: (
     ticketId: string,
     riskId: string,
@@ -840,6 +1432,36 @@ interface IncidentContextValue {
 
 const IncidentContext = createContext<IncidentContextValue | null>(null);
 
+export function collectAttackSurfaceItems(
+  port: IncidentPortRisk,
+  catalog: IncidentRiskItem[],
+): IncidentRiskItem[] {
+  const linkedCves = new Set(
+    port.linkedVulnCves
+      .map((cve) => cve.match(/CVE-\d{4}-\d+/i)?.[0]?.toUpperCase() || cve.trim().toUpperCase())
+      .filter(Boolean),
+  );
+  const vulns = catalog.filter((item): item is IncidentVulnRisk => {
+    if (item.dimension !== 'vuln') return false;
+    if (item.linkedPort === port.port) return true;
+    const identifier = item.cve.match(/CVE-\d{4}-\d+/i)?.[0]?.toUpperCase() || item.cve.trim().toUpperCase();
+    return linkedCves.has(identifier);
+  });
+  const weakPasswords = catalog.filter(
+    (item): item is IncidentWeakPwdRisk =>
+      item.dimension === 'weak-password' && item.port === port.port,
+  );
+  const seen = new Set<string>();
+  const items: IncidentRiskItem[] = [];
+  for (const item of [port, ...vulns, ...weakPasswords]) {
+    const key = incidentRiskKey(item);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    items.push(item);
+  }
+  return items;
+}
+
 export function getIncidentAssetRisks(asset: Pick<CreateIpIncidentPayload, 'vulns' | 'ports' | 'weakPasswords'>): IncidentRiskItem[] {
   return [
     ...asset.vulns.map((item) => ({ ...item, dimension: 'vuln' as const })),
@@ -864,9 +1486,16 @@ function initializeTickets() {
     const asset = resolveIncidentAsset(ticket.assetIp);
     if (!asset) return ticket;
 
+    const standalone = ticket.riskItems.filter(isComprehensiveStandaloneRisk);
     return {
       ...ticket,
-      riskItems: [...ticket.riskItems, ...listNewRisks(ticket.riskItems, getIncidentAssetRisks(asset))],
+      riskItems: [
+        ...standalone,
+        ...listNewRisks(
+          standalone,
+          getIncidentAssetRisks(asset).filter(isComprehensiveStandaloneRisk),
+        ),
+      ],
     };
   });
 }
@@ -937,7 +1566,10 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
           t.status !== 'completed'
       );
 
-      const added = listNewRisks(existing?.riskItems ?? [], getIncidentAssetRisks(payload));
+      const added = listNewRisks(
+        existing?.riskItems ?? [],
+        getIncidentAssetRisks(payload).filter(isComprehensiveStandaloneRisk),
+      );
 
       if (existing) {
         if (added.length === 0) {
@@ -1100,6 +1732,130 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
       return { ticket: newTicket, isNew: true };
     },
     [pushOpLog, updateTickets]
+  );
+
+  const createAttackSurfaceIncident = useCallback(
+    (payload: CreateAttackSurfacePayload) => {
+      const now = new Date();
+      const nowStr = formatNowTimestamp(now);
+      const catalogAsset = resolveIncidentAsset(payload.assetIp);
+      const catalog = catalogAsset ? getIncidentAssetRisks(catalogAsset) : [];
+      const transport = getIncidentPortTransport(payload.port.protocol);
+      const matched = catalog.find(
+        (item): item is IncidentPortRisk =>
+          item.dimension === 'port' &&
+          item.port === payload.port.port &&
+          getIncidentPortTransport(item.protocol) === transport,
+      );
+      const portItem: IncidentPortRisk = matched
+        ? {
+            ...matched,
+            portType: payload.port.portType,
+            exposureLabel: payload.port.exposureLabel || matched.exposureLabel,
+            reason: payload.port.reason || matched.reason,
+            remediation: payload.port.remediation || matched.remediation,
+            status: payload.port.status,
+            linkedVulnCves: payload.port.linkedVulnCves.length
+              ? payload.port.linkedVulnCves
+              : matched.linkedVulnCves,
+          }
+        : { ...payload.port, dimension: 'port' };
+      const bundle = collectAttackSurfaceItems(portItem, catalog);
+      const portKeys = riskIdentityKeys(portItem);
+      const existing = currentTickets.current.find(
+        (ticket) =>
+          ticket.assetIp === payload.assetIp &&
+          ticket.ticketScope === 'attack-surface' &&
+          ticket.status !== 'completed' &&
+          ticket.riskItems.some(
+            (item) =>
+              item.dimension === 'port' &&
+              riskIdentityKeys(item).some((key) => portKeys.includes(key)),
+          ),
+      );
+      const added = listNewRisks(existing?.riskItems ?? [], bundle);
+      const hasCritical =
+        portItem.portType === '高危端口' ||
+        /公网/.test(portItem.exposureLabel) ||
+        bundle.some(
+          (item) =>
+            item.dimension === 'vuln' &&
+            (item.severity === 'key-vuln' || item.severity === 'urgent'),
+        );
+      const itemLabel = `:${portItem.port} / ${portItem.protocol}`;
+
+      if (existing) {
+        if (added.length === 0) {
+          return { ticket: existing, isNew: false, addedItems: 0 };
+        }
+        const updatedTicket: IncidentTicket = {
+          ...existing,
+          updatedAt: nowStr,
+          priority: existing.priority === 'critical' || hasCritical ? 'critical' : existing.priority,
+          riskItems: [...existing.riskItems, ...added],
+          activities: [
+            {
+              id: makeActivityId(),
+              time: nowStr,
+              actor: '林致远',
+              category: 'created',
+              summary: `补录攻击面 ${itemLabel} 的 ${added.length} 项关联风险`,
+              detail: `来源「${payload.sourceModule}」。`,
+            },
+            ...existing.activities,
+          ],
+        };
+        updateTickets((prev) => prev.map((ticket) => (ticket.id === existing.id ? updatedTicket : ticket)));
+        pushOpLog({
+          category: '工单流转',
+          title: `同步攻击面工单 ${existing.id}`,
+          targetIp: payload.assetIp,
+          summary: `已向 ${existing.id} 补录 ${itemLabel} 的 ${added.length} 项关联风险。`,
+          ticketId: existing.id,
+          status: 'info',
+        });
+        return { ticket: updatedTicket, isNew: false, addedItems: added.length };
+      }
+
+      const ticketId = makeTicketId(nowStr, currentTickets.current);
+      const newTicket: IncidentTicket = {
+        id: ticketId,
+        assetIp: payload.assetIp,
+        hostname: payload.hostname,
+        businessUnit: payload.businessUnit,
+        owner: payload.owner,
+        ticketScope: 'attack-surface',
+        sourceModule: payload.sourceModule,
+        status: 'pending',
+        priority: payload.priority ?? (hasCritical ? 'critical' : 'high'),
+        createdAt: nowStr,
+        updatedAt: nowStr,
+        slaDeadline: defaultSlaDeadline(now),
+        summaryNote: payload.summaryNote,
+        riskItems: added,
+        activities: [
+          {
+            id: makeActivityId(),
+            time: nowStr,
+            actor: '林致远',
+            category: 'created',
+            summary: `创建攻击面工单（${itemLabel}）`,
+            detail: `来源「${payload.sourceModule}」，纳入 ${added.length} 项端口及关联风险，指派责任人 ${payload.owner}。`,
+          },
+        ],
+      };
+      updateTickets((prev) => [newTicket, ...prev]);
+      pushOpLog({
+        category: '工单流转',
+        title: `创建攻击面工单 ${ticketId}`,
+        targetIp: payload.assetIp,
+        summary: `已为 ${payload.assetIp}${itemLabel} 创建攻击面工单并派发至 ${payload.owner}。`,
+        ticketId,
+        status: 'success',
+      });
+      return { ticket: newTicket, isNew: true, addedItems: added.length };
+    },
+    [pushOpLog, updateTickets],
   );
 
   const deployVulnRule = useCallback(
@@ -1813,6 +2569,7 @@ export function IncidentProvider({ children }: { children: React.ReactNode }) {
         setSelectedTicketId,
         createOrUpdateIpIncident,
         createSingleRiskIncident,
+        createAttackSurfaceIncident,
         deployVulnRule,
         verifyRiskItem,
         convergePortItem,

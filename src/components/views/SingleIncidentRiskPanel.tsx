@@ -1,7 +1,9 @@
+import { useEffect, useState } from 'react';
 import {
   BellRing,
   CheckCircle2,
-  ClipboardCheck,
+  ChevronDown,
+  FileDown,
   KeyRound,
   Network,
   ShieldAlert,
@@ -10,7 +12,6 @@ import {
 } from 'lucide-react';
 import type { IncidentRiskItem, IncidentVulnRisk } from '../../context/IncidentContext';
 import { VulnLevelText } from '../common/SecurityPrimitives';
-import { AegisButton } from '../ui';
 
 interface SingleIncidentRiskPanelProps {
   item: IncidentRiskItem;
@@ -20,8 +21,27 @@ interface SingleIncidentRiskPanelProps {
   onVerify: () => void;
   onDeployRule: (mode: 'alert' | 'block') => void;
   onConverge: () => void;
-  onNotify: () => void;
+  onExport: () => void;
 }
+
+function vulnRuleButtonClass(ruleType: '阻断' | '告警' | '暂无规则') {
+  if (ruleType === '阻断') {
+    return 'bg-emerald-500/10 border-emerald-300/80 text-emerald-700 hover:bg-emerald-500/15 dark:border-emerald-500/35 dark:text-emerald-300';
+  }
+  if (ruleType === '告警') {
+    return 'bg-amber-500/10 border-amber-300/80 text-amber-700 hover:bg-amber-500/15 dark:border-amber-500/35 dark:text-amber-300';
+  }
+  return 'bg-violet-600 hover:bg-violet-700 border-violet-600 text-white shadow-xs';
+}
+
+const CONVERGE_BUTTON =
+  'inline-flex items-center gap-1 h-[26px] px-2.5 rounded-lg text-xs font-medium border transition-colors duration-150 bg-violet-600/[0.09] text-violet-700 border-violet-500/20 hover:bg-violet-600/[0.15] hover:border-violet-500/35 dark:bg-violet-500/[0.15] dark:text-violet-300 dark:border-violet-400/25 dark:hover:bg-violet-500/[0.24]';
+
+const EXPORT_BUTTON =
+  'inline-flex items-center gap-1 h-[26px] px-2.5 rounded-lg text-xs font-medium border transition-colors duration-150 bg-white/80 text-slate-700 border-slate-200/90 hover:bg-white hover:border-slate-300 dark:bg-white/[0.04] dark:text-slate-200 dark:border-white/[0.10] dark:hover:bg-white/[0.09] dark:hover:border-white/20';
+
+const VERIFY_BUTTON =
+  'inline-flex items-center gap-1 h-[30px] px-2.5 rounded-xl border border-slate-200/90 bg-white/80 text-xs font-medium text-slate-700 hover:border-violet-300 whitespace-nowrap dark:border-white/[0.10] dark:bg-white/[0.04] dark:text-slate-200 dark:hover:border-violet-400/40';
 
 const PANEL_SHELL =
   'flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/92 shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_10px_28px_-14px_rgba(15,23,42,0.08)] backdrop-blur-xl dark:border-white/[0.08] dark:bg-[#161F33]/88 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_14px_32px_-14px_rgba(0,0,0,0.65)]';
@@ -113,6 +133,59 @@ function MetricCell({
   );
 }
 
+function VulnRuleButton({
+  item,
+  open,
+  onToggle,
+  onDeploy,
+}: {
+  item: IncidentVulnRisk;
+  open: boolean;
+  onToggle: () => void;
+  onDeploy: (mode: 'alert' | 'block') => void;
+}) {
+  const ruleType = item.ruleAction === 'block' ? '阻断' : item.ruleAction === 'alert' ? '告警' : '暂无规则';
+  const RuleIcon = ruleType === '阻断' ? ShieldBan : ruleType === '告警' ? BellRing : ShieldAlert;
+  return (
+    <div className="relative" onMouseDown={(e) => e.stopPropagation()}>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={onToggle}
+        className={`inline-flex items-center gap-1.5 h-[30px] px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${vulnRuleButtonClass(ruleType)}`}
+      >
+        <RuleIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span>{ruleType === '暂无规则' ? '下发规则' : `规则：${ruleType}`}</span>
+        <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className="absolute right-0 bottom-full z-20 mb-1 w-36 overflow-hidden rounded-xl border border-slate-200/90 bg-white py-1 shadow-lg dark:border-white/10 dark:bg-[#1A2438]"
+        >
+          {([
+            { value: 'block' as const, label: '下发阻断', Icon: ShieldBan },
+            { value: 'alert' as const, label: '下发告警', Icon: BellRing },
+          ]).map(({ value, label, Icon }) => (
+            <button
+              key={value}
+              type="button"
+              role="menuitem"
+              disabled={item.ruleAction === value}
+              onClick={() => onDeploy(value)}
+              className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-200 dark:hover:bg-white/[0.06]"
+            >
+              <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function SingleIncidentRiskPanel({
   item,
   assetIp,
@@ -121,8 +194,16 @@ export function SingleIncidentRiskPanel({
   onVerify,
   onDeployRule,
   onConverge,
-  onNotify,
+  onExport,
 }: SingleIncidentRiskPanelProps) {
+  const [ruleMenuOpen, setRuleMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!ruleMenuOpen) return;
+    const close = () => setRuleMenuOpen(false);
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [ruleMenuOpen]);
   const isClosed = item.status === 'resolved' || item.status === 'converged';
   const canEdit = !readOnly && !isClosed;
   const host = formatHost(assetIp);
@@ -236,33 +317,20 @@ export function SingleIncidentRiskPanel({
             <span className="text-xs text-slate-500 dark:text-slate-400">
               可先下发边界阻断临时防护，业务完成补丁升级后再执行复测
             </span>
-            <div className="flex flex-wrap items-center gap-2">
-              <AegisButton
-                variant="outline"
-                size="default"
-                leftIcon={<BellRing className="size-3.5" />}
-                onClick={() => onDeployRule('alert')}
-                disabled={item.ruleAction === 'alert'}
-              >
-                {item.ruleAction === 'alert' ? '已下发告警' : '下发告警'}
-              </AegisButton>
-              <AegisButton
-                variant={item.ruleAction === 'block' ? 'outline' : 'subtle'}
-                size="default"
-                leftIcon={<ShieldBan className="size-3.5" />}
-                onClick={() => onDeployRule('block')}
-                disabled={item.ruleAction === 'block'}
-              >
-                {item.ruleAction === 'block' ? '已下发阻断' : '下发阻断'}
-              </AegisButton>
-              <AegisButton
-                variant="primary"
-                size="default"
-                leftIcon={<ShieldCheck className="size-3.5" />}
-                onClick={onVerify}
-              >
-                复测验证
-              </AegisButton>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <VulnRuleButton
+                item={item}
+                open={ruleMenuOpen}
+                onToggle={() => setRuleMenuOpen((open) => !open)}
+                onDeploy={(mode) => {
+                  onDeployRule(mode);
+                  setRuleMenuOpen(false);
+                }}
+              />
+              <button type="button" onClick={onVerify} className={VERIFY_BUTTON}>
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                复测
+              </button>
             </div>
           </footer>
         )}
@@ -416,14 +484,9 @@ export function SingleIncidentRiskPanel({
                 : '通过微隔离白名单或边界策略收敛该端口的入向暴露范围'}
             </span>
             {canEdit && (
-              <AegisButton
-                variant="primary"
-                size="default"
-                leftIcon={<ShieldBan className="size-3.5" />}
-                onClick={onConverge}
-              >
-                收敛暴露面
-              </AegisButton>
+              <button type="button" onClick={onConverge} className={CONVERGE_BUTTON}>
+                收敛
+              </button>
             )}
           </footer>
         )}
@@ -492,28 +555,18 @@ export function SingleIncidentRiskPanel({
           <span className="text-xs text-slate-500 dark:text-slate-400">
             {item.verifiedAt
               ? `最近复测：${item.verifiedAt}`
-              : item.notified
-                ? '已通知责任人改密，完成后点击复测验证即可闭环'
-                : '请先通知责任人更换强口令，随后复测关闭'}
+              : '导出整改通知单给责任人，改密完成后复测关闭'}
           </span>
           {canEdit && (
-            <div className="flex flex-wrap items-center gap-2">
-              <AegisButton
-                variant="outline"
-                size="default"
-                leftIcon={<BellRing className="size-3.5" />}
-                onClick={onNotify}
-              >
-                {item.notified ? '再次催办' : '通知改密'}
-              </AegisButton>
-              <AegisButton
-                variant="primary"
-                size="default"
-                leftIcon={<ClipboardCheck className="size-3.5" />}
-                onClick={onVerify}
-              >
-                复测验证
-              </AegisButton>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button type="button" onClick={onExport} className={EXPORT_BUTTON}>
+                <FileDown className="w-3 h-3 shrink-0" aria-hidden="true" />
+                导出
+              </button>
+              <button type="button" onClick={onVerify} className={EXPORT_BUTTON}>
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                复测
+              </button>
             </div>
           )}
         </footer>
