@@ -419,6 +419,13 @@
   background: linear-gradient(to bottom, #8b5cf6, #7c3aed);
 }
 
+@supports not selector(::-webkit-scrollbar) {
+  .aegis-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+  }
+}
+
 .aegis-scroll::-webkit-scrollbar {
   width: 5px;
   height: 5px;
@@ -428,13 +435,33 @@
   background: transparent;
 }
 
+.aegis-scroll::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 .aegis-scroll::-webkit-scrollbar-thumb {
   background: rgba(148, 163, 184, 0.22);
   border-radius: 9999px;
 }
 
+.aegis-scroll:hover::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.36);
+}
+
 .aegis-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(139, 92, 246, 0.45);
+  background: rgba(139, 92, 246, 0.55);
+}
+
+.dark .aegis-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.16);
+}
+
+.dark .aegis-scroll:hover::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.3);
+}
+
+.dark .aegis-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(167, 139, 250, 0.55);
 }
 
 .font-mono-num {

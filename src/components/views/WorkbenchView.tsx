@@ -139,7 +139,8 @@ import {
   VulnLevelTag,
 } from './workbench/WorkbenchTableCells';
 import { ScanDispositionStatus, useThreatEngine } from '../../context/ThreatEngineContext';
-import { useIncident } from '../../context/IncidentContext';
+import { useIncident, type CreateAttackSurfacePayload } from '../../context/IncidentContext';
+import { resolveIncidentAsset } from '../../data/incidentAssets';
 import {
   ExploitAlertDetailDrawer,
   type ExploitAlertGroup,
@@ -490,6 +491,37 @@ const THREAT_FILTER_OPTIONS = [
   { value: 'low-tier', label: '未拦截 / 告警' },
 ];
 
+function submitAttackSurfaceTicket(
+  row: AttackSurfaceRow,
+  createAttackSurfaceIncident: (payload: CreateAttackSurfacePayload) => {
+    ticket: { id: string };
+    isNew: boolean;
+  },
+) {
+  const asset = resolveIncidentAsset(row.ip);
+  return createAttackSurfaceIncident({
+    assetIp: row.ip,
+    hostname: asset?.hostname || row.hostname,
+    businessUnit: asset?.businessUnit || '攻击面治理',
+    owner: asset?.owner || row.owner,
+    sourceModule: '攻击面',
+    priority: row.keyVulnCount > 0 || row.exposed ? 'critical' : 'high',
+    port: {
+      id: row.id,
+      port: row.port,
+      protocol: row.protocol,
+      service: row.service,
+      portType: row.highRiskPort ? '高危端口' : '常规端口',
+      exposureLabel: row.exposed ? '公网暴露' : row.exposureLabel,
+      liveness: 'unknown',
+      linkedVulnCves: [],
+      reason: `${row.service} ${row.ip}:${row.port}，漏洞 ${row.vulnCount}，关键 ${row.keyVulnCount}，弱口令 ${row.weakPasswordCount}`,
+      remediation: '核查暴露必要性，收敛访问源，并处理关联漏洞与弱口令。',
+      status: 'open',
+    },
+  });
+}
+
 export function WorkbenchView({
   onNavigate,
 }: {
@@ -513,7 +545,7 @@ export function WorkbenchView({
     addWhitelistIp,
     whitelist,
   } = useThreatEngine();
-  const { createSingleRiskIncident, createOrUpdateIpIncident, setSelectedTicketId } = useIncident();
+  const { createSingleRiskIncident, createOrUpdateIpIncident, createAttackSurfaceIncident, setSelectedTicketId } = useIncident();
   const whitelistSet = useMemo(() => new Set(whitelist.map((w) => w.ip)), [whitelist]);
 
   const [activeQueue, setActiveQueue] = useState<QueueId>('threat-alerts');
@@ -2228,42 +2260,11 @@ export function WorkbenchView({
               ? 'Agent 离线'
               : '未安装 Agent';
         const createSurfaceTicket = () => {
-          const portItem = {
-            id: row.id,
-            port: row.port,
-            protocol: row.protocol,
-            service: row.service,
-            portType: row.highRiskPort ? ('高危端口' as const) : ('常规端口' as const),
-            exposureLabel: row.exposed ? '公网暴露' : '未暴露',
-            liveness: 'unknown' as const,
-            linkedVulnCves: [] as string[],
-            reason: `${row.service} ${row.port}`,
-            remediation: '核查暴露必要性，收敛访问源，并处理关联漏洞与弱口令。',
-            status: 'open' as const,
-          };
-          const meta = {
-            assetIp: row.ip,
-            hostname: row.hostname,
-            businessUnit: '攻击面治理',
-            owner: row.owner,
-            sourceModule: '暴露面' as const,
-            priority: (row.keyVulnCount > 0 || row.exposed ? 'critical' : 'high') as const,
-          };
-          const result = row.highRiskPort
-            ? createSingleRiskIncident({
-                ...meta,
-                riskItem: { ...portItem, dimension: 'port' },
-              })
-            : createOrUpdateIpIncident({
-                ...meta,
-                vulns: [],
-                weakPasswords: [],
-                ports: [portItem],
-              });
+          const result = submitAttackSurfaceTicket(row, createAttackSurfaceIncident);
           setSelectedTicketId(result.ticket.id);
           pushToast(
             'success',
-            result.isNew ? '已生成攻击面工单' : '该资产已有未完成工单',
+            result.isNew ? '已生成攻击面工单' : '该端口已有未完成攻击面工单',
             `${result.ticket.id} · ${row.ip}:${row.port}`,
           );
         };
@@ -4120,42 +4121,11 @@ export function WorkbenchView({
         ];
 
         const createSurfaceTicket = (r: AttackSurfaceRow) => {
-          const portItem = {
-            id: r.id,
-            port: r.port,
-            protocol: r.protocol,
-            service: r.service,
-            portType: r.highRiskPort ? ('高危端口' as const) : ('常规端口' as const),
-            exposureLabel: r.exposed ? '公网暴露' : '未暴露',
-            liveness: 'unknown' as const,
-            linkedVulnCves: [] as string[],
-            reason: `${r.service} ${r.ip}:${r.port}，漏洞 ${r.vulnCount}，关键 ${r.keyVulnCount}，弱口令 ${r.weakPasswordCount}`,
-            remediation: '核查暴露必要性，收敛访问源，并清理关联漏洞与弱口令。',
-            status: 'open' as const,
-          };
-          const meta = {
-            assetIp: r.ip,
-            hostname: r.hostname,
-            businessUnit: '攻击面治理',
-            owner: r.owner,
-            sourceModule: '暴露面' as const,
-            priority: (r.keyVulnCount > 0 || r.exposed ? 'critical' : 'high') as const,
-          };
-          const result = r.highRiskPort
-            ? createSingleRiskIncident({
-                ...meta,
-                riskItem: { ...portItem, dimension: 'port' },
-              })
-            : createOrUpdateIpIncident({
-                ...meta,
-                vulns: [],
-                ports: [portItem],
-                weakPasswords: [],
-              });
+          const result = submitAttackSurfaceTicket(r, createAttackSurfaceIncident);
           setSelectedTicketId(result.ticket.id);
           pushToast(
             'success',
-            result.isNew ? '已生成攻击面工单' : '该资产已有未完成工单',
+            result.isNew ? '已生成攻击面工单' : '该端口已有未完成攻击面工单',
             `${result.ticket.id} · ${r.ip}:${r.port}`,
           );
         };

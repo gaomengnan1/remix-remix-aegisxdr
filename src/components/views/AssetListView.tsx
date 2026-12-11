@@ -32,7 +32,6 @@ import {
 } from 'lucide-react';
 import {
   AegisButton,
-  AegisDrawer,
   AegisEmptyState,
   AegisInput,
   AegisModal,
@@ -48,7 +47,6 @@ import {
   ASSET_OS_FAMILIES,
   AssetCategory,
   AssetCriticality,
-  AssetImportanceLevel,
   AssetListRecord,
   getAssetRiskMeta,
   SOURCE_LABEL,
@@ -59,6 +57,7 @@ import { useRiskDiscovery, ZombieVerifyConclusion } from '../../context/RiskDisc
 import { ScanScheduleMode, ScanTabType, ScanTaskRecord } from '../../types/aegis';
 import { AssetAttackPathDrawer } from './AssetAttackPathDrawer';
 import { AssetCustomFieldsModal } from './AssetCustomFieldsModal';
+import { AssetDetailDrawer } from './AssetDetailDrawer';
 import { AssetFormModal } from './AssetFormModal';
 import { DeployAgentModal } from './DeployAgentModal';
 import { ScanTaskModals } from './scan-task/ScanTaskModals';
@@ -108,25 +107,6 @@ const CRITICALITY_BADGE: Record<AssetCriticality, string> = {
   核心: 'bg-rose-500/10 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300 font-semibold',
   重要: 'bg-amber-500/10 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300 font-medium',
   一般: 'bg-slate-100 text-slate-500 dark:bg-white/[0.06] dark:text-slate-400',
-};
-
-const CRITICALITY_TEXT: Record<AssetCriticality, string> = {
-  核心: 'text-rose-600 dark:text-rose-400 font-medium',
-  重要: 'text-amber-600 dark:text-amber-400 font-medium',
-  一般: 'text-slate-500 dark:text-slate-400',
-};
-
-const IMPORTANCE_LEVEL_STYLE: Record<AssetImportanceLevel, string> = {
-  重点: 'text-rose-600 dark:text-rose-400 font-semibold',
-  一级: 'text-violet-600 dark:text-violet-300 font-semibold',
-  二级: 'text-amber-600 dark:text-amber-400 font-medium',
-  三级: 'text-slate-600 dark:text-slate-300',
-};
-
-const AGENT_STATUS_SUB_TEXT: Record<AssetListRecord['agentStatus'], string> = {
-  在线: 'text-emerald-600 dark:text-emerald-400',
-  离线: 'text-amber-600 dark:text-amber-400',
-  未部署: 'text-slate-400 dark:text-slate-500',
 };
 
 const CATEGORY_ICON: Record<AssetCategory, React.ReactNode> = {
@@ -232,6 +212,8 @@ export function AssetListView() {
     assetList,
     assetSubnets,
     customAssetFields,
+    vulnRecords,
+    assetVulns,
     baselineRelations,
     learningPhase,
     deleteAssetRecord,
@@ -1697,369 +1679,25 @@ export function AssetListView() {
       )}
       </div>
 
-      {/* 资产详情抽屉：单层平铺 + 发丝线分区 + 僵尸状态与端口验证乐观同步 */}
-      <AegisDrawer
-        open={Boolean(detailAsset)}
+      {/* 资产详情全屏抽屉（基础信息含系统/自定义字段 + 按端口维度展示端口/漏洞/策略） */}
+      <AssetDetailDrawer
+        asset={detailAsset}
+        customAssetFields={customAssetFields}
+        vulnRecords={vulnRecords}
+        assetVulns={assetVulns}
+        zombieConfig={zombieConfig}
+        zombieSyncCache={zombieSyncCache}
         onClose={closeDetailDrawer}
-        size="md"
-        title={detailAsset?.name ?? ''}
-        subtitle={
-          detailAsset
-            ? `${detailAsset.ip} · ${detailAsset.subnet} · 更新于 ${detailAsset.updatedAt}`
-            : undefined
-        }
-        headerExtra={
-          detailAsset && detailAsset.isZombie === 1 ? (
-            <ZombieStatusBadge asset={detailAsset} size="header" showOutOfSurfaceNote />
-          ) : undefined
-        }
-        footerLeft={
-          detailAsset ? (
-            <AegisButton
-              variant="danger"
-              size="table"
-              leftIcon={<Trash2 className="w-3.5 h-3.5" />}
-              onClick={() => setDeletingAsset(detailAsset)}
-            >
-              删除
-            </AegisButton>
-          ) : undefined
-        }
-        footer={
-          <>
-            <AegisButton variant="default" onClick={closeDetailDrawer}>
-              关闭
-            </AegisButton>
-            {detailAsset && (
-              <>
-                <AegisButton
-                  variant="default"
-                  leftIcon={<Pencil className="w-3.5 h-3.5" />}
-                  onClick={() => openEditAssetModal(detailAsset)}
-                >
-                  编辑
-                </AegisButton>
-                <AegisButton
-                  variant="primary"
-                  leftIcon={<GitBranch className="w-3.5 h-3.5" />}
-                  onClick={() => {
-                    const id = detailAsset.id;
-                    closeDetailDrawer();
-                    setAttackPathAssetId(id);
-                  }}
-                >
-                  攻击路径
-                </AegisButton>
-              </>
-            )}
-          </>
-        }
-      >
-        {detailAsset && (() => {
-          const riskMeta = getAssetRiskMeta(detailAsset.riskScore);
-          const publicExposedCount = detailAsset.ports.filter(
-            (p) => p.exposure === '公网暴露'
-          ).length;
-          const syncEntry = zombieSyncCache[detailAsset.id];
-
-          return (
-            <div className="space-y-5">
-              {/* 顶部风险与纳管概要条 */}
-              <div className="rounded-2xl border border-slate-200/85 dark:border-white/[0.08] bg-slate-50/75 dark:bg-white/[0.025] px-4 py-3 flex items-center justify-between gap-4">
-                <div className="min-w-0">
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">资产综合风险值</p>
-                  {detailAsset.inactivePortZombie === 1 ? (
-                    <div className="mt-1 flex items-baseline gap-2 tabular-nums">
-                      <span className="font-mono text-2xl font-bold leading-none text-slate-400 dark:text-slate-500">
-                        0
-                      </span>
-                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                        无活跃端口已清零 · 已移出攻击面
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="mt-1 flex items-baseline gap-2 tabular-nums">
-                      <span className={`font-mono text-2xl font-bold leading-none ${riskMeta.textClass}`}>
-                        {detailAsset.riskScore}
-                      </span>
-                      <span className={`text-xs font-medium ${riskMeta.textClass}`}>
-                        {riskMeta.level}
-                      </span>
-                    </div>
-                  )}
-                </div>
-                <div className="text-right text-[11px] text-slate-500 dark:text-slate-400 space-y-1 tabular-nums">
-                  <div>
-                    <span>开放端口 </span>
-                    <strong className="font-mono text-slate-800 dark:text-slate-100">
-                      {detailAsset.ports.length}
-                    </strong>
-                    <span>（公网 {publicExposedCount}）</span>
-                  </div>
-                  <div className={AGENT_STATUS_SUB_TEXT[detailAsset.agentStatus]}>
-                    Agent {isAgentInstalled(detailAsset.agentStatus) ? `已安装 · ${detailAsset.agentStatus}` : '未安装'}
-                  </div>
-                </div>
-              </div>
-
-              {/* 端口存活与访问验证（支持乐观更新 + 返回列表交集同步） */}
-              <div className="rounded-2xl border border-slate-200/85 dark:border-white/[0.08] bg-white/85 dark:bg-white/[0.025] p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Ghost className="w-4 h-4 text-slate-500 dark:text-slate-300" />
-                    <span className="text-xs font-semibold text-slate-900 dark:text-white">
-                      僵尸状态与端口存活验证
-                    </span>
-                  </div>
-                  <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500 tabular-nums">
-                    是否僵尸={detailAsset.isZombie} · 无访问={detailAsset.noAccessZombie} · 无活跃端口={detailAsset.inactivePortZombie}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2 text-[11px]">
-                  <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/[0.06] px-2.5 py-2">
-                    <div className="text-slate-400 dark:text-slate-500">连续无访问</div>
-                    <div className="mt-0.5 font-mono font-semibold text-slate-800 dark:text-slate-100 tabular-nums">
-                      {detailAsset.noAccessDays} 天
-                      <span className="font-normal text-slate-400"> / {zombieConfig.noAccessThresholdDays}d</span>
-                    </div>
-                  </div>
-                  <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/[0.06] px-2.5 py-2">
-                    <div className="text-slate-400 dark:text-slate-500">探活失败</div>
-                    <div className="mt-0.5 font-mono font-semibold text-slate-800 dark:text-slate-100 tabular-nums">
-                      {detailAsset.probeFailDays} 天
-                      <span className="font-normal text-slate-400"> / {zombieConfig.inactivePortThresholdDays}d</span>
-                    </div>
-                  </div>
-                  <div className="rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/[0.06] px-2.5 py-2">
-                    <div className="text-slate-400 dark:text-slate-500">最近访问</div>
-                    <div className="mt-0.5 font-mono font-medium text-slate-700 dark:text-slate-200 truncate tabular-nums">
-                      {detailAsset.lastAccessAt.slice(5)}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                  <AegisButton
-                    variant="primary"
-                    size="table"
-                    leftIcon={<CheckCircle2 className="w-3.5 h-3.5" />}
-                    onClick={() => handleRunZombieVerify(detailAsset, 'has_traffic')}
-                  >
-                    验证有近期访问
-                  </AegisButton>
-                  <AegisButton
-                    variant="default"
-                    size="table"
-                    leftIcon={<Network className="w-3.5 h-3.5" />}
-                    onClick={() => handleRunZombieVerify(detailAsset, 'port_alive_only')}
-                  >
-                    仅探通端口（无访问）
-                  </AegisButton>
-                  <AegisButton
-                    variant="ghost"
-                    size="table"
-                    onClick={() => handleRunZombieVerify(detailAsset, 'inconclusive')}
-                  >
-                    验证无结论
-                  </AegisButton>
-                </div>
-
-                {syncEntry && (
-                  <p className="text-[11px] text-violet-700 dark:text-violet-300 leading-relaxed">
-                    {syncEntry.serverSyncedAt
-                      ? `服务端校对完成（${syncEntry.serverSyncedAt.slice(11)}）：已按「原因取交集、取消以本地验证为准」锁定结果，关闭详情返回列表即同步刷新。`
-                      : `已按验证结论即时乐观更新本地状态（${syncEntry.verifiedAt.slice(11)}），正在后台校对并已标记列表待同步...`}
-                  </p>
-                )}
-              </div>
-
-              {/* 基本属性（系统自带字段）：单层平铺，发丝线分隔 */}
-              <div>
-                <div className="flex items-center justify-between gap-3 mb-2">
-                  <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white font-display">
-                    基本属性
-                  </h3>
-                  <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                    系统自带字段（不可删改）
-                  </span>
-                </div>
-                <div className="rounded-2xl border border-slate-200/85 dark:border-white/[0.08] bg-white/70 dark:bg-white/[0.02] divide-y divide-slate-200/70 dark:divide-white/[0.06]">
-                  {[
-                    {
-                      label: '安全域',
-                      value: detailAsset.securityZone
-                        ? `${detailAsset.securityZone}（${detailAsset.subnet}）`
-                        : detailAsset.subnet,
-                      mono: true,
-                    },
-                    { label: '资产 IP', value: detailAsset.ip, mono: true },
-                    { label: '系统名称', value: detailAsset.systemName || '-', mono: false },
-                    { label: '资产负责人', value: detailAsset.owner, mono: false },
-                    {
-                      label: '资产重要等级',
-                      value: detailAsset.importanceLevel,
-                      mono: false,
-                      valueClass: IMPORTANCE_LEVEL_STYLE[detailAsset.importanceLevel],
-                    },
-                    { label: '资产名称', value: detailAsset.name, mono: false },
-                    { label: '操作系统', value: detailAsset.os, mono: false },
-                    { label: '系统指纹', value: detailAsset.osHost, mono: true },
-                    { label: '发现方式', value: SOURCE_LABEL[detailAsset.source], mono: false },
-                    { label: '发现时间', value: detailAsset.discoveredAt, mono: true },
-                    { label: '更新时间', value: detailAsset.updatedAt, mono: true },
-                  ].map((item) => (
-                    <div key={item.label} className="px-4 py-2.5 flex items-center justify-between gap-4">
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                        {item.label}
-                      </span>
-                      <span
-                        className={`text-[13px] text-right truncate ${
-                          item.valueClass ?? 'text-slate-800 dark:text-slate-100'
-                        } ${item.mono ? 'font-mono tabular-nums' : ''}`}
-                      >
-                        {item.value}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* 自定义字段（平铺展示，仅详情与编辑弹框呈现） */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-baseline gap-2">
-                    <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white font-display">
-                      自定义字段
-                    </h3>
-                    <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500 tabular-nums">
-                      {customAssetFields.length} 项
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => openEditAssetModal(detailAsset)}
-                      className="inline-flex items-center gap-1 text-[11.5px] font-medium text-violet-600 dark:text-violet-300 hover:underline"
-                    >
-                      <Pencil className="w-3 h-3" />
-                      <span>编辑字段值</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setFieldManagerOpen(true)}
-                      className="inline-flex items-center gap-1 text-[11.5px] font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:underline"
-                    >
-                      <SlidersHorizontal className="w-3 h-3" />
-                      <span>字段管理</span>
-                    </button>
-                  </div>
-                </div>
-
-                {customAssetFields.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-200 dark:border-white/[0.1] px-4 py-4 flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
-                    <span>暂未添加自定义字段，可通过「字段管理」自由新增字段。</span>
-                    <button
-                      type="button"
-                      onClick={() => setFieldManagerOpen(true)}
-                      className="text-violet-600 dark:text-violet-300 font-medium hover:underline whitespace-nowrap"
-                    >
-                      去配置
-                    </button>
-                  </div>
-                ) : (
-                  <div className="rounded-2xl border border-slate-200/85 dark:border-white/[0.08] bg-white/70 dark:bg-white/[0.02] divide-y divide-slate-200/70 dark:divide-white/[0.06]">
-                    {customAssetFields.map((field) => {
-                      const rawVal = detailAsset.customFields?.[field.id];
-                      const hasValue = Boolean(rawVal && rawVal.trim());
-                      return (
-                        <div
-                          key={field.id}
-                          className="px-4 py-2.5 flex items-start justify-between gap-4"
-                        >
-                          <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap pt-0.5">
-                            {field.label}
-                            {field.required && (
-                              <span className="text-rose-500 ml-0.5">*</span>
-                            )}
-                          </span>
-                          <span
-                            className={`text-[12.5px] text-right break-words max-w-[65%] ${
-                              hasValue
-                                ? 'text-slate-800 dark:text-slate-100'
-                                : 'text-slate-400 dark:text-slate-500'
-                            } ${
-                              field.fieldType === 'number' || field.fieldType === 'date'
-                                ? 'font-mono tabular-nums'
-                                : ''
-                            }`}
-                          >
-                            {hasValue ? rawVal : '未填写'}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* 归属与类别 */}
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[11px] text-slate-500 dark:text-slate-400 px-1">
-                <span className={CRITICALITY_TEXT[detailAsset.criticality]}>
-                  {detailAsset.criticality}资产（{detailAsset.importanceLevel}）
-                </span>
-                <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-                <span>{detailAsset.category}</span>
-                <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-                <span>资产负责人 {detailAsset.owner}</span>
-              </div>
-
-              {/* 开放端口清单 */}
-              <div>
-                <div className="flex items-center justify-between gap-3 mb-2">
-                  <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white font-display">
-                    开放端口
-                  </h3>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums whitespace-nowrap">
-                    共 {detailAsset.ports.length} 个
-                  </span>
-                </div>
-                <div className="rounded-2xl border border-slate-200/85 dark:border-white/[0.08] bg-white/70 dark:bg-white/[0.02] divide-y divide-slate-200/70 dark:divide-white/[0.06]">
-                  {detailAsset.ports.map((port) => (
-                    <div
-                      key={`${port.port}-${port.protocol}`}
-                      className="px-4 py-2 flex items-center justify-between gap-3"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white tabular-nums">
-                          {port.port}
-                        </span>
-                        <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500">
-                          {port.protocol}
-                        </span>
-                        <span className="text-[11px] text-slate-600 dark:text-slate-300 truncate">
-                          {port.service}
-                        </span>
-                      </div>
-                      <span
-                        className={`text-[11px] whitespace-nowrap ${
-                          port.exposure === '公网暴露'
-                            ? 'text-rose-600 dark:text-rose-400 font-medium'
-                            : port.exposure === '内网可达'
-                            ? 'text-amber-600 dark:text-amber-400'
-                            : 'text-slate-500 dark:text-slate-400'
-                        }`}
-                      >
-                        {port.exposure}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          );
-        })()}
-      </AegisDrawer>
+        onEdit={openEditAssetModal}
+        onDelete={(target) => setDeletingAsset(target)}
+        onOpenAttackPath={(target) => {
+          closeDetailDrawer();
+          setAttackPathAssetId(target.id);
+        }}
+        onOpenFieldManager={() => setFieldManagerOpen(true)}
+        onRunZombieVerify={handleRunZombieVerify}
+        onCopyIp={(ip) => handleCopy(ip, '资产 IP')}
+      />
 
       <DeployAgentModal
         open={deployAgentOpen}

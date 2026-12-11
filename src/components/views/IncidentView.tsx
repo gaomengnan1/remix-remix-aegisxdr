@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ClipboardList,
   Copy,
+  FileDown,
   Flame,
   History,
   KeyRound,
@@ -17,6 +18,7 @@ import {
   Network,
   Plus,
   PlusCircle,
+  Radar,
   RotateCcw,
   Search,
   Send,
@@ -41,6 +43,7 @@ import {
 import {
   computeTicketProgress,
   INCIDENT_SCOPE_LABELS,
+  isComprehensiveStandaloneRisk,
   IncidentActivityCategory,
   IncidentPortRisk,
   IncidentRiskItem,
@@ -51,6 +54,7 @@ import {
   IncidentVulnRisk,
   useIncident,
 } from '../../context/IncidentContext';
+import { resolveIncidentAsset } from '../../data/incidentAssets';
 import { IncidentCreateModal, getIncidentRiskTitle, INCIDENT_SCOPE_ICONS } from './IncidentCreateModal';
 import { SingleIncidentRiskPanel } from './SingleIncidentRiskPanel';
 
@@ -119,16 +123,30 @@ function inferVulnRiskType(title: string, description = '') {
   return '安全缺陷';
 }
 
+function vulnMatchesPort(item: IncidentVulnRisk, port: IncidentPortRisk) {
+  if (item.linkedPort === port.port) return true;
+  const cveSet = new Set(
+    port.linkedVulnCves.map(
+      (cve) => cve.match(/CVE-\d{4}-\d+/i)?.[0]?.toUpperCase() || cve.trim().toUpperCase(),
+    ),
+  );
+  const identifier = item.cve.match(/CVE-\d{4}-\d+/i)?.[0]?.toUpperCase() || item.cve.trim().toUpperCase();
+  return cveSet.has(identifier);
+}
+
 function resolvePortLinkedVulns(ticket: IncidentTicket, port: IncidentPortRisk): IncidentVulnRisk[] {
-  const cveSet = new Set(port.linkedVulnCves.map((cve) => cve.toUpperCase()));
-  const matched = ticket.riskItems.filter((item): item is IncidentVulnRisk => {
-    if (item.dimension !== 'vuln') return false;
-    if (item.linkedPort === port.port) return true;
-    return cveSet.has(item.cve.toUpperCase());
-  });
+  const onTicket = ticket.riskItems.filter(
+    (item): item is IncidentVulnRisk => item.dimension === 'vuln' && vulnMatchesPort(item, port),
+  );
+  const catalog =
+    ticket.ticketScope === 'ip-comprehensive'
+      ? (resolveIncidentAsset(ticket.assetIp)?.vulns ?? []).filter(
+          (item) => item.severity !== 'key-vuln' && vulnMatchesPort(item, port),
+        )
+      : [];
   const seen = new Set<string>();
-  return matched.filter((item) => {
-    const key = item.cve.toUpperCase() || item.id;
+  return [...onTicket, ...catalog].filter((item) => {
+    const key = (item.cve.match(/CVE-\d{4}-\d+/i)?.[0] || item.cve || item.id).toUpperCase();
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -147,10 +165,47 @@ function vulnStatusLabel(item: IncidentVulnRisk) {
 
 const SCOPE_STYLES: Record<IncidentScope, string> = {
   'ip-comprehensive': 'bg-indigo-50 text-indigo-700 dark:bg-indigo-400/12 dark:text-indigo-300',
+  'attack-surface': 'bg-sky-50 text-sky-700 dark:bg-sky-400/12 dark:text-sky-300',
   'single-vuln': 'bg-rose-50 text-rose-700 dark:bg-rose-400/12 dark:text-rose-300',
   'single-port': 'bg-amber-50 text-amber-800 dark:bg-amber-400/12 dark:text-amber-300',
   'single-weak-password': 'bg-violet-50 text-violet-700 dark:bg-violet-400/12 dark:text-violet-300',
 };
+
+function isGroupedTicket(scope: IncidentScope) {
+  return scope === 'ip-comprehensive' || scope === 'attack-surface';
+}
+
+/** 与工作台漏洞「下发规则」同一套实心按钮 */
+function vulnRuleButtonClass(ruleType: '阻断' | '告警' | '暂无规则') {
+  if (ruleType === '阻断') {
+    return 'bg-emerald-500/10 border-emerald-300/80 text-emerald-700 hover:bg-emerald-500/15 dark:border-emerald-500/35 dark:text-emerald-300';
+  }
+  if (ruleType === '告警') {
+    return 'bg-amber-500/10 border-amber-300/80 text-amber-700 hover:bg-amber-500/15 dark:border-amber-500/35 dark:text-amber-300';
+  }
+  return 'bg-violet-600 hover:bg-violet-700 border-violet-600 text-white shadow-xs';
+}
+
+const CONVERGE_BUTTON =
+  'inline-flex items-center gap-1 h-[26px] px-2.5 rounded-lg text-xs font-medium border transition-colors duration-150 bg-violet-600/[0.09] text-violet-700 border-violet-500/20 hover:bg-violet-600/[0.15] hover:border-violet-500/35 disabled:opacity-45 disabled:pointer-events-none dark:bg-violet-500/[0.15] dark:text-violet-300 dark:border-violet-400/25 dark:hover:bg-violet-500/[0.24]';
+
+const EXPORT_BUTTON =
+  'inline-flex items-center gap-1 h-[26px] px-2.5 rounded-lg text-xs font-medium border transition-colors duration-150 bg-white/80 text-slate-700 border-slate-200/90 hover:bg-white hover:border-slate-300 disabled:opacity-45 disabled:pointer-events-none dark:bg-white/[0.04] dark:text-slate-200 dark:border-white/[0.10] dark:hover:bg-white/[0.09] dark:hover:border-white/20';
+
+function downloadIncidentWeakNotice(
+  item: { account: string; protocol: string; port?: number; title: string; remediation: string },
+  assetIp: string,
+  owner: string,
+) {
+  const html = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>弱口令整改通知单</title></head><body style="font-family:sans-serif;padding:32px;color:#0f172a"><h1 style="font-size:18px">弱口令整改通知单</h1><p>${item.title}</p><p>资产 ${assetIp} · 负责人 ${owner}</p><p>账号 ${item.account} · ${item.protocol}${item.port ? ` · 端口 ${item.port}` : ''}</p><p>${item.remediation}</p><p>请限期修改口令并完成复测。</p></body></html>`;
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `弱口令整改通知-${item.account}-${assetIp}.html`;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
 
 function IncidentScopeBadge({ scope }: { scope: IncidentScope }) {
   const Icon = INCIDENT_SCOPE_ICONS[scope];
@@ -391,6 +446,12 @@ export function IncidentView() {
     if (!selectedTicket) return [];
     const q = detailSearch.trim().toLowerCase();
     return selectedTicket.riskItems.filter((item) => {
+      if (
+        selectedTicket.ticketScope === 'ip-comprehensive' &&
+        !isComprehensiveStandaloneRisk(item)
+      ) {
+        return false;
+      }
       if (riskGroup !== 'all' && getRiskGroup(item) !== riskGroup) return false;
       if (detailOnlyOpen && isClosedRisk(item)) return false;
       if (!q) return true;
@@ -402,10 +463,15 @@ export function IncidentView() {
         );
       }
       if (item.dimension === 'port') {
+        const linkedText = resolvePortLinkedVulns(selectedTicket, item)
+          .map((vuln) => `${vuln.cve} ${vuln.title}`)
+          .join(' ')
+          .toLowerCase();
         return (
           String(item.port).includes(q) ||
           item.protocol.toLowerCase().includes(q) ||
-          item.service.toLowerCase().includes(q)
+          item.service.toLowerCase().includes(q) ||
+          linkedText.includes(q)
         );
       }
       return (
@@ -438,8 +504,9 @@ export function IncidentView() {
   if (selectedTicket && ticketProgress) {
     const statusMeta = STATUS_META[selectedTicket.status];
     const ScopeIcon = INCIDENT_SCOPE_ICONS[selectedTicket.ticketScope];
-    const isWholeAsset = selectedTicket.ticketScope === 'ip-comprehensive';
-    const singleItem = isWholeAsset ? undefined : selectedTicket.riskItems[0];
+    const isGrouped = isGroupedTicket(selectedTicket.ticketScope);
+    const isSurfaceTicket = selectedTicket.ticketScope === 'attack-surface';
+    const singleItem = isGrouped ? undefined : selectedTicket.riskItems[0];
     const readOnly = selectedTicket.status === 'completed';
 
     const openVerify = (item: IncidentRiskItem) =>
@@ -667,12 +734,7 @@ export function IncidentView() {
     const renderVulnRuleButton = (item: Extract<IncidentRiskItem, { dimension: 'vuln' }>) => {
       const isOpen = ruleMenuItemId === item.id;
       const ruleType = item.ruleAction === 'block' ? '阻断' : item.ruleAction === 'alert' ? '告警' : '暂无规则';
-      const buttonClass =
-        ruleType === '阻断'
-          ? 'border-emerald-300/80 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 dark:border-emerald-500/35 dark:text-emerald-300'
-          : ruleType === '告警'
-            ? 'border-amber-300/80 bg-amber-500/10 text-amber-700 hover:bg-amber-500/15 dark:border-amber-500/35 dark:text-amber-300'
-            : 'border-violet-500/40 bg-violet-600 text-white hover:bg-violet-700';
+      const RuleIcon = ruleType === '阻断' ? ShieldBan : ruleType === '告警' ? BellRing : ShieldAlert;
 
       return (
         <div className="relative" data-rule-menu-root="true">
@@ -684,17 +746,11 @@ export function IncidentView() {
               e.stopPropagation();
               setRuleMenuItemId(isOpen ? null : item.id);
             }}
-            className={`inline-flex h-[26px] items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors ${buttonClass}`}
+            className={`inline-flex items-center gap-1.5 h-[30px] px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${vulnRuleButtonClass(ruleType)}`}
           >
-            {ruleType === '阻断' ? (
-              <ShieldBan className="size-3 shrink-0" aria-hidden="true" />
-            ) : ruleType === '告警' ? (
-              <BellRing className="size-3 shrink-0" aria-hidden="true" />
-            ) : (
-              <ShieldAlert className="size-3 shrink-0" aria-hidden="true" />
-            )}
+            <RuleIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>{ruleType === '暂无规则' ? '下发规则' : `规则：${ruleType}`}</span>
-            <ChevronDown className={`size-3 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+            <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
           </button>
           {isOpen && (
             <div
@@ -854,18 +910,35 @@ export function IncidentView() {
               onConverge={() => {
                 if (singleItem.dimension === 'port') openConverge(singleItem);
               }}
-              onNotify={openNotification}
+              onExport={() => {
+                if (singleItem.dimension !== 'weak-password') return;
+                downloadIncidentWeakNotice(
+                  singleItem,
+                  selectedTicket.assetIp,
+                  selectedTicket.owner,
+                );
+                notifyWeakPwdItem(selectedTicket.id, singleItem.id);
+                pushToast(
+                  'success',
+                  '已导出整改通知单',
+                  `${singleItem.title} · ${selectedTicket.assetIp}`,
+                );
+              }}
             />
-          ) : isWholeAsset ? (
+          ) : isGrouped ? (
             <section className={`${PANEL_SHELL} flex min-h-0 min-w-0 flex-col`}>
               <header className="shrink-0 space-y-3 border-b border-slate-200/75 px-4 py-3.5 dark:border-white/[0.07] sm:px-5">
                 <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2">
                     <span className="grid size-6 place-items-center rounded-lg bg-violet-500/10 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300">
-                      <Layers3 className="size-3.5" aria-hidden="true" />
+                      {isSurfaceTicket ? (
+                        <Radar className="size-3.5" aria-hidden="true" />
+                      ) : (
+                        <Layers3 className="size-3.5" aria-hidden="true" />
+                      )}
                     </span>
                     <h2 className="text-sm font-semibold tracking-tight text-slate-900 dark:text-white">
-                      整机风险清单
+                      {isSurfaceTicket ? '攻击面风险清单' : '整机风险清单'}
                     </h2>
                     <span className="font-mono text-xs tabular-nums text-slate-400 dark:text-slate-500">
                       {visibleRiskItems.length} 项
@@ -898,17 +971,25 @@ export function IncidentView() {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1.5" aria-label="整机风险类别" role="group">
+                <div className="flex flex-wrap items-center gap-1.5" aria-label={isSurfaceTicket ? '攻击面风险类别' : '整机风险类别'} role="group">
                   {[
                     { id: 'all', label: '全部', icon: Layers3, color: 'text-violet-600 dark:text-violet-400' },
-                    ...RISK_GROUPS,
+                    ...RISK_GROUPS.filter(
+                      (group) =>
+                        selectedTicket.ticketScope !== 'ip-comprehensive' || group.id !== 'other-vuln',
+                    ),
                   ].map(({ id, label, icon: Icon, color }) => {
                     const group = id as 'all' | RiskGroup;
                     const active = riskGroup === group;
+                    const countable = selectedTicket.riskItems.filter((item) =>
+                      selectedTicket.ticketScope === 'ip-comprehensive'
+                        ? isComprehensiveStandaloneRisk(item)
+                        : true,
+                    );
                     const count =
                       group === 'all'
-                        ? ticketProgress.totalCount
-                        : selectedTicket.riskItems.filter((item) => getRiskGroup(item) === group).length;
+                        ? countable.length
+                        : countable.filter((item) => getRiskGroup(item) === group).length;
                     return (
                       <button
                         key={id}
@@ -1113,41 +1194,51 @@ export function IncidentView() {
                                     {canDispose && item.dimension === 'vuln' && renderVulnRuleButton(item)}
 
                                     {!readOnly && item.dimension === 'port' && item.status === 'open' && (
-                                      <AegisButton
-                                        variant="subtle"
-                                        size="table"
+                                      <button
+                                        type="button"
                                         onClick={() => openConverge(item)}
+                                        className={CONVERGE_BUTTON}
                                       >
                                         收敛
-                                      </AegisButton>
+                                      </button>
                                     )}
 
                                     {canDispose && item.dimension === 'weak-password' && (
-                                      <AegisButton
-                                        variant="outline"
-                                        size="table"
+                                      <button
+                                        type="button"
                                         onClick={() => {
+                                          downloadIncidentWeakNotice(
+                                            item,
+                                            selectedTicket.assetIp,
+                                            selectedTicket.owner,
+                                          );
                                           notifyWeakPwdItem(selectedTicket.id, item.id);
                                           pushToast(
-                                            'info',
-                                            '已催办弱口令改密',
-                                            `已通知责任人尽快更换账号 ${item.account} 口令`
+                                            'success',
+                                            '已导出整改通知单',
+                                            `${item.title} · ${selectedTicket.assetIp}`,
                                           );
                                         }}
+                                        className={EXPORT_BUTTON}
                                       >
-                                        {item.notified ? '再次催办' : '通知改密'}
-                                      </AegisButton>
+                                        <FileDown className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                        导出
+                                      </button>
                                     )}
 
                                     {showVerify && (
-                                      <AegisButton
-                                        variant="outline"
-                                        size="table"
-                                        leftIcon={<ShieldCheck className="size-3.5" />}
+                                      <button
+                                        type="button"
                                         onClick={() => openVerify(item)}
+                                        className={
+                                          item.dimension === 'vuln'
+                                            ? 'inline-flex items-center gap-1 h-[30px] px-2.5 rounded-xl border border-slate-200/90 bg-white/80 text-xs font-medium text-slate-700 hover:border-violet-300 whitespace-nowrap dark:border-white/[0.10] dark:bg-white/[0.04] dark:text-slate-200 dark:hover:border-violet-400/40'
+                                            : EXPORT_BUTTON
+                                        }
                                       >
+                                        <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                                         复测
-                                      </AegisButton>
+                                      </button>
                                     )}
 
                                     <AegisButton
@@ -1359,7 +1450,7 @@ export function IncidentView() {
             convergeModal ? `收敛暴露端口 :${convergeModal.portItem.port}` : '端口收敛'
           }
           subtitle={
-            isWholeAsset
+            isGrouped
               ? '同时更新关联漏洞的暴露面状态'
               : '收敛所选端口的入向访问'
           }
@@ -1401,7 +1492,7 @@ export function IncidentView() {
                   </span>
                   <span className="text-slate-500 dark:text-slate-400">
                     {convergeModal.portItem.protocol}
-                    {isWholeAsset &&
+                    {isGrouped &&
                       ` · 关联 ${convergeModal.portItem.linkedVulnCves.length} 项漏洞`}
                   </span>
                 </div>
@@ -1562,7 +1653,7 @@ export function IncidentView() {
                 <div className="flex items-center gap-2 font-semibold text-amber-800 dark:text-amber-300">
                   <AlertTriangle className="size-4 shrink-0" />
                   <span>
-                    {isWholeAsset
+                    {isGrouped
                       ? `尚有 ${ticketProgress.openCount} 项待处置`
                       : '此风险尚未处置完成'}
                   </span>
@@ -1624,7 +1715,7 @@ export function IncidentView() {
             事件管理
           </h1>
           <span className="text-xs text-slate-500 dark:text-slate-400">
-            关键漏洞规则与复测 · 高危端口微隔离收敛 · 弱口令限期改密跟踪
+            攻击面端口治理 · 关键漏洞规则与复测 · 高危端口收敛 · 弱口令限期改密
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -1797,6 +1888,7 @@ export function IncidentView() {
                     { value: 'all', label: '全部来源' },
                     { value: '两高一弱', label: '两高一弱' },
                     { value: '暴露面', label: '暴露面' },
+                    { value: '攻击面', label: '攻击面' },
                     { value: '主动协同', label: '主动协同' },
                   ]}
                   className="w-[112px] shrink-0"
@@ -1894,13 +1986,19 @@ export function IncidentView() {
                   {pagedTickets.map((ticket) => {
                     const prog = computeTicketProgress(ticket);
                     const sMeta = STATUS_META[ticket.status];
-                    const isWholeAsset = ticket.ticketScope === 'ip-comprehensive';
-                    const item = isWholeAsset ? undefined : ticket.riskItems[0];
+                    const isGrouped = isGroupedTicket(ticket.ticketScope);
+                    const item = isGrouped ? undefined : ticket.riskItems[0];
+                    const surfacePort = ticket.riskItems.find(
+                      (risk): risk is IncidentPortRisk => risk.dimension === 'port',
+                    );
                     const highPorts = ticket.riskItems.filter(
                       (risk) => getRiskGroup(risk) === 'high-port'
                     ).length;
                     const riskCounts = [
-                      { label: '漏洞', count: prog.vulnTotal },
+                      {
+                        label: ticket.ticketScope === 'ip-comprehensive' ? '关键漏洞' : '漏洞',
+                        count: prog.vulnTotal,
+                      },
                       { label: '弱口令', count: prog.weakTotal },
                       { label: '高危端口', count: highPorts },
                       { label: '常规端口', count: prog.portTotal - highPorts },
@@ -1957,8 +2055,20 @@ export function IncidentView() {
                               {ticket.sourceModule}
                             </span>
                           </div>
-                          {isWholeAsset ? (
+                          {isGrouped ? (
                             <p className="mt-0.5 truncate text-[11.5px] leading-4 text-slate-600 dark:text-slate-300">
+                              {ticket.ticketScope === 'attack-surface' && surfacePort && (
+                                <span>
+                                  <span className="font-mono font-semibold tabular-nums text-slate-800 dark:text-slate-100">
+                                    :{surfacePort.port}
+                                  </span>
+                                  <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
+                                  {surfacePort.service || surfacePort.protocol}
+                                  {riskCounts.length > 0 && (
+                                    <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
+                                  )}
+                                </span>
+                              )}
                               {riskCounts.map(({ label, count }, idx) => (
                                 <span key={label}>
                                   {idx > 0 && (

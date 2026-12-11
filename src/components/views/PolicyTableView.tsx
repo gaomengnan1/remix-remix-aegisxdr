@@ -234,8 +234,8 @@ export function PolicyTableView() {
         widthClass: 'w-[112px] whitespace-nowrap',
         render: (row) => (
           <div className="min-w-0">
-            <p className="text-[12px] text-slate-700 dark:text-slate-200">{row.updatedDay}</p>
-            <p className="mt-0.5 font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+            <p className="text-[12px] leading-4 text-slate-700 dark:text-slate-200">{row.updatedDay}</p>
+            <p className="mt-0.5 font-mono text-[11px] leading-4 tabular-nums text-slate-500 dark:text-slate-400">
               {row.updatedTime}
             </p>
           </div>
@@ -418,8 +418,7 @@ export function PolicyTableView() {
           <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
             <AegisTable
               variant="glass"
-              rowLines={1}
-              compact
+              rowLines={2}
               fillHeight
               className="min-w-0"
               tableClassName="w-full min-w-[1180px]"
