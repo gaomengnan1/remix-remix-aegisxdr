@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
-  AlertTriangle,
   Ban,
   Bell,
   Check,
@@ -13,15 +12,12 @@ import {
   Eye,
   FileImage,
   FileText,
-  Flame,
   Minus,
   MinusCircle,
   Paperclip,
   ScanSearch,
-  ShieldAlert,
   ShieldCheck,
   ShieldOff,
-  Tag,
   Trash2,
   Upload,
   X,
@@ -483,12 +479,12 @@ export function VulnDetailDrawer({
     <AnimatePresence>
       {vuln && (
         <div
-          className="fixed inset-0 z-[800] p-2 sm:p-3 flex flex-col"
+          className="fixed inset-0 z-[800] flex justify-end p-2.5 sm:p-3"
           role="dialog"
           aria-modal="true"
           aria-label={`漏洞详情 - ${vuln.title}`}
         >
-          {/* 全屏背景遮罩（与资产详情保持一致） */}
+          {/* 背景遮罩（对齐 AegisDrawer 浮层规范） */}
           <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -496,10 +492,10 @@ export function VulnDetailDrawer({
             transition={{ duration: 0.2 }}
             onClick={onClose}
             aria-hidden="true"
-            className="fixed inset-0 bg-slate-950/55 dark:bg-[#05070e]/82 backdrop-blur-[3px]"
+            className="fixed inset-0 bg-slate-950/40 dark:bg-[#060911]/74 backdrop-blur-[3px]"
           />
 
-          {/* 全屏详情主体 */}
+          {/* 漏洞详情右侧悬浮玻璃抽屉（比例紧凑、信息满排、无大面积留白） */}
           {(() => {
             const level = toVulnLevel(vuln);
             const isKeyVuln = level === 'key-vuln';
@@ -531,99 +527,585 @@ export function VulnDetailDrawer({
                 `建议优先升级 ${vuln.affectedPackage} 至 ${vuln.fixedVersion}；若短期无法变更，请在边界或主机侧收敛 ${vuln.assetIp}:${vuln.ports[0] ?? '-'} 的非必要访问来源。`);
             const attachments = vuln.attachments ?? [];
 
-            const levelIconTone =
-              level === 'key-vuln'
-                ? 'bg-rose-500/10 dark:bg-rose-500/15 border-rose-500/25 text-rose-600 dark:text-rose-300'
-                : level === 'urgent'
-                  ? 'bg-orange-500/10 dark:bg-orange-500/15 border-orange-500/25 text-orange-600 dark:text-orange-300'
-                  : level === 'high'
-                    ? 'bg-amber-500/10 dark:bg-amber-500/15 border-amber-500/25 text-amber-600 dark:text-amber-300'
-                    : 'bg-violet-500/10 dark:bg-violet-500/15 border-violet-500/20 text-violet-600 dark:text-violet-300';
+            const specRows: {
+              label: string;
+              value: string;
+              mono?: boolean;
+              accent?: 'emerald';
+            }[] = [
+              { label: '漏洞编号', value: vuln.cveId || '-', mono: true },
+              { label: '漏洞来源', value: sourceLabel },
+              { label: 'CNVD 编号', value: cnvdId, mono: true },
+              { label: 'CNNVD 编号', value: cnnvdId, mono: true },
+              {
+                label: 'CWE 分类',
+                value: vuln.cwe && vuln.cwe !== 'CWE-000' ? vuln.cwe : '-',
+                mono: true,
+              },
+              { label: '暴露面', value: vuln.exposure || '-' },
+              { label: '业务单元', value: vuln.businessUnit || '-' },
+              { label: '责任人', value: vuln.owner || '-' },
+              { label: '受影响组件', value: vuln.affectedPackage || '待确认', mono: true },
+              {
+                label: '建议修复版本',
+                value: vuln.fixedVersion || '待确认',
+                mono: true,
+                accent: 'emerald',
+              },
+              { label: '发现时间', value: vuln.discoveredAt || '-', mono: true },
+              {
+                label: '修复时间',
+                value: vuln.fixedAt || (normalizedStatus === 'fixed' ? '已修复' : '-'),
+                mono: true,
+              },
+            ];
 
             return (
-              <motion.div
-                initial={prefersReducedMotion ? false : { opacity: 0, y: 16, scale: 0.994 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={prefersReducedMotion ? undefined : { opacity: 0, y: 12, scale: 0.994 }}
-                transition={{ type: 'spring', stiffness: 420, damping: 38 }}
-                className="relative z-10 w-full h-full flex flex-col rounded-[16px] overflow-hidden bg-[#F8FAFC] dark:bg-[#0E1019] border border-slate-200/90 dark:border-white/[0.1] shadow-[0_28px_80px_-20px_rgba(15,23,42,0.38)] dark:shadow-[0_32px_90px_-16px_rgba(0,0,0,0.9)]"
+              <motion.aside
+                initial={prefersReducedMotion ? false : { x: 36, opacity: 0 }}
+                animate={{ x: 0, opacity: 1 }}
+                exit={prefersReducedMotion ? undefined : { x: 36, opacity: 0 }}
+                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                className="relative z-10 w-full max-w-[780px] xl:max-w-[820px] h-full flex flex-col rounded-[22px] overflow-hidden bg-white/95 dark:bg-[#111827]/96 backdrop-blur-2xl border border-white/90 dark:border-white/12 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),-20px_0_56px_-12px_rgba(15,23,42,0.22)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),-24px_0_64px_-10px_rgba(0,0,0,0.88)]"
               >
-                {/* 1. 顶部栏（对齐 AssetDetailDrawer） */}
-                <header className="shrink-0 px-5 sm:px-6 py-3 border-b border-slate-200/85 dark:border-white/[0.08] bg-white dark:bg-[#141624] flex flex-wrap items-center justify-between gap-4">
-                  <div className="min-w-0 flex items-center gap-3 flex-1">
-                    <div
-                      className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${levelIconTone}`}
+                {/* 1. 顶部标题区（与 AegisDrawer 风格一致，信息紧凑高信噪比） */}
+                <header className="shrink-0 px-6 py-4 border-b border-slate-200/80 dark:border-white/[0.08] bg-gradient-to-b from-violet-500/[0.06] to-transparent dark:from-violet-500/[0.10] flex items-start justify-between gap-4">
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <h2
+                      title={vuln.title}
+                      className="text-[16px] font-bold tracking-tight text-slate-950 dark:text-white font-display leading-snug"
                     >
-                      {isKeyVuln ? (
-                        <Flame className="w-4 h-4" />
-                      ) : (
-                        <ShieldAlert className="w-4 h-4" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex flex-wrap items-center gap-2">
-                      <h2
-                        title={vuln.title}
-                        className="text-[16px] font-bold tracking-tight text-slate-950 dark:text-white font-display truncate max-w-[46vw]"
-                      >
-                        {vuln.title}
-                      </h2>
+                      {vuln.title}
+                    </h2>
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-slate-500 dark:text-slate-400">
                       <button
                         type="button"
                         onClick={() => handleCopy('header-cve', vuln.cveId, '已复制漏洞编号')}
                         title="复制漏洞编号"
-                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-xs font-semibold tabular-nums bg-slate-100 hover:bg-violet-50 text-slate-800 hover:text-violet-700 dark:bg-white/[0.07] dark:hover:bg-violet-500/20 dark:text-slate-100 dark:hover:text-violet-200 transition-colors"
+                        className="inline-flex items-center gap-1 font-mono font-semibold tabular-nums text-slate-800 hover:text-violet-600 dark:text-slate-100 dark:hover:text-violet-300 transition-colors cursor-pointer"
                       >
                         <span>{vuln.cveId}</span>
                         {copiedKey === 'header-cve' ? (
                           <Check className="w-3 h-3 text-emerald-500" />
                         ) : (
-                          <Copy className="w-3 h-3 opacity-55" />
+                          <Copy className="w-3 h-3 opacity-50" />
                         )}
                       </button>
+                      <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                        ·
+                      </span>
                       <VulnLevelBadge level={level} />
                       <VulnStatusBadge status={vuln.status} />
+                      {exploitInWild && (
+                        <>
+                          <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                            ·
+                          </span>
+                          <span className="font-semibold text-rose-600 dark:text-rose-400">
+                            在野利用
+                          </span>
+                        </>
+                      )}
+                      {hasPublicPoc && (
+                        <>
+                          <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                            ·
+                          </span>
+                          <span className="font-medium text-amber-600 dark:text-amber-400">
+                            存在公开 EXP / PoC
+                          </span>
+                        </>
+                      )}
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="关闭漏洞详情"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100/90 dark:hover:text-white dark:hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </header>
 
-                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                    {/* 快速切换漏洞状态 */}
-                    <div className="hidden md:flex items-center gap-1 pr-3 mr-0.5 border-r border-slate-200 dark:border-white/[0.08]">
-                      <span className="text-[11px] text-slate-400 dark:text-slate-500 mr-1">
-                        漏洞状态
-                      </span>
-                      <div className="inline-flex items-center rounded-lg p-0.5 bg-slate-100 dark:bg-white/[0.06] border border-slate-200/70 dark:border-white/[0.08]">
-                        {VULN_STATUS_OPTIONS.map((opt) => {
-                          const active = normalizedStatus === opt.value;
-                          return (
-                            <button
-                              key={opt.value}
-                              type="button"
-                              onClick={() => onChangeStatus(vuln.id, opt.value)}
-                              className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium transition-colors cursor-pointer ${
-                                active
-                                  ? opt.value === 'fixed'
-                                    ? 'bg-emerald-600 text-white shadow-sm'
-                                    : opt.value === 'ignored'
-                                      ? 'bg-slate-600 text-white shadow-sm'
-                                      : 'bg-rose-600 text-white shadow-sm'
-                                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          );
-                        })}
+                {/* 2. 主体滚动区：高密度单层排布，无嵌套卡片堆叠与冗余留白 */}
+                <div className="flex-1 min-h-0 overflow-y-auto aegis-scroll px-6 py-5 space-y-5 text-[13px]">
+                  {/* 核心研判 4 联概览条 */}
+                  <section className="rounded-xl border border-slate-200/85 dark:border-white/[0.08] bg-slate-50/75 dark:bg-white/[0.025] grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80 dark:divide-white/[0.07]">
+                    <div className="px-3.5 py-2.5 min-w-0">
+                      <div className="text-[11px] text-slate-400 dark:text-slate-500">
+                        受影响资产
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy('rail-ip', vuln.assetIp, '已复制资产 IP')}
+                        className="mt-1 inline-flex items-center gap-1 font-mono text-[13px] font-semibold tabular-nums text-slate-900 hover:text-violet-600 dark:text-white dark:hover:text-violet-300 transition-colors cursor-pointer max-w-full"
+                      >
+                        <span className="truncate">{vuln.assetIp}</span>
+                        {copiedKey === 'rail-ip' ? (
+                          <Check className="w-3 h-3 text-emerald-500 shrink-0" />
+                        ) : (
+                          <Copy className="w-3 h-3 opacity-45 shrink-0" />
+                        )}
+                      </button>
+                      <div
+                        title={vuln.assetName || '-'}
+                        className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate"
+                      >
+                        {vuln.assetName || '-'}
                       </div>
                     </div>
 
-                    <AegisButton
-                      variant="primary"
-                      size="table"
-                      leftIcon={<ScanSearch className="w-3.5 h-3.5" />}
-                      onClick={() => onInvestigate(vuln)}
+                    <div className="px-3.5 py-2.5 min-w-0">
+                      <div className="text-[11px] text-slate-400 dark:text-slate-500">
+                        端口 / 协议
+                      </div>
+                      <div
+                        title={vuln.ports.join(', ')}
+                        className="mt-1 font-mono text-[13px] font-semibold tabular-nums text-slate-900 dark:text-white truncate"
+                      >
+                        {vuln.ports.length > 0 ? vuln.ports.join(', ') : '-'}
+                      </div>
+                      <div className="mt-0.5 font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {protocolLabel}
+                      </div>
+                    </div>
+
+                    <div className="px-3.5 py-2.5 min-w-0">
+                      <div className="text-[11px] text-slate-400 dark:text-slate-500">
+                        CVSS 评分
+                      </div>
+                      <div className="mt-1 flex items-center gap-2">
+                        <span className="font-mono text-[14px] font-bold tabular-nums text-slate-900 dark:text-white leading-none">
+                          {vuln.cvss > 0 ? vuln.cvss.toFixed(1) : '-'}
+                        </span>
+                        {vuln.cvss > 0 && (
+                          <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
+                            / 10
+                          </span>
+                        )}
+                      </div>
+                      {vuln.cvss > 0 ? (
+                        <div className="mt-1.5 w-full h-1.5 rounded-full bg-slate-200/80 dark:bg-white/[0.08] overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${
+                              vuln.cvss >= 9
+                                ? 'bg-rose-500'
+                                : vuln.cvss >= 7
+                                  ? 'bg-amber-500'
+                                  : 'bg-sky-500'
+                            }`}
+                            style={{ width: `${Math.min(100, vuln.cvss * 10)}%` }}
+                          />
+                        </div>
+                      ) : (
+                        <div className="mt-0.5 text-[11px] text-slate-400">暂无评分</div>
+                      )}
+                    </div>
+
+                    <div className="px-3.5 py-2.5 min-w-0">
+                      <div className="text-[11px] text-slate-400 dark:text-slate-500">
+                        漏洞类型
+                      </div>
+                      <div
+                        title={vulnTypeLabel}
+                        className="mt-1 text-[13px] font-semibold text-slate-900 dark:text-white truncate"
+                      >
+                        {vulnTypeLabel}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {vuln.exposure || '-'}
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* 关键漏洞规则防护状态（仅关键漏洞展示） */}
+                  {isKeyVuln && (
+                    <section
+                      className={`rounded-xl border px-4 py-3.5 ${
+                        hasRule
+                          ? 'bg-violet-50/45 dark:bg-violet-500/[0.07] border-violet-200/80 dark:border-violet-400/25'
+                          : 'bg-rose-50/55 dark:bg-rose-500/[0.07] border-rose-200/85 dark:border-rose-500/30'
+                      }`}
                     >
-                      漏洞排查
-                    </AegisButton>
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                          <div
+                            className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
+                              hasRule
+                                ? vuln.deployedRuleAction === 'BLOCK'
+                                  ? 'bg-rose-500/12 text-rose-600 dark:text-rose-300'
+                                  : vuln.deployedRuleAction === 'ALERT'
+                                    ? 'bg-amber-500/12 text-amber-600 dark:text-amber-300'
+                                    : 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-300'
+                                : 'bg-rose-500/12 text-rose-600 dark:text-rose-300'
+                            }`}
+                          >
+                            {hasRule ? (
+                              <ShieldCheck className="w-4 h-4" />
+                            ) : (
+                              <ShieldOff className="w-4 h-4" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                              <h3 className="font-semibold text-slate-900 dark:text-white font-display">
+                                关键漏洞防护规则
+                              </h3>
+                              <span
+                                className={`text-xs font-medium ${
+                                  hasRule
+                                    ? 'text-emerald-700 dark:text-emerald-300'
+                                    : 'text-rose-600 dark:text-rose-300'
+                                }`}
+                              >
+                                · {hasRule ? '已有关键漏洞规则' : '暂无关键漏洞规则'}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-[12px] leading-relaxed text-slate-600 dark:text-slate-300">
+                              {ruleMeta
+                                ? ruleMeta.desc
+                                : '当前关键漏洞尚未匹配或下发检测/阻断规则，建议尽快配置告警或阻断规则进行虚拟补丁防护，并安排补丁修复。'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                            规则类型
+                          </span>
+                          <DeployedRuleActionBadge action={vuln.deployedRuleAction} />
+                        </div>
+                      </div>
+
+                      {hasRule && (
+                        <div className="mt-3 pt-3 border-t border-slate-200/70 dark:border-white/[0.08] grid grid-cols-1 sm:grid-cols-3 gap-x-5 gap-y-2 text-xs">
+                          <div className="min-w-0">
+                            <span className="text-[11px] text-slate-400 dark:text-slate-500 block">
+                              规则名称
+                            </span>
+                            <span
+                              title={ruleName}
+                              className="mt-0.5 font-medium text-slate-800 dark:text-slate-100 block truncate"
+                            >
+                              {ruleName}
+                            </span>
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-[11px] text-slate-400 dark:text-slate-500 block">
+                              规则编号
+                            </span>
+                            <span className="mt-0.5 font-mono font-medium text-slate-800 dark:text-slate-100 tabular-nums block truncate">
+                              {ruleId}
+                            </span>
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-[11px] text-slate-400 dark:text-slate-500 block">
+                              防护引擎
+                            </span>
+                            <span
+                              title={ruleEngine}
+                              className="mt-0.5 font-medium text-slate-800 dark:text-slate-100 block truncate"
+                            >
+                              {ruleEngine}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    </section>
+                  )}
+
+                  {/* 漏洞描述 */}
+                  <section className="space-y-2">
+                    <h3 className="text-[13px] font-semibold text-slate-900 dark:text-white font-display">
+                      漏洞描述
+                    </h3>
+                    <p className="text-[13px] leading-[1.7] text-slate-700 dark:text-slate-300">
+                      {vuln.summary}
+                    </p>
+                  </section>
+
+                  {/* 缓解方式与修复方案 */}
+                  <section className="pt-4 border-t border-slate-200/75 dark:border-white/[0.07] space-y-3">
+                    <h3 className="text-[13px] font-semibold text-slate-900 dark:text-white font-display">
+                      缓解方式与修复方案
+                    </h3>
+                    <div className="rounded-xl bg-emerald-50/55 dark:bg-emerald-500/[0.06] border border-emerald-200/75 dark:border-emerald-500/20 px-4 py-3">
+                      <p className="text-[13px] leading-relaxed text-slate-700 dark:text-slate-200">
+                        {mitigationText}
+                      </p>
+                    </div>
+
+                    {vuln.remediationCmd && (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[12px] font-medium text-slate-500 dark:text-slate-400">
+                            排查 / 修复命令
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopy('remediation-cmd', vuln.remediationCmd, '已复制修复命令')
+                            }
+                            className="inline-flex items-center gap-1 text-[12px] font-medium text-violet-600 dark:text-violet-300 hover:underline cursor-pointer"
+                          >
+                            {copiedKey === 'remediation-cmd' ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 text-emerald-500" />
+                                <span>已复制</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3.5 h-3.5" />
+                                <span>复制指令</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                        <pre className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50 dark:bg-[#0B0F1A] px-3.5 py-2.5 text-[12px] font-mono text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-all leading-relaxed">
+                          {vuln.remediationCmd}
+                        </pre>
+                      </div>
+                    )}
+                  </section>
+
+                  {/* 漏洞情报与台账属性（双列紧凑网格，消除长条留白） */}
+                  <section className="pt-4 border-t border-slate-200/75 dark:border-white/[0.07] space-y-2.5">
+                    <h3 className="text-[13px] font-semibold text-slate-900 dark:text-white font-display">
+                      情报与台账信息
+                    </h3>
+                    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-8">
+                      {specRows.map((row) => (
+                        <div
+                          key={row.label}
+                          className="py-2 border-b border-slate-100 dark:border-white/[0.05] flex items-center justify-between gap-3 min-w-0"
+                        >
+                          <dt className="text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                            {row.label}
+                          </dt>
+                          <dd
+                            title={row.value}
+                            className={`text-[12.5px] text-right truncate ${
+                              row.mono ? 'font-mono tabular-nums' : ''
+                            } ${
+                              row.accent === 'emerald'
+                                ? 'font-medium text-emerald-700 dark:text-emerald-300'
+                                : 'text-slate-800 dark:text-slate-100'
+                            }`}
+                          >
+                            {row.value}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+
+                    {vuln.tags && vuln.tags.length > 0 && (
+                      <div className="pt-1 flex items-center justify-between gap-4 text-xs">
+                        <span className="text-slate-500 dark:text-slate-400 shrink-0">
+                          漏洞标签
+                        </span>
+                        <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-violet-700 dark:text-violet-300 font-medium">
+                          {vuln.tags.map((tag, idx) => (
+                            <React.Fragment key={tag}>
+                              {idx > 0 && (
+                                <span
+                                  aria-hidden="true"
+                                  className="text-slate-300 dark:text-slate-600"
+                                >
+                                  ·
+                                </span>
+                              )}
+                              <span>{tag}</span>
+                            </React.Fragment>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </section>
+
+                  {/* 附件材料 */}
+                  <section className="pt-4 border-t border-slate-200/75 dark:border-white/[0.07] space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-[13px] font-semibold text-slate-900 dark:text-white font-display">
+                          附件材料
+                        </h3>
+                        <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
+                          {attachments.length}
+                        </span>
+                      </div>
+                      <div>
+                        <AegisButton
+                          variant="default"
+                          size="table"
+                          leftIcon={<Upload className="w-3.5 h-3.5" />}
+                          onClick={() => fileInputRef.current?.click()}
+                        >
+                          上传附件
+                        </AegisButton>
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          multiple
+                          accept={ALLOWED_ATTACHMENT_ACCEPT}
+                          className="hidden"
+                          onChange={(e) => {
+                            void handleUploadAttachments(e.target.files);
+                            e.target.value = '';
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    {attachments.length === 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="w-full rounded-xl border border-dashed border-slate-200/95 hover:border-violet-300 dark:border-white/[0.12] dark:hover:border-violet-400/40 bg-slate-50/50 hover:bg-violet-50/40 dark:bg-white/[0.02] dark:hover:bg-violet-500/[0.06] px-3.5 py-3 flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400 transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <Paperclip className="w-3.5 h-3.5 shrink-0 opacity-65" />
+                          <span className="truncate">
+                            暂无附件，点击上传 Word（.doc/.docx）、PDF、PNG、JPG 材料
+                          </span>
+                        </span>
+                        <span className="text-violet-600 dark:text-violet-300 font-medium shrink-0">
+                          选择文件
+                        </span>
+                      </button>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {attachments.map((att) => {
+                          const isImage = ['png', 'jpg', 'jpeg'].includes(att.ext.toLowerCase());
+                          return (
+                            <div
+                              key={att.id}
+                              className="rounded-xl border border-slate-200/85 dark:border-white/[0.08] bg-slate-50/75 dark:bg-white/[0.03] px-3 py-2 flex items-center justify-between gap-2.5"
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                {isImage && att.dataUrl ? (
+                                  <img
+                                    src={att.dataUrl}
+                                    alt={att.name}
+                                    className="w-8 h-8 rounded-lg object-cover border border-slate-200 dark:border-white/10 shrink-0"
+                                  />
+                                ) : (
+                                  <div className="w-8 h-8 rounded-lg bg-violet-500/10 text-violet-600 dark:text-violet-300 flex items-center justify-center shrink-0">
+                                    {isImage ? (
+                                      <FileImage className="w-4 h-4" />
+                                    ) : (
+                                      <FileText className="w-4 h-4" />
+                                    )}
+                                  </div>
+                                )}
+                                <div className="min-w-0">
+                                  <p
+                                    title={att.name}
+                                    className="text-[12.5px] font-medium text-slate-800 dark:text-slate-100 truncate"
+                                  >
+                                    {att.name}
+                                  </p>
+                                  <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500 tabular-nums truncate">
+                                    {att.ext.toUpperCase()} · {formatFileSize(att.size)} ·{' '}
+                                    {att.uploadedAt}
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-0.5 shrink-0">
+                                {isImage && att.dataUrl && (
+                                  <button
+                                    type="button"
+                                    title="预览图片"
+                                    onClick={() => setPreviewAttachment(att)}
+                                    className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-violet-600 hover:bg-violet-50 dark:text-slate-400 dark:hover:text-violet-300 dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+                                  >
+                                    <Eye className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  title="下载附件"
+                                  onClick={() => handleDownloadAttachment(att)}
+                                  className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  title="删除附件"
+                                  onClick={() => onRemoveAttachment(vuln.id, att.id)}
+                                  className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:text-rose-300 dark:hover:bg-rose-500/15 transition-colors cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+
+                  {/* 处置流转记录 */}
+                  {vuln.timeline.length > 0 && (
+                    <section className="pt-4 border-t border-slate-200/75 dark:border-white/[0.07] space-y-2.5">
+                      <h3 className="text-[13px] font-semibold text-slate-900 dark:text-white font-display">
+                        处置记录
+                      </h3>
+                      <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+                        {vuln.timeline.slice(0, 8).map((event) => (
+                          <div key={event.id} className="py-2 first:pt-0 last:pb-0">
+                            <div className="flex items-center justify-between gap-3">
+                              <p className="text-[12.5px] font-medium text-slate-900 dark:text-slate-100">
+                                {event.action}
+                              </p>
+                              <span className="font-mono text-[11px] tabular-nums text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                                {event.timestamp}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-[11.5px] text-slate-500 dark:text-slate-400">
+                              {event.actor} · {event.role}
+                              {event.detail ? ` — ${event.detail}` : ''}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  )}
+                </div>
+
+                {/* 3. 底部固定操作栏：左切换漏洞状态，右执行排查与删除 */}
+                <footer className="shrink-0 px-6 py-3.5 bg-slate-50/80 dark:bg-white/[0.025] border-t border-slate-200/80 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                      漏洞状态
+                    </span>
+                    <div className="inline-flex items-center rounded-lg p-0.5 bg-slate-200/65 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.08]">
+                      {VULN_STATUS_OPTIONS.map((opt) => {
+                        const active = normalizedStatus === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => onChangeStatus(vuln.id, opt.value)}
+                            className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                              active
+                                ? opt.value === 'fixed'
+                                  ? 'bg-emerald-600 text-white shadow-xs'
+                                  : opt.value === 'ignored'
+                                    ? 'bg-slate-600 text-white shadow-xs'
+                                    : 'bg-rose-600 text-white shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 ml-auto shrink-0">
                     <AegisButton
                       variant="danger"
                       size="table"
@@ -632,544 +1114,16 @@ export function VulnDetailDrawer({
                     >
                       删除
                     </AegisButton>
-                    <button
-                      type="button"
-                      onClick={onClose}
-                      aria-label="关闭"
-                      className="ml-0.5 w-8 h-8 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+                    <AegisButton
+                      variant="primary"
+                      size="table"
+                      leftIcon={<ScanSearch className="w-3.5 h-3.5" />}
+                      onClick={() => onInvestigate(vuln)}
                     >
-                      <X className="w-4 h-4" />
-                    </button>
+                      漏洞排查
+                    </AegisButton>
                   </div>
-                </header>
-
-                {/* 2. 主体两栏：左侧漏洞台账属性 | 右侧核心情报与规则治理工作区 */}
-                <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
-                  {/* 左侧基础信息栏 */}
-                  <aside className="w-full lg:w-[300px] xl:w-[324px] shrink-0 max-h-[34vh] lg:max-h-none overflow-y-auto aegis-scroll border-b lg:border-b-0 lg:border-r border-slate-200/85 dark:border-white/[0.08] bg-white dark:bg-[#121420] divide-y divide-slate-200/75 dark:divide-white/[0.07]">
-                    {/* 受影响资产 */}
-                    <section className="px-5 py-4 space-y-2.5">
-                      <h3 className="text-xs font-semibold text-slate-900 dark:text-white font-display">
-                        影响资产
-                      </h3>
-                      <dl className="divide-y divide-slate-100 dark:divide-white/[0.05]">
-                        <div className="py-2 flex items-center justify-between gap-3">
-                          <dt className="text-xs text-slate-500 dark:text-slate-400 shrink-0">
-                            受影响资产
-                          </dt>
-                          <dd>
-                            <button
-                              type="button"
-                              onClick={() => handleCopy('rail-ip', vuln.assetIp, '已复制资产 IP')}
-                              className="inline-flex items-center gap-1 font-mono text-[12.5px] font-semibold tabular-nums text-slate-900 hover:text-violet-600 dark:text-slate-100 dark:hover:text-violet-300 transition-colors cursor-pointer"
-                            >
-                              <span>{vuln.assetIp}</span>
-                              {copiedKey === 'rail-ip' ? (
-                                <Check className="w-3 h-3 text-emerald-500" />
-                              ) : (
-                                <Copy className="w-3 h-3 opacity-45" />
-                              )}
-                            </button>
-                          </dd>
-                        </div>
-                        {[
-                          { label: '资产名称', value: vuln.assetName || '-', mono: false },
-                          {
-                            label: '受影响端口',
-                            value: vuln.ports.length > 0 ? vuln.ports.join(', ') : '-',
-                            mono: true,
-                          },
-                          { label: '协议', value: protocolLabel, mono: true },
-                          { label: '暴露面', value: vuln.exposure || '-', mono: false },
-                          { label: '业务单元', value: vuln.businessUnit || '-', mono: false },
-                          { label: '责任人', value: vuln.owner || '-', mono: false },
-                        ].map((row) => (
-                          <div
-                            key={row.label}
-                            className="py-2 flex items-center justify-between gap-3"
-                          >
-                            <dt className="text-xs text-slate-500 dark:text-slate-400 shrink-0">
-                              {row.label}
-                            </dt>
-                            <dd
-                              title={row.value}
-                              className={`text-[12.5px] text-right truncate text-slate-800 dark:text-slate-100 ${
-                                row.mono ? 'font-mono tabular-nums' : ''
-                              }`}
-                            >
-                              {row.value}
-                            </dd>
-                          </div>
-                        ))}
-                      </dl>
-                    </section>
-
-                    {/* 漏洞情报基础信息 */}
-                    <section className="px-5 py-4 space-y-2.5">
-                      <h3 className="text-xs font-semibold text-slate-900 dark:text-white font-display">
-                        漏洞信息
-                      </h3>
-                      <dl className="divide-y divide-slate-100 dark:divide-white/[0.05]">
-                        <div className="py-2 flex items-center justify-between gap-3">
-                          <dt className="text-xs text-slate-500 dark:text-slate-400 shrink-0">
-                            漏洞等级
-                          </dt>
-                          <dd>
-                            <VulnLevelBadge level={level} />
-                          </dd>
-                        </div>
-                        <div className="py-2 flex items-center justify-between gap-3">
-                          <dt className="text-xs text-slate-500 dark:text-slate-400 shrink-0">
-                            漏洞状态
-                          </dt>
-                          <dd>
-                            <VulnStatusBadge status={vuln.status} />
-                          </dd>
-                        </div>
-                        <div className="py-2 flex items-center justify-between gap-3">
-                          <dt className="text-xs text-slate-500 dark:text-slate-400 shrink-0">
-                            CVSS 评分
-                          </dt>
-                          <dd className="flex items-center gap-2">
-                            <span className="font-mono text-[12.5px] font-bold tabular-nums text-slate-900 dark:text-white">
-                              {vuln.cvss > 0 ? vuln.cvss.toFixed(1) : '-'}
-                            </span>
-                            {vuln.cvss > 0 && (
-                              <div className="w-14 h-1.5 rounded-full bg-slate-100 dark:bg-white/[0.08] overflow-hidden">
-                                <div
-                                  className={`h-full rounded-full ${
-                                    vuln.cvss >= 9
-                                      ? 'bg-rose-500'
-                                      : vuln.cvss >= 7
-                                        ? 'bg-amber-500'
-                                        : 'bg-sky-500'
-                                  }`}
-                                  style={{ width: `${Math.min(100, vuln.cvss * 10)}%` }}
-                                />
-                              </div>
-                            )}
-                          </dd>
-                        </div>
-                        {[
-                          { label: '漏洞类型', value: vulnTypeLabel, mono: false },
-                          { label: '漏洞来源', value: sourceLabel, mono: false },
-                          { label: '漏洞编号', value: vuln.cveId || '-', mono: true },
-                          { label: 'CNVD 编号', value: cnvdId, mono: true },
-                          { label: 'CNNVD 编号', value: cnnvdId, mono: true },
-                          { label: '发现时间', value: vuln.discoveredAt || '-', mono: true },
-                          {
-                            label: '修复时间',
-                            value: vuln.fixedAt || (normalizedStatus === 'fixed' ? '已修复' : '-'),
-                            mono: true,
-                          },
-                        ].map((row) => (
-                          <div
-                            key={row.label}
-                            className="py-2 flex items-center justify-between gap-3"
-                          >
-                            <dt className="text-xs text-slate-500 dark:text-slate-400 shrink-0">
-                              {row.label}
-                            </dt>
-                            <dd
-                              title={row.value}
-                              className={`text-[12.5px] text-right truncate text-slate-800 dark:text-slate-100 ${
-                                row.mono ? 'font-mono tabular-nums' : ''
-                              }`}
-                            >
-                              {row.value}
-                            </dd>
-                          </div>
-                        ))}
-                      </dl>
-                    </section>
-
-                    {/* 标签 */}
-                    <section className="px-5 py-4 space-y-2.5">
-                      <div className="flex items-center gap-1.5">
-                        <Tag className="w-3.5 h-3.5 text-slate-400" />
-                        <h3 className="text-xs font-semibold text-slate-900 dark:text-white font-display">
-                          漏洞标签
-                        </h3>
-                      </div>
-                      {vuln.tags && vuln.tags.length > 0 ? (
-                        <div className="flex flex-wrap gap-1.5">
-                          {vuln.tags.map((tag) => (
-                            <span
-                              key={tag}
-                              className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-violet-50 text-violet-700 border border-violet-200/75 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-400/25"
-                            >
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="text-xs text-slate-400 dark:text-slate-500">暂无标签</p>
-                      )}
-                    </section>
-                  </aside>
-
-                  {/* 右侧主内容画布：聚焦关键漏洞规则 + 情报摘要 + 缓解修复 + 附件 + 处置记录 */}
-                  <main className="flex-1 min-w-0 overflow-y-auto aegis-scroll p-5 sm:p-6">
-                    <div className="max-w-[980px] space-y-5">
-                      {/* 关键漏洞规则防护状态（仅关键漏洞展示有无关键漏洞规则及规则类型） */}
-                      {isKeyVuln && (
-                        <section
-                          className={`rounded-2xl border p-5 ${
-                            hasRule
-                              ? 'bg-white dark:bg-[#141726] border-slate-200/90 dark:border-white/[0.09] shadow-xs'
-                              : 'bg-rose-50/50 dark:bg-rose-500/[0.07] border-rose-200/90 dark:border-rose-500/30'
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div className="flex items-start gap-3 min-w-0">
-                              <div
-                                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
-                                  hasRule
-                                    ? vuln.deployedRuleAction === 'BLOCK'
-                                      ? 'bg-rose-500/12 text-rose-600 dark:text-rose-300'
-                                      : vuln.deployedRuleAction === 'ALERT'
-                                        ? 'bg-amber-500/12 text-amber-600 dark:text-amber-300'
-                                        : 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-300'
-                                    : 'bg-slate-100 text-slate-500 dark:bg-white/[0.06] dark:text-slate-400'
-                                }`}
-                              >
-                                {hasRule ? (
-                                  <ShieldCheck className="w-4.5 h-4.5" />
-                                ) : (
-                                  <ShieldOff className="w-4.5 h-4.5" />
-                                )}
-                              </div>
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white font-display">
-                                    关键漏洞防护规则
-                                  </h3>
-                                  <span
-                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                                      hasRule
-                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/80 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-400/25'
-                                        : 'bg-rose-50 text-rose-700 border border-rose-200/80 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25'
-                                    }`}
-                                  >
-                                    {hasRule ? '已有关键漏洞规则' : '暂无关键漏洞规则'}
-                                  </span>
-                                </div>
-                                <p className="mt-1 text-[12.5px] leading-relaxed text-slate-600 dark:text-slate-300">
-                                  {ruleMeta
-                                    ? ruleMeta.desc
-                                    : '当前关键漏洞尚未匹配或下发检测/阻断规则，建议尽快配置告警或阻断规则进行虚拟补丁防护，并安排补丁修复。'}
-                                </p>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-2 shrink-0">
-                              <span className="text-[11.5px] text-slate-400 dark:text-slate-500">
-                                规则类型
-                              </span>
-                              <DeployedRuleActionBadge action={vuln.deployedRuleAction} />
-                            </div>
-                          </div>
-
-                          {hasRule && (
-                            <div className="mt-4 pt-3.5 border-t border-slate-100 dark:border-white/[0.06] grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                              <div className="rounded-xl bg-slate-50/90 dark:bg-white/[0.03] px-3 py-2 border border-slate-200/60 dark:border-white/[0.06]">
-                                <div className="text-[11px] text-slate-400 dark:text-slate-500">
-                                  规则名称
-                                </div>
-                                <div
-                                  title={ruleName}
-                                  className="mt-0.5 font-medium text-slate-800 dark:text-slate-100 truncate"
-                                >
-                                  {ruleName}
-                                </div>
-                              </div>
-                              <div className="rounded-xl bg-slate-50/90 dark:bg-white/[0.03] px-3 py-2 border border-slate-200/60 dark:border-white/[0.06]">
-                                <div className="text-[11px] text-slate-400 dark:text-slate-500">
-                                  规则编号
-                                </div>
-                                <div className="mt-0.5 font-mono font-medium text-slate-800 dark:text-slate-100 tabular-nums">
-                                  {ruleId}
-                                </div>
-                              </div>
-                              <div className="rounded-xl bg-slate-50/90 dark:bg-white/[0.03] px-3 py-2 border border-slate-200/60 dark:border-white/[0.06]">
-                                <div className="text-[11px] text-slate-400 dark:text-slate-500">
-                                  防护引擎
-                                </div>
-                                <div
-                                  title={ruleEngine}
-                                  className="mt-0.5 font-medium text-slate-800 dark:text-slate-100 truncate"
-                                >
-                                  {ruleEngine}
-                                </div>
-                              </div>
-                            </div>
-                          )}
-                        </section>
-                      )}
-
-                      {/* 漏洞情报描述与影响组件 */}
-                      <section className="rounded-2xl border border-slate-200/85 dark:border-white/[0.08] bg-white dark:bg-[#141726] p-5 space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="w-1 h-4 rounded-full bg-violet-500" />
-                            <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white font-display">
-                              漏洞描述与情报概要
-                            </h3>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {exploitInWild && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/80 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25">
-                                <AlertTriangle className="w-3 h-3" />
-                                在野利用
-                              </span>
-                            )}
-                            {hasPublicPoc && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-amber-50 text-amber-700 border border-amber-200/80 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-400/25">
-                                存在公开 EXP / PoC
-                              </span>
-                            )}
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-600 dark:bg-white/[0.06] dark:text-slate-300">
-                              情报源：{sourceLabel}
-                            </span>
-                          </div>
-                        </div>
-
-                        <p className="text-[13px] leading-[1.75] text-slate-700 dark:text-slate-200">
-                          {vuln.summary}
-                        </p>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                          <div className="rounded-xl bg-slate-50/90 dark:bg-white/[0.03] px-3.5 py-2.5 border border-slate-200/65 dark:border-white/[0.06]">
-                            <div className="text-[11px] text-slate-400 dark:text-slate-500">
-                              受影响组件 / 产品
-                            </div>
-                            <div className="mt-1 font-mono text-[12.5px] font-medium text-slate-900 dark:text-slate-100 break-all">
-                              {vuln.affectedPackage || '待确认'}
-                            </div>
-                          </div>
-                          <div className="rounded-xl bg-slate-50/90 dark:bg-white/[0.03] px-3.5 py-2.5 border border-slate-200/65 dark:border-white/[0.06]">
-                            <div className="text-[11px] text-slate-400 dark:text-slate-500">
-                              建议修复版本
-                            </div>
-                            <div className="mt-1 font-mono text-[12.5px] font-medium text-emerald-700 dark:text-emerald-300 break-all">
-                              {vuln.fixedVersion || '待确认'}
-                            </div>
-                          </div>
-                          <div className="rounded-xl bg-slate-50/90 dark:bg-white/[0.03] px-3.5 py-2.5 border border-slate-200/65 dark:border-white/[0.06]">
-                            <div className="text-[11px] text-slate-400 dark:text-slate-500">
-                              CWE / 漏洞类型
-                            </div>
-                            <div className="mt-1 text-[12.5px] font-medium text-slate-900 dark:text-slate-100 truncate">
-                              {vuln.cwe && vuln.cwe !== 'CWE-000'
-                                ? `${vuln.cwe} · ${vulnTypeLabel}`
-                                : vulnTypeLabel}
-                            </div>
-                          </div>
-                        </div>
-                      </section>
-
-                      {/* 缓解方式与修复建议 */}
-                      <section className="rounded-2xl border border-slate-200/85 dark:border-white/[0.08] bg-white dark:bg-[#141726] p-5 space-y-3.5">
-                        <div className="flex items-center gap-2">
-                          <span className="w-1 h-4 rounded-full bg-emerald-500" />
-                          <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white font-display">
-                            缓解方式与修复方案
-                          </h3>
-                        </div>
-
-                        <div className="rounded-xl bg-emerald-50/55 dark:bg-emerald-500/[0.06] border border-emerald-200/70 dark:border-emerald-500/20 px-4 py-3">
-                          <div className="text-[11.5px] font-semibold text-emerald-800 dark:text-emerald-300 mb-1">
-                            缓解方式
-                          </div>
-                          <p className="text-[13px] leading-relaxed text-slate-700 dark:text-slate-200">
-                            {mitigationText}
-                          </p>
-                        </div>
-
-                        {vuln.remediationCmd && (
-                          <div className="space-y-1.5">
-                            <div className="flex items-center justify-between">
-                              <span className="text-[12px] font-medium text-slate-500 dark:text-slate-400">
-                                排查 / 修复命令
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleCopy('remediation-cmd', vuln.remediationCmd, '已复制修复命令')
-                                }
-                                className="inline-flex items-center gap-1 text-[12px] font-medium text-violet-600 dark:text-violet-300 hover:underline cursor-pointer"
-                              >
-                                {copiedKey === 'remediation-cmd' ? (
-                                  <>
-                                    <Check className="w-3.5 h-3.5 text-emerald-500" />
-                                    <span>已复制</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy className="w-3.5 h-3.5" />
-                                    <span>复制指令</span>
-                                  </>
-                                )}
-                              </button>
-                            </div>
-                            <pre className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50 dark:bg-[#0B0F1A] px-3.5 py-2.5 text-[12px] font-mono text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-all leading-relaxed">
-                              {vuln.remediationCmd}
-                            </pre>
-                          </div>
-                        )}
-                      </section>
-
-                      {/* 附件材料（支持 Word / PDF / PNG / JPG） */}
-                      <section className="rounded-2xl border border-slate-200/85 dark:border-white/[0.08] bg-white dark:bg-[#141726] p-5 space-y-3.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="w-1 h-4 rounded-full bg-sky-500" />
-                            <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white font-display">
-                              附件材料
-                            </h3>
-                            <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
-                              {attachments.length}
-                            </span>
-                          </div>
-                          <div>
-                            <AegisButton
-                              variant="default"
-                              size="table"
-                              leftIcon={<Upload className="w-3.5 h-3.5" />}
-                              onClick={() => fileInputRef.current?.click()}
-                            >
-                              上传附件
-                            </AegisButton>
-                            <input
-                              ref={fileInputRef}
-                              type="file"
-                              multiple
-                              accept={ALLOWED_ATTACHMENT_ACCEPT}
-                              className="hidden"
-                              onChange={(e) => {
-                                void handleUploadAttachments(e.target.files);
-                                e.target.value = '';
-                              }}
-                            />
-                          </div>
-                        </div>
-
-                        {attachments.length === 0 ? (
-                          <div className="rounded-xl border border-dashed border-slate-200 dark:border-white/[0.1] px-4 py-5 flex items-center justify-between gap-3 text-xs text-slate-400 dark:text-slate-500">
-                            <div className="flex items-center gap-2">
-                              <Paperclip className="w-4 h-4 opacity-60" />
-                              <span>暂无附件，支持上传 Word（.doc/.docx）、PDF、PNG、JPG 材料</span>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            {attachments.map((att) => {
-                              const isImage = ['png', 'jpg', 'jpeg'].includes(att.ext.toLowerCase());
-                              return (
-                                <div
-                                  key={att.id}
-                                  className="rounded-xl border border-slate-200/85 dark:border-white/[0.08] bg-slate-50/75 dark:bg-white/[0.03] px-3 py-2.5 flex items-center justify-between gap-3"
-                                >
-                                  <div className="flex items-center gap-2.5 min-w-0">
-                                    {isImage && att.dataUrl ? (
-                                      <img
-                                        src={att.dataUrl}
-                                        alt={att.name}
-                                        className="w-9 h-9 rounded-lg object-cover border border-slate-200 dark:border-white/10 shrink-0"
-                                      />
-                                    ) : (
-                                      <div className="w-9 h-9 rounded-lg bg-violet-500/10 text-violet-600 dark:text-violet-300 flex items-center justify-center shrink-0">
-                                        {isImage ? (
-                                          <FileImage className="w-4 h-4" />
-                                        ) : (
-                                          <FileText className="w-4 h-4" />
-                                        )}
-                                      </div>
-                                    )}
-                                    <div className="min-w-0">
-                                      <p
-                                        title={att.name}
-                                        className="text-[12.5px] font-medium text-slate-800 dark:text-slate-100 truncate"
-                                      >
-                                        {att.name}
-                                      </p>
-                                      <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500 tabular-nums">
-                                        {att.ext.toUpperCase()} · {formatFileSize(att.size)} ·{' '}
-                                        {att.uploadedAt}
-                                      </p>
-                                    </div>
-                                  </div>
-                                  <div className="flex items-center gap-1 shrink-0">
-                                    {isImage && att.dataUrl && (
-                                      <button
-                                        type="button"
-                                        title="预览图片"
-                                        onClick={() => setPreviewAttachment(att)}
-                                        className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-violet-600 hover:bg-violet-50 dark:text-slate-400 dark:hover:text-violet-300 dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
-                                      >
-                                        <Eye className="w-3.5 h-3.5" />
-                                      </button>
-                                    )}
-                                    <button
-                                      type="button"
-                                      title="下载附件"
-                                      onClick={() => handleDownloadAttachment(att)}
-                                      className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
-                                    >
-                                      <Download className="w-3.5 h-3.5" />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      title="删除附件"
-                                      onClick={() => onRemoveAttachment(vuln.id, att.id)}
-                                      className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:text-rose-300 dark:hover:bg-rose-500/15 transition-colors cursor-pointer"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </section>
-
-                      {/* 处置流转记录 */}
-                      {vuln.timeline.length > 0 && (
-                        <section className="rounded-2xl border border-slate-200/85 dark:border-white/[0.08] bg-white dark:bg-[#141726] p-5 space-y-3">
-                          <div className="flex items-center gap-2">
-                            <span className="w-1 h-4 rounded-full bg-slate-400 dark:bg-slate-500" />
-                            <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white font-display">
-                              处置记录
-                            </h3>
-                          </div>
-                          <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
-                            {vuln.timeline.slice(0, 8).map((event) => (
-                              <div key={event.id} className="py-2.5 first:pt-0 last:pb-0">
-                                <div className="flex items-center justify-between gap-3">
-                                  <p className="text-[13px] font-medium text-slate-900 dark:text-slate-100">
-                                    {event.action}
-                                  </p>
-                                  <span className="font-mono text-[11px] tabular-nums text-slate-400 dark:text-slate-500 whitespace-nowrap">
-                                    {event.timestamp}
-                                  </span>
-                                </div>
-                                <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">
-                                  {event.actor} · {event.role}
-                                </p>
-                                {event.detail && (
-                                  <p className="mt-1 text-[12px] text-slate-600 dark:text-slate-300">
-                                    {event.detail}
-                                  </p>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        </section>
-                      )}
-                    </div>
-                  </main>
-                </div>
+                </footer>
 
                 {/* 图片附件灯箱预览 */}
                 {previewAttachment?.dataUrl && (
@@ -1201,7 +1155,7 @@ export function VulnDetailDrawer({
                     </div>
                   </div>
                 )}
-              </motion.div>
+              </motion.aside>
             );
           })()}
         </div>
