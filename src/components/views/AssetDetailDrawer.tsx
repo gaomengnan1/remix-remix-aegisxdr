@@ -11,6 +11,7 @@ import {
   ChevronDown,
   Clock3,
   Copy,
+  CornerDownRight,
   Cpu,
   Database,
   Ghost,
@@ -22,6 +23,7 @@ import {
   Network,
   PanelLeft,
   Pencil,
+  Radar,
   Search,
   Server,
   ShieldAlert,
@@ -43,6 +45,11 @@ import type {
   AgentPolicyDirection,
   AgentPolicyProtocol,
 } from '../../data/agentPolicyData';
+import type {
+  DiscoverySource,
+  ExposureAssetRecord,
+  RemediationStatus,
+} from '../../data/exposureAssets';
 import {
   AssetCategory,
   AssetCustomFieldDef,
@@ -59,7 +66,7 @@ import type { VulnLevel } from '../common/SecurityPrimitives';
 import { AegisButton } from '../ui';
 import { ZombieStatusBadge } from './ZombieStatusBadge';
 
-type PortFilterKey = 'all' | 'has_vuln' | 'converged' | 'unconverged';
+type PortFilterKey = 'all' | 'has_vuln' | 'exposed' | 'converged' | 'unconverged';
 type PortViewMode = 'focus' | 'all';
 
 interface AssetDetailDrawerProps {
@@ -67,6 +74,7 @@ interface AssetDetailDrawerProps {
   customAssetFields: AssetCustomFieldDef[];
   vulnRecords: VulnerabilityRecord[];
   assetVulns: AssetVulnRecord[];
+  exposureAssets?: ExposureAssetRecord[];
   zombieConfig: ZombieConfig;
   zombieSyncCache: Record<string, ZombieSyncCacheEntry>;
   onClose: () => void;
@@ -108,6 +116,68 @@ const CONVERGENCE_META: Record<
     dotClass: 'bg-rose-500',
     badgeClass:
       'bg-white text-rose-700 ring-1 ring-inset ring-rose-200/90 dark:bg-transparent dark:text-rose-300 dark:ring-rose-500/35',
+  },
+};
+
+const EXPOSURE_SOURCE_META: Record<
+  DiscoverySource,
+  { label: string; badgeClass: string }
+> = {
+  passive: {
+    label: '被动流量',
+    badgeClass:
+      'bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200/90 dark:bg-white/[0.06] dark:text-slate-300 dark:ring-white/[0.1]',
+  },
+  easm: {
+    label: 'EASM 扫描',
+    badgeClass:
+      'bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-200/90 dark:bg-violet-500/10 dark:text-violet-300 dark:ring-violet-500/30',
+  },
+  merged: {
+    label: '被动 + EASM',
+    badgeClass:
+      'bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200/90 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-500/30',
+  },
+  manual: {
+    label: '手动新增',
+    badgeClass:
+      'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200/90 dark:bg-indigo-500/10 dark:text-indigo-300 dark:ring-indigo-500/30',
+  },
+};
+
+const EXPOSURE_REMEDIATION_META: Record<
+  RemediationStatus,
+  { label: string; badgeClass: string; dotClass: string }
+> = {
+  pending: {
+    label: '待处置',
+    dotClass: 'bg-amber-500',
+    badgeClass:
+      'bg-white text-amber-700 ring-1 ring-inset ring-amber-200/90 dark:bg-transparent dark:text-amber-300 dark:ring-amber-500/35',
+  },
+  'vuln-ticket': {
+    label: '已转工单',
+    dotClass: 'bg-sky-500',
+    badgeClass:
+      'bg-white text-sky-700 ring-1 ring-inset ring-sky-200/90 dark:bg-transparent dark:text-sky-300 dark:ring-sky-500/35',
+  },
+  'monitor-dispatched': {
+    label: '监控中',
+    dotClass: 'bg-violet-500',
+    badgeClass:
+      'bg-white text-violet-700 ring-1 ring-inset ring-violet-200/90 dark:bg-transparent dark:text-violet-300 dark:ring-violet-500/35',
+  },
+  'block-enforced': {
+    label: '已阻断',
+    dotClass: 'bg-emerald-500',
+    badgeClass:
+      'bg-white text-emerald-700 ring-1 ring-inset ring-emerald-200/90 dark:bg-transparent dark:text-emerald-300 dark:ring-emerald-500/35',
+  },
+  'pentest-verified': {
+    label: '已验证',
+    dotClass: 'bg-teal-500',
+    badgeClass:
+      'bg-white text-teal-700 ring-1 ring-inset ring-teal-200/90 dark:bg-transparent dark:text-teal-300 dark:ring-teal-500/35',
   },
 };
 
@@ -330,6 +400,129 @@ function CopyIconBtn({
   );
 }
 
+function ExposureRecordsTable({ exposures }: { exposures: ExposureAssetRecord[] }) {
+  return (
+    <div className="rounded-xl border border-slate-200/85 dark:border-white/[0.08] bg-white dark:bg-[#141624] overflow-hidden">
+      <div className="overflow-x-auto aegis-scroll">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className="border-b border-slate-200/80 dark:border-white/[0.08] bg-slate-50/80 dark:bg-white/[0.025] text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <th className="py-2.5 px-3 whitespace-nowrap">暴露映射</th>
+              <th className="py-2.5 px-3 whitespace-nowrap">来源</th>
+              <th className="py-2.5 px-3 whitespace-nowrap">组件 / 协议</th>
+              <th className="py-2.5 px-3 whitespace-nowrap">风险命中</th>
+              <th className="py-2.5 px-3 whitespace-nowrap">发现时间</th>
+              <th className="py-2.5 px-3 whitespace-nowrap text-right">闭环状态</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200/65 dark:divide-white/[0.06] text-[12.5px]">
+            {exposures.map((exp) => {
+              const hasPublic =
+                exp.source !== 'passive' &&
+                Boolean(exp.externalIp) &&
+                typeof exp.externalPort === 'number';
+              const sourceMeta = EXPOSURE_SOURCE_META[exp.source];
+              const remMeta = EXPOSURE_REMEDIATION_META[exp.remediationStatus];
+
+              const hits: Array<{ label: string; cls: string }> = [];
+              if (exp.isHighRiskPort) {
+                hits.push({ label: '高危端口', cls: 'text-orange-600 dark:text-orange-400 font-medium' });
+              }
+              if (exp.vulns.some((v) => v.severity === 'key-vuln')) {
+                hits.push({ label: '关键漏洞', cls: 'text-rose-600 dark:text-rose-400 font-semibold' });
+              }
+              if (exp.hasWeakPassword) {
+                hits.push({ label: '弱口令', cls: 'text-amber-600 dark:text-amber-400 font-medium' });
+              }
+
+              return (
+                <tr
+                  key={exp.id}
+                  className="hover:bg-slate-50/80 dark:hover:bg-white/[0.025] transition-colors"
+                >
+                  <td className="py-2.5 px-3 whitespace-nowrap">
+                    {hasPublic ? (
+                      <div>
+                        <div className="font-mono text-[12.5px] font-semibold text-slate-900 dark:text-white tabular-nums">
+                          {exp.externalIp}:{exp.externalPort}
+                          {exp.natBypass && (
+                            <span className="ml-1.5 text-[10.5px] font-sans font-medium text-violet-600 dark:text-violet-300">
+                              NAT
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-1 font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                          <CornerDownRight className="w-3 h-3 text-slate-400 shrink-0" />
+                          <span>{exp.internalIp}</span>
+                          <span>:</span>
+                          <span className="font-semibold text-violet-600 dark:text-violet-400">
+                            {exp.internalPort}
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div>
+                        <div className="font-mono text-[12.5px] font-semibold tabular-nums">
+                          <span className="text-slate-900 dark:text-white">{exp.internalIp}</span>
+                          <span className="text-slate-400">:</span>
+                          <span className="text-violet-600 dark:text-violet-400">
+                            {exp.internalPort}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
+                          内网侧暴露 · 无公网入口
+                        </div>
+                      </div>
+                    )}
+                  </td>
+                  <td className="py-2.5 px-3 whitespace-nowrap">
+                    <span
+                      className={`inline-flex items-center h-[22px] px-2 rounded-md text-[11px] font-medium whitespace-nowrap ${sourceMeta.badgeClass}`}
+                    >
+                      {sourceMeta.label}
+                    </span>
+                  </td>
+                  <td className="py-2.5 px-3 whitespace-nowrap">
+                    <div className="text-[12.5px] font-medium text-slate-800 dark:text-slate-100">
+                      {exp.component}
+                    </div>
+                    <div className="mt-0.5 font-mono text-[11px] text-slate-400 dark:text-slate-500">
+                      {exp.protocol}
+                    </div>
+                  </td>
+                  <td className="py-2.5 px-3 whitespace-nowrap text-xs">
+                    {hits.length > 0 ? (
+                      hits.map((h, i) => (
+                        <React.Fragment key={h.label}>
+                          {i > 0 && <span className="mx-1 text-slate-300 dark:text-slate-600">/</span>}
+                          <span className={h.cls}>{h.label}</span>
+                        </React.Fragment>
+                      ))
+                    ) : (
+                      <span className="text-slate-400 dark:text-slate-500">未命中</span>
+                    )}
+                  </td>
+                  <td className="py-2.5 px-3 whitespace-nowrap font-mono text-[11.5px] text-slate-500 dark:text-slate-400 tabular-nums">
+                    {exp.discoveredAt}
+                  </td>
+                  <td className="py-2.5 px-3 whitespace-nowrap text-right">
+                    <span
+                      className={`inline-flex items-center gap-1.5 h-[22px] px-2 rounded-full text-[11px] font-medium whitespace-nowrap ${remMeta.badgeClass}`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${remMeta.dotClass}`} />
+                      {remMeta.label}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function PortSectionDetail({
   portItem,
   copiedKey,
@@ -468,7 +661,37 @@ function PortSectionDetail({
         </div>
       </section>
 
-      {/* 2. 端口漏洞：对齐 VulnListView 的信号等级与胶囊状态样式 */}
+      {/* 2. 暴露面信息：匹配该端口的互联网暴露映射、来源与处置状态 */}
+      <section>
+        <div className="flex items-center justify-between gap-2 mb-2.5">
+          <div className="flex items-center gap-2">
+            <Radar
+              className={`w-3.5 h-3.5 ${
+                portItem.exposures.length > 0
+                  ? 'text-violet-600 dark:text-violet-400'
+                  : 'text-slate-400 dark:text-slate-500'
+              }`}
+            />
+            <h4 className="text-xs font-semibold text-slate-900 dark:text-white font-display">
+              暴露面信息
+            </h4>
+            <span className="font-mono text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+              {portItem.exposures.length}
+            </span>
+          </div>
+        </div>
+
+        {portItem.exposures.length === 0 ? (
+          <div className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-white dark:bg-[#141624] px-4 py-3 flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
+            <Radar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <span>未命中互联网暴露面记录</span>
+          </div>
+        ) : (
+          <ExposureRecordsTable exposures={portItem.exposures} />
+        )}
+      </section>
+
+      {/* 3. 端口漏洞：对齐 VulnListView 的信号等级与胶囊状态样式 */}
       <section>
         <div className="flex items-center justify-between gap-2 mb-2.5">
           <div className="flex items-center gap-2">
@@ -658,6 +881,7 @@ export function AssetDetailDrawer({
   customAssetFields,
   vulnRecords,
   assetVulns,
+  exposureAssets = [],
   zombieConfig,
   zombieSyncCache,
   onClose,
@@ -679,14 +903,15 @@ export function AssetDetailDrawer({
 
   const bundle = useMemo(() => {
     if (!asset) return null;
-    return buildAssetDetailBundle(asset, vulnRecords, assetVulns);
-  }, [asset, vulnRecords, assetVulns]);
+    return buildAssetDetailBundle(asset, vulnRecords, assetVulns, exposureAssets);
+  }, [asset, vulnRecords, assetVulns, exposureAssets]);
 
   const filteredPorts = useMemo(() => {
     if (!bundle) return [];
     const q = portQuery.trim().toLowerCase();
     return bundle.ports.filter((item) => {
       if (portFilter === 'has_vuln' && item.vulnerabilities.length === 0) return false;
+      if (portFilter === 'exposed' && item.exposures.length === 0) return false;
       if (portFilter === 'converged' && item.convergenceStatus !== '已收敛') return false;
       if (portFilter === 'unconverged' && item.convergenceStatus !== '未收敛') return false;
 
@@ -697,6 +922,13 @@ export function AssetDetailDrawer({
         item.version.toLowerCase().includes(q) ||
         item.fingerprint.toLowerCase().includes(q) ||
         item.serviceType.toLowerCase().includes(q) ||
+        item.exposures.some(
+          (e) =>
+            (e.externalIp ?? '').toLowerCase().includes(q) ||
+            String(e.externalPort ?? '').includes(q) ||
+            e.component.toLowerCase().includes(q) ||
+            e.protocol.toLowerCase().includes(q)
+        ) ||
         item.vulnerabilities.some(
           (v) =>
             v.cveId.toLowerCase().includes(q) ||
@@ -835,6 +1067,12 @@ export function AssetDetailDrawer({
                   </button>
                   {asset.isZombie === 1 && (
                     <ZombieStatusBadge asset={asset} size="header" showOutOfSurfaceNote />
+                  )}
+                  {bundle.exposures.length > 0 && (
+                    <span className="inline-flex items-center gap-1 h-[22px] px-2 rounded-full text-[11px] font-medium bg-violet-50 text-violet-700 ring-1 ring-inset ring-violet-200/90 dark:bg-violet-500/12 dark:text-violet-300 dark:ring-violet-500/35 whitespace-nowrap">
+                      <Radar className="w-3 h-3 shrink-0" />
+                      <span>暴露面 {bundle.exposures.length}</span>
+                    </span>
                   )}
                 </div>
               </div>
@@ -1177,6 +1415,11 @@ export function AssetDetailDrawer({
                           count: bundle.ports.filter((p) => p.vulnerabilities.length > 0).length,
                         },
                         {
+                          key: 'exposed',
+                          label: '暴露面',
+                          count: bundle.exposedPortsCount,
+                        },
+                        {
                           key: 'converged',
                           label: '已收敛',
                           count: bundle.convergedPorts,
@@ -1332,6 +1575,11 @@ export function AssetDetailDrawer({
                                 <span className="text-xs font-medium text-slate-700 dark:text-slate-200 truncate">
                                   {item.service}
                                 </span>
+                                {item.exposures.length > 0 && (
+                                  <span className="inline-flex items-center h-[16px] px-1 rounded text-[10px] font-medium bg-violet-500/10 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300 shrink-0">
+                                    暴露
+                                  </span>
+                                )}
                               </div>
                               <span
                                 className={`inline-flex items-center gap-1 text-[10.5px] shrink-0 ${
@@ -1385,7 +1633,7 @@ export function AssetDetailDrawer({
                     {/* 右侧端口详情画布 */}
                     <div
                       ref={portCanvasRef}
-                      className="flex-1 min-w-0 overflow-y-auto aegis-scroll p-5 lg:p-6"
+                      className="flex-1 min-w-0 overflow-y-auto aegis-scroll p-5 lg:p-6 space-y-7"
                     >
                       {activePort && (
                         <PortSectionDetail
@@ -1393,6 +1641,21 @@ export function AssetDetailDrawer({
                           copiedKey={copiedKey}
                           onCopyValue={handleCopyValue}
                         />
+                      )}
+
+                      {bundle.unmappedExposures.length > 0 && (
+                        <section className="pt-5 border-t border-slate-200/80 dark:border-white/[0.08]">
+                          <div className="flex items-center gap-2 mb-2.5">
+                            <Radar className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
+                            <h4 className="text-xs font-semibold text-slate-900 dark:text-white font-display">
+                              资产关联暴露面记录（未对应上述端口列表）
+                            </h4>
+                            <span className="font-mono text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                              {bundle.unmappedExposures.length}
+                            </span>
+                          </div>
+                          <ExposureRecordsTable exposures={bundle.unmappedExposures} />
+                        </section>
                       )}
                     </div>
                   </div>
@@ -1410,6 +1673,20 @@ export function AssetDetailDrawer({
                         />
                       </section>
                     ))}
+                    {bundle.unmappedExposures.length > 0 && (
+                      <section className="p-5 lg:p-6">
+                        <div className="flex items-center gap-2 mb-2.5">
+                          <Radar className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
+                          <h4 className="text-xs font-semibold text-slate-900 dark:text-white font-display">
+                            资产关联暴露面记录（未对应上述端口列表）
+                          </h4>
+                          <span className="font-mono text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                            {bundle.unmappedExposures.length}
+                          </span>
+                        </div>
+                        <ExposureRecordsTable exposures={bundle.unmappedExposures} />
+                      </section>
+                    )}
                   </div>
                 )}
               </main>

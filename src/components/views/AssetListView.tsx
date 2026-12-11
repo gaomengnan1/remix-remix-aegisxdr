@@ -214,6 +214,7 @@ export function AssetListView() {
     customAssetFields,
     vulnRecords,
     assetVulns,
+    exposureAssets,
     baselineRelations,
     learningPhase,
     deleteAssetRecord,
@@ -1685,6 +1686,7 @@ export function AssetListView() {
         customAssetFields={customAssetFields}
         vulnRecords={vulnRecords}
         assetVulns={assetVulns}
+        exposureAssets={exposureAssets}
         zombieConfig={zombieConfig}
         zombieSyncCache={zombieSyncCache}
         onClose={closeDetailDrawer}

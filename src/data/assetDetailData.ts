@@ -7,6 +7,7 @@ import {
 } from './agentPolicyData';
 import { PORT_CONVERGE_TARGETS } from './assetAccessGraph';
 import { AssetListRecord, AssetPortRecord } from './assetListData';
+import { ExposureAssetRecord } from './exposureAssets';
 import { AssetVulnRecord } from '../types/navigation';
 import { RiskStatus, VulnerabilityRecord } from '../types/aegis';
 
@@ -44,10 +45,14 @@ export interface AssetPortDetailItem extends AssetPortRecord {
   vulnerabilities: AssetPortVulnerability[];
   policies: AssetPortPolicy[];
   hasPolicy: boolean;
+  exposures: ExposureAssetRecord[];
 }
 
 export interface AssetDetailBundle {
   ports: AssetPortDetailItem[];
+  exposures: ExposureAssetRecord[];
+  unmappedExposures: ExposureAssetRecord[];
+  exposedPortsCount: number;
   totalVulns: number;
   highRiskVulns: number;
   policyCoveredPorts: number;
@@ -519,7 +524,8 @@ function deriveVulnsForPort(
   portRec: AssetPortRecord,
   convergenceStatus: PortConvergenceStatus,
   vulnRecords: VulnerabilityRecord[],
-  assetVulns: AssetVulnRecord[]
+  assetVulns: AssetVulnRecord[],
+  portExposures: ExposureAssetRecord[]
 ): AssetPortVulnerability[] {
   const result: AssetPortVulnerability[] = [];
   const seenCve = new Set<string>();
@@ -564,6 +570,29 @@ function deriveVulnsForPort(
         cvss: av.cvss,
       });
     }
+  });
+
+  // 3. 合并来自暴露面记录的漏洞（若存在）
+  portExposures.forEach((exp) => {
+    exp.vulns.forEach((ev, idx) => {
+      if (!seenCve.has(ev.cve)) {
+        seenCve.add(ev.cve);
+        result.push({
+          id: `exp-v-${exp.id}-${idx}`,
+          title: ev.title,
+          level: ev.severity,
+          cveId: ev.cve,
+          vulnType: inferVulnTypeFromTitle(ev.title),
+          riskStatus:
+            isConverged || exp.remediationStatus === 'block-enforced'
+              ? '已收敛'
+              : exp.remediationStatus === 'vuln-ticket'
+              ? '修复中'
+              : '未修复',
+          cvss: ev.cvss,
+        });
+      }
+    });
   });
 
   if (result.length > 0) return result;
@@ -630,18 +659,30 @@ function deriveVulnsForPort(
 export function buildAssetDetailBundle(
   asset: AssetListRecord,
   vulnRecords: VulnerabilityRecord[] = [],
-  assetVulns: AssetVulnRecord[] = []
+  assetVulns: AssetVulnRecord[] = [],
+  exposureAssets: ExposureAssetRecord[] = []
 ): AssetDetailBundle {
+  const matchedExposures = exposureAssets.filter(
+    (exp) =>
+      exp.internalIp === asset.ip ||
+      exp.externalIp === asset.ip ||
+      (Boolean(exp.assetName) && exp.assetName === asset.name)
+  );
+
   const ports: AssetPortDetailItem[] = asset.ports.map((portRec) => {
     const preset = PORT_SPEC_PRESETS[portRec.port];
     const policies = derivePoliciesForPort(asset, portRec);
     const convergenceStatus = deriveConvergenceStatus(policies);
+    const portExposures = matchedExposures.filter(
+      (exp) => exp.internalPort === portRec.port || exp.externalPort === portRec.port
+    );
     const vulnerabilities = deriveVulnsForPort(
       asset,
       portRec,
       convergenceStatus,
       vulnRecords,
-      assetVulns
+      assetVulns,
+      portExposures
     );
     const isAlive = portRec.probeStatus !== '失活';
 
@@ -657,13 +698,16 @@ export function buildAssetDetailBundle(
       vulnerabilities,
       policies,
       hasPolicy: policies.length > 0,
+      exposures: portExposures,
     };
   });
 
-  // 按风险优先排序：有漏洞 & 公网暴露 & 未收敛优先
+  // 按风险优先排序：有漏洞 & 暴露面 & 公网暴露优先
   ports.sort((a, b) => {
     const vulnDiff = b.vulnerabilities.length - a.vulnerabilities.length;
     if (vulnDiff !== 0) return vulnDiff;
+    const expMatchDiff = b.exposures.length - a.exposures.length;
+    if (expMatchDiff !== 0) return expMatchDiff;
     const expRank = (e: AssetPortRecord['exposure']) =>
       e === '公网暴露' ? 0 : e === '内网可达' ? 1 : 2;
     const expDiff = expRank(a.exposure) - expRank(b.exposure);
@@ -671,6 +715,14 @@ export function buildAssetDetailBundle(
     return a.port - b.port;
   });
 
+  const listedPortsSet = new Set(asset.ports.map((p) => p.port));
+  const unmappedExposures = matchedExposures.filter(
+    (exp) =>
+      !listedPortsSet.has(exp.internalPort) &&
+      !(typeof exp.externalPort === 'number' && listedPortsSet.has(exp.externalPort))
+  );
+
+  const exposedPortsCount = ports.filter((p) => p.exposures.length > 0).length;
   const totalVulns = ports.reduce((acc, p) => acc + p.vulnerabilities.length, 0);
   const highRiskVulns = ports.reduce(
     (acc, p) =>
@@ -687,6 +739,9 @@ export function buildAssetDetailBundle(
 
   return {
     ports,
+    exposures: matchedExposures,
+    unmappedExposures,
+    exposedPortsCount,
     totalVulns,
     highRiskVulns,
     policyCoveredPorts,

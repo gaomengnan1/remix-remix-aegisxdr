@@ -40,6 +40,7 @@ import {
   exposureWeakToIncident,
   resolveIncidentAsset,
 } from '../../data/incidentAssets';
+import { buildAssetDetailBundle } from '../../data/assetDetailData';
 import {
   INITIAL_EXPOSURE_ASSETS,
   type DiscoverySource,
@@ -204,6 +205,7 @@ const SOURCE_LABEL: Record<DiscoverySource, string> = {
   passive: '被动流量',
   easm: 'EASM 扫描',
   merged: '被动 + EASM',
+  manual: '手动新增',
 };
 
 function hasPublicEndpoint(r: ExposureAssetRecord): boolean {
@@ -348,9 +350,25 @@ function isValidPortSpec(raw: string): boolean {
   });
 }
 
+const HIGH_RISK_EXPOSURE_PORTS = new Set([
+  21, 22, 23, 445, 1433, 1521, 2375, 3306, 3389, 5432, 6379, 8080, 9000, 9200, 27017,
+]);
+
+function isValidIpv4Address(raw: string): boolean {
+  const ipv4Regex =
+    /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+  return ipv4Regex.test(raw.trim());
+}
+
 export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () => void } = {}) {
   const { tickets, createOrUpdateIpIncident, createSingleRiskIncident, setSelectedTicketId } = useIncident();
-  const { vulnRecords, assetVulns } = useRiskDiscovery();
+  const {
+    assetList,
+    vulnRecords,
+    assetVulns,
+    exposureAssets: sourceAssets,
+    setExposureAssets: setAssets,
+  } = useRiskDiscovery();
   const prefersReducedMotion = useReducedMotion();
 
   // Toast
@@ -371,8 +389,7 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
   const [natTooltipOpen, setNatTooltipOpen] = useState(false);
   const [syncingPassive, setSyncingPassive] = useState(false);
 
-  // Core data
-  const [sourceAssets, setAssets] = useState<ExposureAssetRecord[]>(INITIAL_EXPOSURE_ASSETS);
+  // Core data (synced via RiskDiscoveryContext with AssetDetailDrawer)
   const assets = useMemo(() => {
     const exposureTickets = tickets.filter((ticket) => ticket.sourceModule === '暴露面');
     return sourceAssets.map((asset): ExposureAssetRecord => {
@@ -507,6 +524,59 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
   const [pentestIdentityCode, setPentestIdentityCode] = useState('AEGIS-CUST-2026-PROD');
   const [pentestScopeNote, setPentestScopeNote] = useState('');
   const [pentestRunning, setPentestRunning] = useState(false);
+
+  // Manual Add Exposure Modal Form (strictly constrained to existing asset IPs & existing ports)
+  const [manualAddModalOpen, setManualAddModalOpen] = useState(false);
+  const [manualAssetId, setManualAssetId] = useState<string>('');
+  const [manualPortKey, setManualPortKey] = useState<string>('');
+  const [manualExternalIp, setManualExternalIp] = useState('');
+  const [manualExternalPort, setManualExternalPort] = useState('');
+  const [manualNatBypass, setManualNatBypass] = useState(false);
+  const [manualProtocol, setManualProtocol] = useState('');
+  const [manualComponent, setManualComponent] = useState('');
+  const [manualHasWeakPwd, setManualHasWeakPwd] = useState(false);
+  const [manualWeakPwdNote, setManualWeakPwdNote] = useState('');
+  const [manualSubmitAttempted, setManualSubmitAttempted] = useState(false);
+  const [manualFormError, setManualFormError] = useState<string | null>(null);
+
+  const selectedManualAsset = useMemo(
+    () => assetList.find((a) => a.id === manualAssetId) ?? null,
+    [assetList, manualAssetId]
+  );
+
+  const selectedManualBundle = useMemo(
+    () =>
+      selectedManualAsset
+        ? buildAssetDetailBundle(selectedManualAsset, vulnRecords, assetVulns)
+        : null,
+    [selectedManualAsset, vulnRecords, assetVulns]
+  );
+
+  const selectedManualPort = useMemo(() => {
+    if (!selectedManualBundle || !manualPortKey) return null;
+    return (
+      selectedManualBundle.ports.find((p) => `${p.port}:${p.protocol}` === manualPortKey) ?? null
+    );
+  }, [selectedManualBundle, manualPortKey]);
+
+  const manualAssetOptions = useMemo(
+    () =>
+      assetList.map((a) => ({
+        value: a.id,
+        label: a.ip,
+        hint: `${a.name} · ${a.ports.length} 个端口`,
+      })),
+    [assetList]
+  );
+
+  const manualPortOptions = useMemo(() => {
+    if (!selectedManualBundle) return [];
+    return selectedManualBundle.ports.map((p) => ({
+      value: `${p.port}:${p.protocol}`,
+      label: `:${p.port} (${p.service})`,
+      hint: `${p.protocol} · ${p.exposure} · ${p.isAlive ? '存活' : '失活'}`,
+    }));
+  }, [selectedManualBundle]);
 
   const selectedAsset = useMemo(
     () => assets.find((a) => a.id === selectedAssetId) || null,
@@ -855,7 +925,214 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
     setSelectedAssetId(null);
     setEasmDrawerOpen(false);
     setPentestModalOpen(false);
+    setManualAddModalOpen(false);
     setEasmTasksDrawerOpen(true);
+  };
+
+  const applyManualPortDefaults = (
+    assetObj: (typeof assetList)[number] | null,
+    portKey: string
+  ) => {
+    if (!assetObj) {
+      setManualProtocol('');
+      setManualComponent('');
+      return;
+    }
+    const bundle = buildAssetDetailBundle(assetObj, vulnRecords, assetVulns);
+    const matched = bundle.ports.find((p) => `${p.port}:${p.protocol}` === portKey);
+    if (matched) {
+      setManualProtocol(`${matched.protocol} / ${matched.service.toUpperCase()}`);
+      setManualComponent(matched.version);
+    } else {
+      setManualProtocol('');
+      setManualComponent('');
+    }
+  };
+
+  const openManualAddModal = () => {
+    setDiscoveryMenuOpen(false);
+    setSelectedAssetId(null);
+    setEasmDrawerOpen(false);
+    setEasmTasksDrawerOpen(false);
+    setAllTasksDrawerOpen(false);
+    setPentestModalOpen(false);
+
+    const defaultAsset = assetList.find((a) => a.ports.length > 0) ?? assetList[0] ?? null;
+    const defaultBundle = defaultAsset
+      ? buildAssetDetailBundle(defaultAsset, vulnRecords, assetVulns)
+      : null;
+    const firstPort = defaultBundle?.ports[0] ?? null;
+    const firstPortKey = firstPort ? `${firstPort.port}:${firstPort.protocol}` : '';
+
+    setManualAssetId(defaultAsset?.id ?? '');
+    setManualPortKey(firstPortKey);
+    setManualProtocol(
+      firstPort ? `${firstPort.protocol} / ${firstPort.service.toUpperCase()}` : ''
+    );
+    setManualComponent(firstPort ? firstPort.version : '');
+    setManualExternalIp('');
+    setManualExternalPort('');
+    setManualNatBypass(false);
+    setManualHasWeakPwd(false);
+    setManualWeakPwdNote('');
+    setManualSubmitAttempted(false);
+    setManualFormError(null);
+    setManualAddModalOpen(true);
+  };
+
+  const handleManualAssetChange = (nextAssetId: string) => {
+    setManualAssetId(nextAssetId);
+    setManualFormError(null);
+    const nextAsset = assetList.find((a) => a.id === nextAssetId) ?? null;
+    if (!nextAsset || nextAsset.ports.length === 0) {
+      setManualPortKey('');
+      setManualProtocol('');
+      setManualComponent('');
+      return;
+    }
+    const nextBundle = buildAssetDetailBundle(nextAsset, vulnRecords, assetVulns);
+    const firstPort = nextBundle.ports[0];
+    const nextPortKey = firstPort ? `${firstPort.port}:${firstPort.protocol}` : '';
+    setManualPortKey(nextPortKey);
+    applyManualPortDefaults(nextAsset, nextPortKey);
+  };
+
+  const handleManualPortChange = (nextPortKey: string) => {
+    setManualPortKey(nextPortKey);
+    setManualFormError(null);
+    applyManualPortDefaults(selectedManualAsset, nextPortKey);
+  };
+
+  const handleSubmitManualExposure = () => {
+    setManualSubmitAttempted(true);
+    setManualFormError(null);
+
+    if (!selectedManualAsset) {
+      setManualFormError('请选择已有的资产 IP');
+      return;
+    }
+    if (!selectedManualPort) {
+      setManualFormError('请选择该资产下已有的端口作为内网端口');
+      return;
+    }
+
+    const extIp = manualExternalIp.trim();
+    const extPortRaw = manualExternalPort.trim();
+    const hasExtIp = Boolean(extIp);
+    const hasExtPort = Boolean(extPortRaw);
+
+    if (hasExtIp !== hasExtPort) {
+      setManualFormError('公网 IP 与公网端口需同时填写，或均留空仅录入内网端口暴露');
+      return;
+    }
+    if (hasExtIp && !isValidIpv4Address(extIp)) {
+      setManualFormError('公网 IP 格式无效，请输入合法的 IPv4 地址');
+      return;
+    }
+    let parsedExtPort: number | undefined;
+    if (hasExtPort) {
+      const n = Number(extPortRaw);
+      if (!/^\d+$/.test(extPortRaw) || n < 1 || n > 65535) {
+        setManualFormError('公网端口需为 1–65535 之间的整数');
+        return;
+      }
+      parsedExtPort = n;
+    }
+
+    const duplicate = assets.some((row) => {
+      if (
+        row.internalIp !== selectedManualAsset.ip ||
+        row.internalPort !== selectedManualPort.port
+      ) {
+        return false;
+      }
+      if (!hasExtIp && !hasPublicEndpoint(row)) return true;
+      return row.externalIp === extIp && row.externalPort === parsedExtPort;
+    });
+
+    if (duplicate) {
+      setManualFormError('该资产 IP 与内网端口的暴露映射已存在，请勿重复添加');
+      return;
+    }
+
+    const componentText = manualComponent.trim() || selectedManualPort.version;
+    const protocolText =
+      manualProtocol.trim() ||
+      `${selectedManualPort.protocol} / ${selectedManualPort.service.toUpperCase()}`;
+
+    const mappedVulns: ExposureVulnDetail[] = selectedManualPort.vulnerabilities.map((v) => ({
+      cve: v.cveId,
+      title: v.title,
+      cvss: v.cvss ?? (v.level === 'key-vuln' ? 9.2 : v.level === 'urgent' ? 8.3 : v.level === 'high' ? 7.4 : 5.5),
+      severity: v.level,
+      component: componentText,
+      fixAdvice: `收敛 :${selectedManualPort.port} 外部访问面并修复 ${v.cveId}`,
+    }));
+
+    const isHighRiskPort =
+      HIGH_RISK_EXPOSURE_PORTS.has(selectedManualPort.port) ||
+      selectedManualPort.vulnerabilities.some(
+        (v) => v.level === 'key-vuln' || v.level === 'urgent'
+      );
+
+    const topVuln = getTopVuln(mappedVulns);
+    const derivedSeverity: VulnLevel = topVuln
+      ? topVuln.severity
+      : isHighRiskPort
+      ? 'high'
+      : 'low';
+
+    const newRecord: ExposureAssetRecord = {
+      id: `EXP-M-${Date.now().toString().slice(-4)}`,
+      ...(hasExtIp && parsedExtPort
+        ? {
+            externalIp: extIp,
+            externalPort: parsedExtPort,
+            natBypass: manualNatBypass || parsedExtPort !== selectedManualPort.port,
+          }
+        : {}),
+      internalIp: selectedManualAsset.ip,
+      internalPort: selectedManualPort.port,
+      assetName: selectedManualAsset.name,
+      protocol: protocolText,
+      component: componentText,
+      isHighRiskPort,
+      highRiskPortReason: isHighRiskPort
+        ? `手动登记高危服务端口 :${selectedManualPort.port}（${selectedManualPort.service}）暴露风险`
+        : undefined,
+      isHighRiskComponent: mappedVulns.some(
+        (v) => v.severity === 'key-vuln' || v.severity === 'urgent' || v.severity === 'high'
+      ),
+      hasWeakPassword: manualHasWeakPwd,
+      weakPasswordVulnName: manualHasWeakPwd
+        ? `${selectedManualPort.service} 人工排查弱口令风险`
+        : undefined,
+      weakPasswordNote: manualHasWeakPwd
+        ? manualWeakPwdNote.trim() || '手动新增暴露面时同步标记存在弱口令风险，建议立即改密并收敛。'
+        : undefined,
+      source: 'manual',
+      discoveredAt: '刚刚',
+      discoveredHoursAgo: 0,
+      severity: derivedSeverity,
+      priorityBoosted: derivedSeverity === 'key-vuln' || derivedSeverity === 'urgent',
+      remediationStatus: 'pending',
+      pentestStatus: 'idle',
+      vulns: mappedVulns,
+      dispatchLogs: [],
+    };
+
+    setAssets((prev) => [newRecord, ...prev]);
+    setManualAddModalOpen(false);
+    setPage(1);
+    pushToast(
+      'success',
+      '已手动添加暴露面',
+      `${
+        hasExtIp && parsedExtPort
+          ? `${extIp}:${parsedExtPort} → ${newRecord.internalIp}:${newRecord.internalPort}`
+          : `${newRecord.internalIp}:${newRecord.internalPort}`
+      } · 来源：手动新增`
+    );
   };
 
   const runEasmTaskLifecycle = (taskId: string, ipRange: string, probeTag: string) => {
@@ -1382,7 +1659,12 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
     [scanTasks, easmTaskFilter]
   );
   const hasOverlayOpen =
-    Boolean(selectedAsset) || easmDrawerOpen || easmTasksDrawerOpen || allTasksDrawerOpen || pentestModalOpen;
+    Boolean(selectedAsset) ||
+    easmDrawerOpen ||
+    easmTasksDrawerOpen ||
+    allTasksDrawerOpen ||
+    pentestModalOpen ||
+    manualAddModalOpen;
 
   return (
     <div className="flex min-w-0 flex-col gap-4 lg:min-h-0 lg:flex-1 lg:overflow-hidden">
@@ -1392,6 +1674,13 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
         subtitle="外部可达资产发现、双向 NAT 补盲与风险闭环处置"
         actions={
           <div className="flex items-center gap-2">
+            <AegisButton
+              variant="default"
+              leftIcon={<Plus className="w-3.5 h-3.5" />}
+              onClick={openManualAddModal}
+            >
+              手动添加暴露面
+            </AegisButton>
             <div className="relative" ref={discoveryMenuRef}>
               <AegisButton
                 variant="primary"
@@ -1863,6 +2152,7 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
                   { value: 'passive', label: '被动流量' },
                   { value: 'easm', label: 'EASM 扫描' },
                   { value: 'merged', label: '去重合并' },
+                  { value: 'manual', label: '手动新增' },
                 ]}
               />
             </div>
@@ -2107,7 +2397,11 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
                     ) : (
                       <div
                         className="min-w-0 whitespace-nowrap"
-                        title="被动流量仅观测内网侧暴露，无公网出口 IP 信息"
+                        title={
+                          r.source === 'manual'
+                            ? '手动录入内网端口暴露，暂未填写公网入口 IP'
+                            : '被动流量仅观测内网侧暴露，无公网出口 IP 信息'
+                        }
                       >
                         <div className="leading-5 font-mono text-xs font-semibold tabular-nums">
                           <span className="text-slate-900 dark:text-white">{r.internalIp}</span>
@@ -2163,6 +2457,8 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
                         title={
                           r.natBypass
                             ? `${r.discoveredAt} · 双向 NAT 穿透`
+                            : r.source === 'manual'
+                            ? `${r.discoveredAt} · 人工手动新增`
                             : r.source === 'passive'
                             ? `${r.discoveredAt} · 仅内网被动流量识别（无公网 IP）`
                             : r.discoveredAt
@@ -2176,6 +2472,13 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
                               ·
                             </span>
                             <span className="text-slate-500 dark:text-slate-400">NAT</span>
+                          </>
+                        ) : r.source === 'manual' ? (
+                          <>
+                            <span className="mx-1 text-slate-300 dark:text-slate-600" aria-hidden="true">
+                              ·
+                            </span>
+                            <span className="text-slate-400 dark:text-slate-500">人工录入</span>
                           </>
                         ) : r.source === 'passive' ? (
                           <>
@@ -2974,7 +3277,9 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
               value: a.id,
               label: hasPublicEndpoint(a)
                 ? `${a.externalIp}:${a.externalPort} → ${a.internalIp}:${a.internalPort}`
-                : `${a.internalIp}:${a.internalPort}（被动流量 · 无公网 IP）`,
+                : `${a.internalIp}:${a.internalPort}（${
+                    a.source === 'manual' ? '手动新增' : '被动流量'
+                  } · 无公网 IP）`,
               hint: a.component,
             }))}
           />
@@ -3125,7 +3430,7 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
                         </button>
                       ) : (
                         <div className="mt-0.5 text-[13px] font-medium text-slate-400 dark:text-slate-500">
-                          未获取（被动流量）
+                          {selectedAsset.source === 'manual' ? '未填写（手动录入）' : '未获取（被动流量）'}
                         </div>
                       )}
                     </div>
@@ -3145,7 +3450,9 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
                         {selectedAsset.remediationStatus === 'block-enforced'
                           ? '入向已阻断'
                           : !hasPublicEndpoint(selectedAsset)
-                          ? '被动流量识别'
+                          ? selectedAsset.source === 'manual'
+                            ? '手动录入暴露'
+                            : '被动流量识别'
                           : selectedAsset.natBypass
                           ? 'NAT 穿透暴露'
                           : '公网直连暴露'}
@@ -3187,7 +3494,9 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
                             ? `已拦截 · ${selectedAsset.probeTag}`
                             : '已切断外部访问路径'
                           : !hasPublicEndpoint(selectedAsset)
-                          ? '仅监测内网暴露 · 可用 EASM 补全'
+                          ? selectedAsset.source === 'manual'
+                            ? '人工标记内网暴露 · 无公网入口'
+                            : '仅监测内网暴露 · 可用 EASM 补全'
                           : selectedAsset.natBypass
                           ? selectedAsset.probeTag
                             ? `探针 ${selectedAsset.probeTag}`
@@ -4245,6 +4554,203 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
           </div>,
           document.body,
         )}
+
+      {/* MODAL: 手动添加暴露面（仅限从已有资产 IP 与已有端口中选择） */}
+      <AegisModal
+        open={manualAddModalOpen}
+        onClose={() => setManualAddModalOpen(false)}
+        size="wide"
+        title="手动添加暴露面"
+        subtitle="仅支持选择资产台账中已登记的资产 IP 及该资产下已存在的端口作为内网端口"
+        icon={<Plus className="w-4 h-4 text-violet-600 dark:text-violet-300" />}
+        footerLeft={
+          <span className="text-[11px] text-slate-400 dark:text-slate-500">
+            来源将标记为「手动新增」
+          </span>
+        }
+        footer={
+          <>
+            <AegisButton variant="default" onClick={() => setManualAddModalOpen(false)}>
+              取消
+            </AegisButton>
+            <AegisButton
+              variant="primary"
+              leftIcon={<Plus className="w-3.5 h-3.5" />}
+              disabled={!selectedManualAsset || !selectedManualPort}
+              onClick={handleSubmitManualExposure}
+            >
+              确认添加
+            </AegisButton>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          {manualFormError && (
+            <div className="rounded-xl border border-rose-200/90 dark:border-rose-500/30 bg-rose-50/85 dark:bg-rose-500/10 px-3.5 py-2.5 flex items-center gap-2 text-xs text-rose-700 dark:text-rose-300">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>{manualFormError}</span>
+            </div>
+          )}
+
+          {/* 必选：已有资产 IP + 已有内网端口 */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <AegisSelect
+              required
+              label="资产 IP（仅限已有资产）"
+              variant="searchable"
+              placeholder="搜索并选择已有资产 IP..."
+              value={manualAssetId}
+              onChange={handleManualAssetChange}
+              options={manualAssetOptions}
+              status={manualSubmitAttempted && !selectedManualAsset ? 'error' : 'default'}
+              helperText={
+                manualSubmitAttempted && !selectedManualAsset
+                  ? '请选择已有的资产 IP'
+                  : selectedManualAsset
+                  ? `${selectedManualAsset.name} · ${selectedManualAsset.systemName || selectedManualAsset.subnet}`
+                  : undefined
+              }
+            />
+
+            <AegisSelect
+              required
+              label="内网端口（仅限该资产已有端口）"
+              variant="searchable"
+              placeholder={
+                selectedManualAsset
+                  ? manualPortOptions.length > 0
+                    ? '选择该资产已有端口...'
+                    : '该资产暂无可用端口'
+                  : '请先选择资产 IP'
+              }
+              disabled={!selectedManualAsset || manualPortOptions.length === 0}
+              value={manualPortKey}
+              onChange={handleManualPortChange}
+              options={manualPortOptions}
+              status={
+                (manualSubmitAttempted && !selectedManualPort) ||
+                (selectedManualAsset && manualPortOptions.length === 0)
+                  ? 'error'
+                  : 'default'
+              }
+              helperText={
+                selectedManualAsset && manualPortOptions.length === 0
+                  ? '当前资产暂未登记开放端口，请先在资产台账补充端口'
+                  : selectedManualPort
+                  ? `${selectedManualPort.serviceType} · ${selectedManualPort.convergenceStatus} · 关联 ${selectedManualPort.vulnerabilities.length} 个漏洞`
+                  : undefined
+              }
+            />
+          </div>
+
+          {/* 选定资产端口后的联动摘要 */}
+          {selectedManualAsset && selectedManualPort && (
+            <div className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/75 dark:bg-white/[0.025] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                  {selectedManualAsset.ip}:{selectedManualPort.port}
+                </span>
+                <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
+                  ·
+                </span>
+                <span className="text-slate-600 dark:text-slate-300 truncate">
+                  {selectedManualAsset.name}
+                </span>
+                <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
+                  ·
+                </span>
+                <span className="text-slate-500 dark:text-slate-400">
+                  {selectedManualPort.exposure}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums shrink-0">
+                <span
+                  className={
+                    selectedManualPort.vulnerabilities.length > 0
+                      ? 'text-rose-600 dark:text-rose-400 font-medium'
+                      : 'text-slate-400'
+                  }
+                >
+                  自动带入 {selectedManualPort.vulnerabilities.length} 个漏洞
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* 选填：公网映射入口 */}
+          <div className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                公网映射入口（选填）
+              </span>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                留空则仅登记内网侧暴露
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <AegisInput
+                label="公网 IP"
+                placeholder="例如 203.0.113.88"
+                value={manualExternalIp}
+                onChange={(e) => {
+                  setManualExternalIp(e.target.value);
+                  setManualFormError(null);
+                }}
+              />
+              <AegisInput
+                label="公网端口"
+                placeholder="1–65535，例如 443"
+                value={manualExternalPort}
+                onChange={(e) => {
+                  setManualExternalPort(e.target.value.replace(/[^\d]/g, ''));
+                  setManualFormError(null);
+                }}
+              />
+            </div>
+
+            {(manualExternalIp.trim() || manualExternalPort.trim()) && (
+              <AegisCheckbox
+                checked={manualNatBypass}
+                onChange={setManualNatBypass}
+                label="存在双向 NAT / 端口转发映射"
+              />
+            )}
+          </div>
+
+          {/* 协议与组件信息（默认带入所选端口指纹） */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <AegisInput
+              label="通信协议"
+              placeholder="例如 TCP / REDIS"
+              value={manualProtocol}
+              onChange={(e) => setManualProtocol(e.target.value)}
+            />
+            <AegisInput
+              label="服务组件 / 版本"
+              placeholder="例如 Redis 7.2.4"
+              value={manualComponent}
+              onChange={(e) => setManualComponent(e.target.value)}
+            />
+          </div>
+
+          {/* 弱口令人工标记（可选） */}
+          <div className="space-y-2">
+            <AegisCheckbox
+              checked={manualHasWeakPwd}
+              onChange={setManualHasWeakPwd}
+              label="同时标记存在弱口令风险"
+            />
+            {manualHasWeakPwd && (
+              <AegisInput
+                placeholder="弱口令说明（可选），如：默认管理口令未修改"
+                value={manualWeakPwdNote}
+                onChange={(e) => setManualWeakPwdNote(e.target.value)}
+              />
+            )}
+          </div>
+        </div>
+      </AegisModal>
 
       <AegisToastViewport
         toasts={toasts}

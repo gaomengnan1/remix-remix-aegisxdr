@@ -1,6 +1,6 @@
 import type { VulnLevel } from '../components/common/SecurityPrimitives';
 
-export type DiscoverySource = 'passive' | 'easm' | 'merged';
+export type DiscoverySource = 'passive' | 'easm' | 'merged' | 'manual';
 export type RemediationActionType = 'vuln-ticket' | 'monitor-dispatched' | 'block-enforced';
 export type RemediationStatus = 'pending' | RemediationActionType | 'pentest-verified';
 

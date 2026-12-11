@@ -10,6 +10,7 @@ import {
 } from '../data/vulnIntel';
 import { INITIAL_SCAN_TASKS, INITIAL_VULNERABILITIES } from '../data/vulnerabilities';
 import { ASSET_VULNS } from '../data/mockSecurityData';
+import { ExposureAssetRecord, INITIAL_EXPOSURE_ASSETS } from '../data/exposureAssets';
 import {
   ASSET_LIST_RECORDS,
   AssetCategory,
@@ -214,6 +215,8 @@ interface RiskDiscoveryContextValue {
 
   vulnRecords: VulnerabilityRecord[];
   assetVulns: AssetVulnRecord[];
+  exposureAssets: ExposureAssetRecord[];
+  setExposureAssets: React.Dispatch<React.SetStateAction<ExposureAssetRecord[]>>;
   ingestVulnsFromIntel: (records: VulnerabilityRecord[]) => IngestVulnsResult;
   updateAssetVulnPatchStatus: (id: string, nextStatus: AssetVulnRecord['patchStatus']) => void;
   updateVulnStatus: (ids: string[], nextStatus: AssetVulnEditStatus) => void;
@@ -317,6 +320,8 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
 
   const [vulnRecords, setVulnRecords] = useState<VulnerabilityRecord[]>(INITIAL_VULNERABILITIES);
   const [assetVulns, setAssetVulns] = useState<AssetVulnRecord[]>(ASSET_VULNS);
+  const [exposureAssets, setExposureAssets] =
+    useState<ExposureAssetRecord[]>(INITIAL_EXPOSURE_ASSETS);
 
   // 学习期与自动范围状态（初始即进入学习期，只有手动结束才结束，不设到期日）
   const [assetList, setAssetList] = useState<AssetListRecord[]>(ASSET_LIST_RECORDS);
@@ -1594,6 +1599,8 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
         setPendingVerifyVulns,
         vulnRecords,
         assetVulns,
+        exposureAssets,
+        setExposureAssets,
         ingestVulnsFromIntel,
         updateAssetVulnPatchStatus,
         updateVulnStatus,
