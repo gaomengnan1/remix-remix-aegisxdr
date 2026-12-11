@@ -221,6 +221,7 @@ export function AssetListView() {
     vulnRecords,
     assetVulns,
     exposureAssets,
+    setExposureAssets,
     baselineRelations,
     learningPhase,
     deleteAssetRecord,
@@ -1705,6 +1706,16 @@ export function AssetListView() {
         onRunZombieVerify={handleRunZombieVerify}
         onCopyIp={(ip) => handleCopy(ip, '资产 IP')}
         onOpenDeployAgent={() => setDeployAgentOpen(true)}
+        onAddExposure={(record) => {
+          setExposureAssets((prev) => [record, ...prev]);
+          pushToast(
+            'success',
+            '已手动添加暴露面',
+            record.externalIp && record.externalPort
+              ? `${record.externalIp}:${record.externalPort} → ${record.internalIp}:${record.internalPort}`
+              : `${record.internalIp}:${record.internalPort} · 来源：手动新增`
+          );
+        }}
       />
 
       <DeployAgentModal

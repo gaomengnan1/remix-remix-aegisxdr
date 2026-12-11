@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowDownToLine,
   ArrowUpFromLine,
   Ban,
@@ -47,7 +48,7 @@ import type {
 import type {
   DiscoverySource,
   ExposureAssetRecord,
-  RemediationStatus,
+  ExposureVulnDetail,
 } from '../../data/exposureAssets';
 import {
   AssetCategory,
@@ -62,7 +63,13 @@ import type { ZombieSyncCacheEntry, ZombieVerifyConclusion } from '../../context
 import type { VulnerabilityRecord } from '../../types/aegis';
 import type { AssetVulnRecord } from '../../types/navigation';
 import type { VulnLevel } from '../common/SecurityPrimitives';
-import { AegisButton, AegisInput, AegisPagination } from '../ui';
+import {
+  AegisButton,
+  AegisCheckbox,
+  AegisInput,
+  AegisModal,
+  AegisPagination,
+} from '../ui';
 import { normalizePolicySource } from './microSegPolicies';
 import { ZombieStatusBadge } from './ZombieStatusBadge';
 
@@ -95,6 +102,7 @@ interface AssetDetailDrawerProps {
   onRunZombieVerify: (asset: AssetListRecord, conclusion: ZombieVerifyConclusion) => void;
   onCopyIp: (ip: string) => void;
   onOpenDeployAgent?: () => void;
+  onAddExposure?: (record: ExposureAssetRecord) => void;
 }
 
 const CATEGORY_ICON_MAP: Record<AssetCategory, React.ReactNode> = {
@@ -156,41 +164,23 @@ const EXPOSURE_SOURCE_META: Record<
   },
 };
 
-const EXPOSURE_REMEDIATION_META: Record<
-  RemediationStatus,
-  { label: string; badgeClass: string; dotClass: string }
-> = {
-  pending: {
-    label: '待处置',
-    dotClass: 'bg-amber-500',
-    badgeClass:
-      'bg-amber-500/10 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
-  },
-  'vuln-ticket': {
-    label: '已转工单',
-    dotClass: 'bg-sky-500',
-    badgeClass:
-      'bg-sky-500/10 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
-  },
-  'monitor-dispatched': {
-    label: '监控中',
-    dotClass: 'bg-violet-500',
-    badgeClass:
-      'bg-violet-500/10 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
-  },
-  'block-enforced': {
-    label: '已阻断',
-    dotClass: 'bg-emerald-500',
-    badgeClass:
-      'bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
-  },
-  'pentest-verified': {
-    label: '已验证',
-    dotClass: 'bg-teal-500',
-    badgeClass:
-      'bg-teal-500/10 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300',
-  },
+const HIGH_RISK_EXPOSURE_PORTS = new Set([
+  21, 22, 23, 445, 1433, 1521, 2375, 3306, 3389, 5432, 6379, 8080, 9000, 9200, 27017,
+]);
+
+const VULN_LEVEL_RANK: Record<VulnLevel, number> = {
+  'key-vuln': 5,
+  urgent: 4,
+  high: 3,
+  medium: 2,
+  low: 1,
 };
+
+function isValidIpv4Address(raw: string): boolean {
+  const ipv4Regex =
+    /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+  return ipv4Regex.test(raw.trim());
+}
 
 function VulnLevelSignalBadge({ level }: { level: VulnLevel }) {
   const map: Record<
@@ -440,8 +430,7 @@ function ExposureRecordsTable({
               <th className="py-2.5 px-4 whitespace-nowrap">来源</th>
               <th className="py-2.5 px-4 whitespace-nowrap">组件 / 协议</th>
               <th className="py-2.5 px-4 whitespace-nowrap">风险命中</th>
-              <th className="py-2.5 px-4 whitespace-nowrap">发现时间</th>
-              <th className="py-2.5 px-5 whitespace-nowrap text-right">闭环状态</th>
+              <th className="py-2.5 px-5 whitespace-nowrap text-right">发现时间</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200/60 dark:divide-white/[0.06] text-[13px]">
@@ -451,7 +440,6 @@ function ExposureRecordsTable({
                 Boolean(exp.externalIp) &&
                 typeof exp.externalPort === 'number';
               const sourceMeta = EXPOSURE_SOURCE_META[exp.source];
-              const remMeta = EXPOSURE_REMEDIATION_META[exp.remediationStatus];
               const isUnmapped = Boolean(unmappedIds?.has(exp.id));
 
               const hits: Array<{ label: string; cls: string }> = [];
@@ -537,16 +525,8 @@ function ExposureRecordsTable({
                       <span className="text-slate-400 dark:text-slate-500">未命中</span>
                     )}
                   </td>
-                  <td className="py-3 px-4 whitespace-nowrap font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                  <td className="py-3 px-5 whitespace-nowrap font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums text-right">
                     {exp.discoveredAt}
-                  </td>
-                  <td className="py-3 px-5 whitespace-nowrap text-right">
-                    <span
-                      className={`inline-flex items-center gap-1.5 h-[22px] px-2 rounded-md text-[11px] font-medium whitespace-nowrap ${remMeta.badgeClass}`}
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${remMeta.dotClass}`} />
-                      {remMeta.label}
-                    </span>
                   </td>
                 </tr>
               );
@@ -580,6 +560,7 @@ export function AssetDetailDrawer({
   onRunZombieVerify,
   onCopyIp,
   onOpenDeployAgent,
+  onAddExposure,
 }: AssetDetailDrawerProps) {
   const prefersReducedMotion = useReducedMotion();
   const moduleBodyRef = useRef<HTMLDivElement>(null);
@@ -605,10 +586,30 @@ export function AssetDetailDrawer({
   const [pendingManualPolicy, setPendingManualPolicy] = useState<ManualPolicyDraft | null>(null);
   const [policyNotice, setPolicyNotice] = useState<{ text: string; success: boolean } | null>(null);
 
+  const [localAddedExposures, setLocalAddedExposures] = useState<ExposureAssetRecord[]>([]);
+  const [manualExposureModalOpen, setManualExposureModalOpen] = useState(false);
+  const [manualExtIp, setManualExtIp] = useState('');
+  const [manualExtPort, setManualExtPort] = useState('');
+  const [manualNatBypass, setManualNatBypass] = useState(false);
+  const [manualProtocol, setManualProtocol] = useState('');
+  const [manualComponent, setManualComponent] = useState('');
+  const [manualHasWeakPwd, setManualHasWeakPwd] = useState(false);
+  const [manualWeakPwdNote, setManualWeakPwdNote] = useState('');
+  const [manualExposureError, setManualExposureError] = useState<string | null>(null);
+  const [exposureNotice, setExposureNotice] = useState<string | null>(null);
+
+  const effectiveExposureAssets = useMemo(
+    () =>
+      localAddedExposures.length > 0
+        ? [...localAddedExposures, ...exposureAssets]
+        : exposureAssets,
+    [localAddedExposures, exposureAssets]
+  );
+
   const baseBundle = useMemo(() => {
     if (!asset) return null;
-    return buildAssetDetailBundle(asset, vulnRecords, assetVulns, exposureAssets);
-  }, [asset, vulnRecords, assetVulns, exposureAssets]);
+    return buildAssetDetailBundle(asset, vulnRecords, assetVulns, effectiveExposureAssets);
+  }, [asset, vulnRecords, assetVulns, effectiveExposureAssets]);
 
   const bundle = useMemo(() => {
     if (!asset || !baseBundle) return null;
@@ -684,6 +685,9 @@ export function AssetDetailDrawer({
       setManualAction('allow');
       setManualSourceError('');
       setPolicyNotice(null);
+      setManualExposureModalOpen(false);
+      setManualExposureError(null);
+      setExposureNotice(null);
       return;
     }
     setBasicInfoExpanded(false);
@@ -699,6 +703,9 @@ export function AssetDetailDrawer({
     setManualAction('allow');
     setManualSourceError('');
     setPolicyNotice(null);
+    setManualExposureModalOpen(false);
+    setManualExposureError(null);
+    setExposureNotice(null);
   }, [asset?.id]);
 
   useEffect(() => {
@@ -711,6 +718,9 @@ export function AssetDetailDrawer({
     setManualAction('allow');
     setManualSourceError('');
     setPolicyNotice(null);
+    setManualExposureModalOpen(false);
+    setManualExposureError(null);
+    setExposureNotice(null);
   }, [selectedPortKey]);
 
   useEffect(() => {
@@ -875,6 +885,160 @@ export function AssetDetailDrawer({
           : '已手动下发 1 条入站策略',
       success: true,
     });
+  };
+
+  const handleOpenManualExposureModal = () => {
+    if (!activePort) return;
+    setManualExtIp('');
+    setManualExtPort('');
+    setManualNatBypass(false);
+    setManualProtocol(`${activePort.protocol} / ${activePort.service.toUpperCase()}`);
+    setManualComponent(activePort.version);
+    setManualHasWeakPwd(false);
+    setManualWeakPwdNote('');
+    setManualExposureError(null);
+    setManualExposureModalOpen(true);
+  };
+
+  const handleSubmitManualExposure = (event?: React.FormEvent) => {
+    if (event) event.preventDefault();
+    if (!asset || !activePort || !bundle) return;
+    setManualExposureError(null);
+
+    const extIp = manualExtIp.trim();
+    const extPortRaw = manualExtPort.trim();
+    const hasExtIp = Boolean(extIp);
+    const hasExtPort = Boolean(extPortRaw);
+
+    if (hasExtIp !== hasExtPort) {
+      setManualExposureError('公网 IP 与公网端口需同时填写，或均留空仅录入内网端口暴露');
+      return;
+    }
+    if (hasExtIp && !isValidIpv4Address(extIp)) {
+      setManualExposureError('公网 IP 格式无效，请输入合法的 IPv4 地址');
+      return;
+    }
+
+    let parsedExtPort: number | undefined;
+    if (hasExtPort) {
+      const n = Number(extPortRaw);
+      if (!/^\d+$/.test(extPortRaw) || n < 1 || n > 65535) {
+        setManualExposureError('公网端口需为 1–65535 之间的整数');
+        return;
+      }
+      parsedExtPort = n;
+    }
+
+    const duplicate = bundle.exposures.some((row) => {
+      if (row.internalIp !== asset.ip || row.internalPort !== activePort.port) {
+        return false;
+      }
+      const rowHasPublic =
+        row.source !== 'passive' &&
+        Boolean(row.externalIp) &&
+        typeof row.externalPort === 'number';
+      if (!hasExtIp && !rowHasPublic) return true;
+      return row.externalIp === extIp && row.externalPort === parsedExtPort;
+    });
+
+    if (duplicate) {
+      setManualExposureError('当前端口的该暴露映射已存在，请勿重复添加');
+      return;
+    }
+
+    const componentText = manualComponent.trim() || activePort.version;
+    const protocolText =
+      manualProtocol.trim() ||
+      `${activePort.protocol} / ${activePort.service.toUpperCase()}`;
+
+    const mappedVulns: ExposureVulnDetail[] = activePort.vulnerabilities.map((v) => ({
+      cve: v.cveId,
+      title: v.title,
+      cvss:
+        v.cvss ??
+        (v.level === 'key-vuln'
+          ? 9.2
+          : v.level === 'urgent'
+          ? 8.3
+          : v.level === 'high'
+          ? 7.4
+          : 5.5),
+      severity: v.level,
+      component: componentText,
+      fixAdvice: `收敛 :${activePort.port} 外部访问面并修复 ${v.cveId}`,
+    }));
+
+    const isHighRiskPort =
+      HIGH_RISK_EXPOSURE_PORTS.has(activePort.port) ||
+      activePort.vulnerabilities.some(
+        (v) => v.level === 'key-vuln' || v.level === 'urgent'
+      );
+
+    const topVuln =
+      mappedVulns.length > 0
+        ? [...mappedVulns].sort(
+            (a, b) =>
+              VULN_LEVEL_RANK[b.severity] - VULN_LEVEL_RANK[a.severity] || b.cvss - a.cvss
+          )[0]
+        : null;
+    const derivedSeverity: VulnLevel = topVuln
+      ? topVuln.severity
+      : isHighRiskPort
+      ? 'high'
+      : 'low';
+
+    const newRecord: ExposureAssetRecord = {
+      id: `EXP-M-${Date.now().toString().slice(-5)}`,
+      ...(hasExtIp && parsedExtPort
+        ? {
+            externalIp: extIp,
+            externalPort: parsedExtPort,
+            natBypass: manualNatBypass || parsedExtPort !== activePort.port,
+          }
+        : {}),
+      internalIp: asset.ip,
+      internalPort: activePort.port,
+      assetName: asset.name,
+      protocol: protocolText,
+      component: componentText,
+      isHighRiskPort,
+      highRiskPortReason: isHighRiskPort
+        ? `手动登记高危服务端口 :${activePort.port}（${activePort.service}）暴露风险`
+        : undefined,
+      isHighRiskComponent: mappedVulns.some(
+        (v) =>
+          v.severity === 'key-vuln' || v.severity === 'urgent' || v.severity === 'high'
+      ),
+      hasWeakPassword: manualHasWeakPwd,
+      weakPasswordVulnName: manualHasWeakPwd
+        ? `${activePort.service} 人工排查弱口令风险`
+        : undefined,
+      weakPasswordNote: manualHasWeakPwd
+        ? manualWeakPwdNote.trim() ||
+          '手动新增暴露面时同步标记存在弱口令风险，建议立即改密并收敛。'
+        : undefined,
+      source: 'manual',
+      discoveredAt: '刚刚',
+      discoveredHoursAgo: 0,
+      severity: derivedSeverity,
+      priorityBoosted: derivedSeverity === 'key-vuln' || derivedSeverity === 'urgent',
+      remediationStatus: 'pending',
+      pentestStatus: 'idle',
+      vulns: mappedVulns,
+      dispatchLogs: [],
+    };
+
+    if (onAddExposure) {
+      onAddExposure(newRecord);
+    } else {
+      setLocalAddedExposures((prev) => [newRecord, ...prev]);
+    }
+    setManualExposureModalOpen(false);
+    setExposureNotice(
+      hasExtIp && parsedExtPort
+        ? `已手动添加暴露面：${extIp}:${parsedExtPort} → ${asset.ip}:${activePort.port}`
+        : `已手动添加内网暴露面：${asset.ip}:${activePort.port}`
+    );
   };
 
   const drawerContent = (
@@ -1873,24 +2037,75 @@ export function AssetDetailDrawer({
                         ? [...activePort.exposures, ...bundle.unmappedExposures]
                         : bundle.exposures;
                       const unmappedIdSet = new Set(bundle.unmappedExposures.map((e) => e.id));
-                      return exposureRows.length === 0 ? (
-                        <div className="py-14 px-6 flex flex-col items-center justify-center text-center">
-                          <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-white/[0.04] flex items-center justify-center mb-2.5">
-                            <Radar className="w-5 h-5 text-slate-400" />
+                      return (
+                        <div className="min-h-full flex flex-col justify-between">
+                          <div className="flex-1 min-h-0 flex flex-col">
+                            {/* 暴露面列表操作栏 */}
+                            <div className="shrink-0 px-5 py-2.5 border-b border-slate-100 dark:border-white/[0.06] bg-slate-50/40 dark:bg-white/[0.015] flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                                <span className="text-[13px] font-semibold text-slate-900 dark:text-white">
+                                  暴露面列表
+                                </span>
+                                <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                                  {exposureRows.length} 条记录
+                                </span>
+                                <span aria-hidden="true" className="text-[11px] text-slate-300 dark:text-slate-600">
+                                  ·
+                                </span>
+                                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                  {activePort
+                                    ? `默认关联当前 ${asset.ip}:${activePort.port}`
+                                    : '请先在左侧选择开放端口'}
+                                </span>
+                              </div>
+                              <AegisButton
+                                variant="primary"
+                                size="table"
+                                disabled={!activePort}
+                                leftIcon={<Plus className="size-3.5" />}
+                                onClick={handleOpenManualExposureModal}
+                              >
+                                手动添加暴露面
+                              </AegisButton>
+                            </div>
+
+                            {exposureNotice && (
+                              <div className="shrink-0 px-5 py-3 border-b border-slate-100 dark:border-white/[0.06] bg-slate-50/35 dark:bg-white/[0.01]">
+                                <p
+                                  role="status"
+                                  className="flex items-center gap-1.5 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2 text-xs font-medium text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300"
+                                >
+                                  <CircleCheck className="size-3.5 shrink-0" aria-hidden="true" />
+                                  <span>{exposureNotice}</span>
+                                </p>
+                              </div>
+                            )}
+
+                            {exposureRows.length === 0 ? (
+                              <div className="py-14 px-6 flex flex-col items-center justify-center text-center">
+                                <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-white/[0.04] flex items-center justify-center mb-2.5">
+                                  <Radar className="w-5 h-5 text-slate-400" />
+                                </div>
+                                <p className="text-[13px] font-medium text-slate-700 dark:text-slate-200">
+                                  未命中互联网暴露面记录
+                                </p>
+                                <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+                                  {activePort
+                                    ? '可点击右上角「手动添加暴露面」登记该端口的外部映射或内网暴露'
+                                    : '该端口暂未发现外部映射入口或被动流量暴露'}
+                                </p>
+                              </div>
+                            ) : (
+                              <div className="flex-1 min-h-0 flex flex-col">
+                                <ExposureRecordsTable
+                                  exposures={exposureRows}
+                                  unmappedIds={unmappedIdSet}
+                                  resetKey={`${asset.id}-${activePort ? `${activePort.port}-${activePort.protocol}` : 'none'}`}
+                                />
+                              </div>
+                            )}
                           </div>
-                          <p className="text-[13px] font-medium text-slate-700 dark:text-slate-200">
-                            未命中互联网暴露面记录
-                          </p>
-                          <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-                            该端口暂未发现外部映射入口或被动流量暴露
-                          </p>
                         </div>
-                      ) : (
-                        <ExposureRecordsTable
-                          exposures={exposureRows}
-                          unmappedIds={unmappedIdSet}
-                          resetKey={`${asset.id}-${activePort ? `${activePort.port}-${activePort.protocol}` : 'none'}`}
-                        />
                       );
                     })()}
 
@@ -2358,5 +2573,185 @@ export function AssetDetailDrawer({
   );
 
   if (typeof document === 'undefined') return null;
-  return createPortal(drawerContent, document.body);
+
+  return (
+    <>
+      {createPortal(drawerContent, document.body)}
+
+      <AegisModal
+        open={manualExposureModalOpen && Boolean(asset && activePort)}
+        onClose={() => setManualExposureModalOpen(false)}
+        size="wide"
+        title="手动添加暴露面"
+        subtitle="内网 IP 与端口已默认锁定为当前资产与选中端口，不支持修改"
+        icon={<Plus className="w-4 h-4 text-violet-600 dark:text-violet-300" />}
+        footerLeft={
+          <span className="text-[11px] text-slate-400 dark:text-slate-500">
+            来源将标记为「手动新增」
+          </span>
+        }
+        footer={
+          <>
+            <AegisButton
+              variant="default"
+              onClick={() => setManualExposureModalOpen(false)}
+            >
+              取消
+            </AegisButton>
+            <AegisButton
+              variant="primary"
+              leftIcon={<Plus className="w-3.5 h-3.5" />}
+              disabled={!asset || !activePort}
+              onClick={() => handleSubmitManualExposure()}
+            >
+              确认添加
+            </AegisButton>
+          </>
+        }
+      >
+        {asset && activePort && (
+          <form onSubmit={handleSubmitManualExposure} className="space-y-4">
+            {manualExposureError && (
+              <div className="rounded-xl border border-rose-200/90 dark:border-rose-500/30 bg-rose-50/85 dark:bg-rose-500/10 px-3.5 py-2.5 flex items-center gap-2 text-xs text-rose-700 dark:text-rose-300">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                <span>{manualExposureError}</span>
+              </div>
+            )}
+
+            {/* 默认锁定当前内网 IP 与端口，不允许修改 */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <AegisInput
+                required
+                label="内网 IP"
+                value={asset.ip}
+                disabled
+                clearable={false}
+                className="font-mono"
+                helperText="默认当前资产 IP，不允许修改"
+              />
+              <AegisInput
+                required
+                label="内网端口"
+                value={`${activePort.port} (${activePort.protocol} · ${activePort.service})`}
+                disabled
+                clearable={false}
+                className="font-mono"
+                helperText="默认当前选中端口，不允许修改"
+              />
+            </div>
+
+            <div className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/75 dark:bg-white/[0.025] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                  {asset.ip}:{activePort.port}
+                </span>
+                <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
+                  ·
+                </span>
+                <span className="text-slate-600 dark:text-slate-300 truncate">
+                  {asset.name}
+                </span>
+                {activePort.exposures.length > 0 && (
+                  <>
+                    <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
+                      ·
+                    </span>
+                    <span className="text-rose-600 dark:text-rose-400 font-medium">
+                      已有 {activePort.exposures.length} 条暴露记录
+                    </span>
+                  </>
+                )}
+              </div>
+              <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums shrink-0">
+                <span
+                  className={
+                    activePort.vulnerabilities.length > 0
+                      ? 'text-rose-600 dark:text-rose-400 font-medium'
+                      : 'text-slate-400'
+                  }
+                >
+                  自动带入 {activePort.vulnerabilities.length} 个漏洞
+                </span>
+              </div>
+            </div>
+
+            {/* 选填：公网映射入口 */}
+            <div className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                  公网映射入口（选填）
+                </span>
+                <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                  留空则仅登记内网侧暴露
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <AegisInput
+                  label="公网 IP"
+                  placeholder="例如 203.0.113.88"
+                  value={manualExtIp}
+                  className="font-mono"
+                  onChange={(e) => {
+                    setManualExtIp(e.target.value);
+                    setManualExposureError(null);
+                  }}
+                />
+                <AegisInput
+                  label="公网端口"
+                  placeholder="1–65535，例如 443"
+                  value={manualExtPort}
+                  className="font-mono"
+                  onChange={(e) => {
+                    setManualExtPort(e.target.value.replace(/[^\d]/g, ''));
+                    setManualExposureError(null);
+                  }}
+                />
+              </div>
+
+              {(manualExtIp.trim() || manualExtPort.trim()) && (
+                <AegisCheckbox
+                  checked={manualNatBypass}
+                  onChange={setManualNatBypass}
+                  label="存在双向 NAT / 端口转发映射"
+                />
+              )}
+            </div>
+
+            {/* 协议与组件信息 */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <AegisInput
+                label="通信协议"
+                placeholder="例如 TCP / HTTPS"
+                value={manualProtocol}
+                onChange={(e) => setManualProtocol(e.target.value)}
+              />
+              <AegisInput
+                label="服务组件 / 版本"
+                placeholder="例如 nginx 1.24.0"
+                value={manualComponent}
+                onChange={(e) => setManualComponent(e.target.value)}
+              />
+            </div>
+
+            {/* 弱口令人工标记（可选） */}
+            <div className="space-y-2">
+              <AegisCheckbox
+                checked={manualHasWeakPwd}
+                onChange={setManualHasWeakPwd}
+                label="同时标记存在弱口令风险"
+              />
+              {manualHasWeakPwd && (
+                <AegisInput
+                  placeholder="弱口令说明（可选），如：默认管理口令未修改"
+                  value={manualWeakPwdNote}
+                  onChange={(e) => setManualWeakPwdNote(e.target.value)}
+                />
+              )}
+            </div>
+          </form>
+        )}
+      </AegisModal>
+    </>
+  );
 }
