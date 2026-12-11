@@ -49,7 +49,13 @@ import {
   PublicAccessSource,
 } from '../data/baselineLearning';
 import { PENDING_VERIFY_VULNS, PendingVerifyVuln } from '../data/workbenchData';
-import { RiskStatus, ScanTabType, ScanTaskRecord, VulnerabilityRecord } from '../types/aegis';
+import {
+  RiskStatus,
+  ScanTabType,
+  ScanTaskRecord,
+  VulnAttachment,
+  VulnerabilityRecord,
+} from '../types/aegis';
 import { AssetVulnRecord } from '../types/navigation';
 
 export type RiskUiEdition = 'classic' | 'refined';
@@ -223,6 +229,8 @@ interface RiskDiscoveryContextValue {
   updateAssetVulnPatchStatus: (id: string, nextStatus: AssetVulnRecord['patchStatus']) => void;
   updateVulnStatus: (ids: string[], nextStatus: AssetVulnEditStatus) => void;
   addVulnRecord: (input: AddVulnInput) => VulnerabilityRecord;
+  addVulnAttachments: (vulnId: string, attachments: VulnAttachment[]) => void;
+  removeVulnAttachment: (vulnId: string, attachmentId: string) => void;
   deleteVulnRecords: (ids: string[]) => number;
 
   // 资产台账与基线学习期（手动开始、手动结束，不设到期日）
@@ -1567,6 +1575,30 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
     return record;
   }, []);
 
+  const addVulnAttachments = useCallback((vulnId: string, attachments: VulnAttachment[]) => {
+    if (attachments.length === 0) return;
+    setVulnRecords((prev) =>
+      prev.map((item) =>
+        item.id === vulnId
+          ? { ...item, attachments: [...(item.attachments ?? []), ...attachments] }
+          : item
+      )
+    );
+  }, []);
+
+  const removeVulnAttachment = useCallback((vulnId: string, attachmentId: string) => {
+    setVulnRecords((prev) =>
+      prev.map((item) =>
+        item.id === vulnId
+          ? {
+              ...item,
+              attachments: (item.attachments ?? []).filter((item) => item.id !== attachmentId),
+            }
+          : item
+      )
+    );
+  }, []);
+
   const deleteVulnRecords = useCallback((ids: string[]) => {
     if (ids.length === 0) return 0;
     const idSet = new Set(ids);
@@ -1615,6 +1647,8 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
         updateAssetVulnPatchStatus,
         updateVulnStatus,
         addVulnRecord,
+        addVulnAttachments,
+        removeVulnAttachment,
         deleteVulnRecords,
         assetList,
         assetSubnets,

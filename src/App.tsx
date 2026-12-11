@@ -41,13 +41,7 @@ function isNetworkGovernanceStandaloneRoute() {
 }
 
 function closeOrLeaveNetworkGovernance() {
-  window.close();
-  // 若浏览器拦截 close，则回到主平台首页
-  window.setTimeout(() => {
-    if (!window.closed) {
-      window.location.assign('/');
-    }
-  }, 120);
+  window.location.assign('/');
 }
 
 export default function App() {

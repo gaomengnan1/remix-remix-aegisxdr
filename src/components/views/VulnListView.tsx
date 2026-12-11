@@ -45,6 +45,7 @@ import {
   RiskStatus,
   VulnerabilityRecord,
 } from '../../types/aegis';
+import { VulnDetailDrawer } from './VulnDetailDrawer';
 
 type StatusFilter = 'all' | AssetVulnEditStatus;
 type LevelFilter = 'all' | VulnLevel;
@@ -311,33 +312,16 @@ function DeployedRuleActionBadge({
   );
 }
 
-function DetailField({
-  label,
-  value,
-  mono = false,
-}: {
-  label: string;
-  value: React.ReactNode;
-  mono?: boolean;
-}) {
-  return (
-    <div className="px-4 py-2.5 flex items-start justify-between gap-4">
-      <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap pt-0.5">
-        {label}
-      </span>
-      <span
-        className={`text-[13px] text-slate-900 dark:text-slate-100 text-right break-all ${
-          mono ? 'font-mono tabular-nums' : ''
-        }`}
-      >
-        {value}
-      </span>
-    </div>
-  );
-}
-
 export function VulnListView() {
-  const { vulnRecords, updateVulnStatus, addVulnRecord, deleteVulnRecords } = useRiskDiscovery();
+  const {
+    vulnRecords,
+    intelList,
+    updateVulnStatus,
+    addVulnRecord,
+    addVulnAttachments,
+    removeVulnAttachment,
+    deleteVulnRecords,
+  } = useRiskDiscovery();
 
   const [nameQuery, setNameQuery] = useState('');
   const [ipQuery, setIpQuery] = useState('');
@@ -1115,121 +1099,20 @@ export function VulnListView() {
         )}
       </div>
 
-      {/* 详情抽屉 */}
-      <AegisDrawer
-        open={Boolean(detailRow)}
+      <VulnDetailDrawer
+        vuln={detailRow}
+        intelList={intelList}
         onClose={() => setDetailId(null)}
-        size="md"
-        title={detailRow?.title ?? '漏洞详情'}
-        subtitle={
-          detailRow
-            ? `${detailRow.cveId} · ${detailRow.assetIp} · ${detailRow.discoveredAt}`
-            : undefined
-        }
-        footerLeft={
-          detailRow ? (
-            <AegisButton
-              variant="danger"
-              size="table"
-              leftIcon={<Trash2 className="w-3.5 h-3.5" />}
-              onClick={() => setDeletingIds([detailRow.id])}
-            >
-              删除
-            </AegisButton>
-          ) : undefined
-        }
-        footer={
-          <>
-            <AegisButton variant="default" onClick={() => setDetailId(null)}>
-              关闭
-            </AegisButton>
-            {detailRow ? (
-              <AegisButton
-                variant="primary"
-                leftIcon={<ScanSearch className="w-3.5 h-3.5" />}
-                onClick={() => {
-                  setInvestigateId(detailRow.id);
-                  setDetailId(null);
-                }}
-              >
-                漏洞排查
-              </AegisButton>
-            ) : null}
-          </>
-        }
-      >
-        {detailRow ? (
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-center gap-2">
-              <RiskLevelBadge level={toVulnLevel(detailRow)} />
-              <RiskStatusBadge status={detailRow.status} />
-              <DeployedRuleActionBadge action={detailRow.deployedRuleAction} />
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                CVSS {detailRow.cvss.toFixed(1)}
-              </span>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200/85 dark:border-white/[0.08] bg-white/70 dark:bg-white/[0.03] divide-y divide-slate-200/70 dark:divide-white/[0.06]">
-              <DetailField label="漏洞名称" value={detailRow.title} />
-              <DetailField label="CVE" value={detailRow.cveId} mono />
-              <DetailField
-                label="影响资产"
-                value={`${detailRow.assetIp}:${primaryPort(detailRow.ports)}`}
-                mono
-              />
-              <DetailField label="资产名称" value={detailRow.assetName} />
-              <DetailField label="发现时间" value={detailRow.discoveredAt} mono />
-              <DetailField
-                label="规则类型"
-                value={<DeployedRuleActionBadge action={detailRow.deployedRuleAction} />}
-              />
-              <DetailField label="影响组件" value={detailRow.affectedPackage} />
-              <DetailField label="修复版本" value={detailRow.fixedVersion} />
-              <DetailField label="责任人" value={detailRow.owner} />
-              <DetailField label="业务单元" value={detailRow.businessUnit} />
-            </div>
-
-            <div>
-              <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white mb-2">
-                漏洞摘要
-              </h3>
-              <p className="text-[13px] leading-relaxed text-slate-600 dark:text-slate-300">
-                {detailRow.summary}
-              </p>
-            </div>
-
-            {detailRow.timeline.length > 0 ? (
-              <div>
-                <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white mb-2">
-                  处置记录
-                </h3>
-                <div className="rounded-2xl border border-slate-200/85 dark:border-white/[0.08] divide-y divide-slate-200/70 dark:divide-white/[0.06]">
-                  {detailRow.timeline.slice(0, 6).map((event) => (
-                    <div key={event.id} className="px-4 py-3">
-                      <div className="flex items-center justify-between gap-3">
-                        <p className="text-[13px] text-slate-900 dark:text-slate-100">
-                          {event.action}
-                        </p>
-                        <span className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                          {event.timestamp}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[12px] text-slate-500 dark:text-slate-400">
-                        {event.actor} · {event.role}
-                      </p>
-                      {event.detail ? (
-                        <p className="mt-1 text-[12px] text-slate-600 dark:text-slate-300">
-                          {event.detail}
-                        </p>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-      </AegisDrawer>
+        onChangeStatus={(id, nextStatus) => applyStatus([id], nextStatus)}
+        onInvestigate={(vuln) => {
+          setInvestigateId(vuln.id);
+          setDetailId(null);
+        }}
+        onDelete={(vuln) => setDeletingIds([vuln.id])}
+        onAddAttachments={addVulnAttachments}
+        onRemoveAttachment={removeVulnAttachment}
+        onNotify={pushToast}
+      />
 
       {/* 漏洞排查抽屉 */}
       <AegisDrawer

@@ -462,7 +462,7 @@ function deriveWorkbenchExploitStatus(
   if (banned) return { label: '已封禁', tone: 'done' };
   if (hasConvergedPort) return { label: '已收敛', tone: 'done' };
   if (isolated) return { label: '已隔离', tone: 'done' };
-  if (records.some((r) => r.status === 'pending')) return { label: '未处理', tone: 'pending' };
+  if (records.some((r) => r.status === 'pending')) return { label: '未处置', tone: 'pending' };
   if (records.some((r) => r.status === 'handled')) return { label: '已处置', tone: 'done' };
   return { label: '已忽略', tone: 'ignored' };
 }
@@ -473,7 +473,7 @@ function deriveWorkbenchScanStatus(status: ScanDispositionStatus): {
 } {
   if (status === 'banned') return { label: '已封禁', tone: 'done' };
   if (status === 'whitelisted') return { label: '已加白', tone: 'done' };
-  if (status === 'pending') return { label: '未处理', tone: 'pending' };
+  if (status === 'pending') return { label: '未处置', tone: 'pending' };
   return { label: '已忽略', tone: 'ignored' };
 }
 
@@ -488,8 +488,42 @@ const THREAT_FILTER_OPTIONS = [
   { value: 'all', label: '全部分类' },
   { value: 'high-tier', label: '漏洞利用' },
   { value: 'mid-tier', label: '扫描探测' },
-  { value: 'low-tier', label: '未拦截 / 告警' },
 ];
+
+const QUEUE_MODULE_LINK: Partial<
+  Record<QueueId, { label: string; primary: PrimaryMenuId; secondary: SecondaryMenuId }>
+> = {
+  'threat-alerts': {
+    label: '进入威胁告警',
+    primary: 'risk-governance',
+    secondary: 'alert-logs',
+  },
+  'policy-blocks': {
+    label: '进入阻断日志',
+    primary: 'risk-governance',
+    secondary: 'block-logs',
+  },
+  'high-risk-vulns': {
+    label: '进入两高一弱',
+    primary: 'risk-governance',
+    secondary: 'two-high-one-weak',
+  },
+  'high-risk-ports': {
+    label: '进入两高一弱',
+    primary: 'risk-governance',
+    secondary: 'two-high-one-weak',
+  },
+  'weak-passwords': {
+    label: '进入两高一弱',
+    primary: 'risk-governance',
+    secondary: 'two-high-one-weak',
+  },
+  'attack-surface': {
+    label: '进入攻击面',
+    primary: 'risk-governance',
+    secondary: 'attack-surface',
+  },
+};
 
 function submitAttackSurfaceTicket(
   row: AttackSurfaceRow,
@@ -1423,21 +1457,16 @@ export function WorkbenchView({
   const filteredThreatAlerts = useMemo(
     () =>
       threatUnifiedRows.filter((r) => {
-        if (quickFilterOnly && r.statusTone !== 'pending') return false;
+        // 工作台威胁告警队列仅保留未处置，已处置统一跳转至「风险治理 → 威胁告警」查看
+        if (r.statusTone !== 'pending') return false;
         if (riskFilter === 'high-tier' && r.kind !== 'exploit') return false;
         if (riskFilter === 'mid-tier' && r.kind !== 'scan') return false;
-        if (
-          riskFilter === 'low-tier' &&
-          !(r.ruleAction !== 'BLOCK' || r.blockResult === '阻断失败')
-        ) {
-          return false;
-        }
         if (!searchLower) return true;
         return `${r.name} ${r.subMeta} ${r.srcIp}:${r.srcPort} ${r.srcMeta.host} ${r.dstSearchText} ${r.statusLabel} ${r.actionText} ${r.blockResult}`
           .toLowerCase()
           .includes(searchLower);
       }),
-    [threatUnifiedRows, quickFilterOnly, riskFilter, searchLower],
+    [threatUnifiedRows, riskFilter, searchLower],
   );
 
   const filteredPolicyBlocks = useMemo(
@@ -4715,8 +4744,12 @@ export function WorkbenchView({
         </div>
       </section>
 
-      {/* ===== 2. 8 维水平聚焦导航条（lg+ 单行自适应，杜绝溢出） ===== */}
-      <section className="grid grid-cols-2 sm:grid-cols-4 lg:flex lg:items-center gap-1.5 xl:gap-2 shrink-0">
+      {/* ===== 2. 队列切换标签卡片条（独立等宽块 + 轻柔紫边底条选中态 + 悬浮微抬，兼顾可点击感与视觉主次） ===== */}
+      <section
+        role="tablist"
+        aria-label="待办队列切换"
+        className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:items-center gap-2 shrink-0"
+      >
         {moduleTiles.map((tile) => {
           const Icon = tile.icon;
           const active = activeQueue === tile.id;
@@ -4724,34 +4757,40 @@ export function WorkbenchView({
             <button
               key={tile.id}
               type="button"
+              role="tab"
+              aria-selected={active}
               onClick={() => handleSelectTile(tile.id)}
-              className={`group lg:flex-auto min-w-0 text-left rounded-2xl px-2.5 xl:px-3 py-1.5 xl:py-2 backdrop-blur-xl transition-all flex items-center justify-between gap-1.5 xl:gap-2 whitespace-nowrap ${
+              className={`group lg:flex-1 min-w-0 text-left rounded-xl px-2.5 xl:px-3 py-2 backdrop-blur-xl transition-all duration-150 flex items-center justify-between gap-2 whitespace-nowrap cursor-pointer active:scale-[0.99] ${
                 active
-                  ? 'bg-gradient-to-b from-violet-500 via-violet-600 to-purple-700 text-white border border-violet-500/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.34),0_8px_18px_-6px_rgba(124,58,237,0.48)]'
-                  : 'bg-white/78 dark:bg-[#172136]/82 border border-white/95 dark:border-white/[0.08] ring-1 ring-slate-900/[0.03] dark:ring-white/[0.04] shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_12px_-6px_rgba(15,23,42,0.06)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_6px_16px_-8px_rgba(0,0,0,0.52)] hover:bg-white dark:hover:bg-[#1D2942] hover:border-violet-300/75 dark:hover:border-violet-400/40'
+                  ? 'bg-white dark:bg-[#1C2740] border border-violet-400/90 dark:border-violet-400/60 ring-2 ring-violet-500/[0.08] dark:ring-violet-400/15 shadow-[0_6px_16px_-6px_rgba(124,58,237,0.22),0_1px_2px_rgba(15,23,42,0.05)] dark:shadow-[0_6px_18px_-6px_rgba(124,58,237,0.35)]'
+                  : 'bg-white/85 dark:bg-[#151F33]/85 border border-slate-200/90 dark:border-white/[0.09] shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-[0_2px_6px_rgba(0,0,0,0.32)] hover:-translate-y-[1px] hover:bg-white dark:hover:bg-[#1B2740] hover:border-violet-300/90 dark:hover:border-violet-400/45 hover:shadow-[0_6px_14px_-6px_rgba(124,58,237,0.16),0_1px_2px_rgba(15,23,42,0.04)]'
               }`}
             >
-              <div className="flex items-center gap-1.5 min-w-0">
-                <Icon
-                  className={`w-3.5 h-3.5 shrink-0 transition-colors ${
-                    active
-                      ? 'text-white'
-                      : 'text-slate-500 dark:text-slate-400 group-hover:text-violet-600 dark:group-hover:text-violet-300'
-                  }`}
-                />
+              <div className="flex items-center gap-2 min-w-0">
                 <span
-                  className={`text-[12px] xl:text-[12.5px] font-medium truncate ${
-                    active ? 'text-white font-semibold' : 'text-slate-700 dark:text-slate-200'
+                  className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                    active
+                      ? 'bg-violet-500/12 dark:bg-violet-400/20 text-violet-600 dark:text-violet-300'
+                      : 'bg-slate-100/90 dark:bg-white/[0.06] text-slate-500 dark:text-slate-400 group-hover:bg-violet-500/10 dark:group-hover:bg-violet-400/15 group-hover:text-violet-600 dark:group-hover:text-violet-300'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                </span>
+                <span
+                  className={`text-[12.5px] truncate transition-colors ${
+                    active
+                      ? 'text-slate-900 dark:text-white font-semibold'
+                      : 'text-slate-700 dark:text-slate-200 font-medium group-hover:text-slate-900 dark:group-hover:text-white'
                   }`}
                 >
                   {tile.label}
                 </span>
               </div>
               <span
-                className={`px-1.5 py-0.5 rounded-md font-mono text-[11px] font-semibold tabular-nums shrink-0 leading-none ${
+                className={`px-1.5 py-0.5 rounded-md font-mono text-[11px] tabular-nums shrink-0 leading-none transition-colors border ${
                   active
-                    ? 'bg-white/20 text-white'
-                    : 'bg-slate-100/90 dark:bg-white/[0.07] text-slate-600 dark:text-slate-300'
+                    ? 'bg-violet-50 dark:bg-violet-500/20 border-violet-200/90 dark:border-violet-400/35 text-violet-700 dark:text-violet-200 font-semibold'
+                    : 'bg-slate-100/90 dark:bg-white/[0.06] border-transparent text-slate-500 dark:text-slate-400 font-medium group-hover:bg-violet-50/80 dark:group-hover:bg-violet-500/15 group-hover:text-violet-700 dark:group-hover:text-violet-200'
                 }`}
               >
                 {tile.count}
@@ -5022,8 +5061,7 @@ export function WorkbenchView({
                   </div>
                   )}
 
-                  {(activeQueue === 'threat-alerts' ||
-                    activeQueue === 'policy-blocks' ||
+                  {(activeQueue === 'policy-blocks' ||
                     activeQueue === 'new-discovery' ||
                     activeQueue === 'high-risk-ports' ||
                     activeQueue === 'attack-surface') && (
@@ -5042,6 +5080,23 @@ export function WorkbenchView({
                       {activeMeta.quickFilterLabel}
                     </button>
                   )}
+
+                  {(() => {
+                    const moduleLink = QUEUE_MODULE_LINK[activeQueue];
+                    if (!moduleLink) return null;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onNavigate?.(moduleLink.primary, moduleLink.secondary)
+                        }
+                        className="inline-flex items-center gap-0.5 pl-1 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <span>{moduleLink.label}</span>
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                      </button>
+                    );
+                  })()}
                 </div>
               </div>
 

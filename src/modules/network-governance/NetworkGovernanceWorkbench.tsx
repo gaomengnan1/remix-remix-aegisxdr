@@ -63,6 +63,7 @@ import {
   HistoryDrawerModal,
   PolicyEditorModal,
 } from './components/ThreeViewModals';
+import { CosmicGuideAssistant } from './components/CosmicGuideAssistant';
 
 const OPERATOR_NAME = '安全治理员';
 
@@ -2377,6 +2378,20 @@ export function NetworkGovernanceWorkbench({ onExit }: NetworkGovernanceWorkbenc
           showToast(`已进入只读预览：${snap.version}`);
         }}
         onRestoreView3Snapshot={handleRestoreView3Snapshot}
+      />
+
+      <CosmicGuideAssistant
+        leftDrawerOpen={leftOpen}
+        activeView={activeView}
+        drillLevel={drillLevel}
+        zones={scenario.zones}
+        assets={assets}
+        highRiskCount={view1Model.stats.critAssetCount}
+        replayNonce={0}
+        onDrillZone={handleDrillZone}
+        onDrillIp={handleDrillIp}
+        onChangeView={(view) => setActiveView(view)}
+        onResetGlobal={handleResetGlobal}
       />
 
       {/* Toast */}
