@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   ClipboardPlus,
   Clock,
   Copy,
@@ -47,9 +48,6 @@ import {
   HIGH_RISK_VULNS,
   HighRiskPortRow,
   HighRiskVulnRow,
-  INITIAL_LIVE_BLOCKS,
-  LIVE_BLOCK_POOL,
-  LiveBlockRecord,
   NEW_ASSETS,
   NEW_SERVICES,
   NewAssetItem,
@@ -69,6 +67,7 @@ import {
   SourceHostAgentMeta,
 } from '../../data/threatModuleData';
 import { PrimaryMenuId, SecondaryMenuId } from '../../types/navigation';
+import { requestThreatAlertFromBlock } from '../../utils/threatAlertIntent';
 import { useRiskDiscovery } from '../../context/RiskDiscoveryContext';
 import { ScanScheduleMode, ScanTabType, ScanTaskRecord } from '../../types/aegis';
 import { VulnLevel, VulnLevelText } from '../common/SecurityPrimitives';
@@ -560,7 +559,7 @@ export function WorkbenchView({
 
   // 实时阻断状态 & 详情抽屉
   const [blockEnabled, setBlockEnabled] = useState(true);
-  const [liveBlocks, setLiveBlocks] = useState<LiveBlockRecord[]>(INITIAL_LIVE_BLOCKS);
+  const [hiddenBlockIds, setHiddenBlockIds] = useState<string[]>([]);
   const [liveBlockDrawerOpen, setLiveBlockDrawerOpen] = useState(false);
   const [liveBlockSearch, setLiveBlockSearch] = useState('');
 
@@ -924,24 +923,6 @@ export function WorkbenchView({
     setIngestOpen(true);
   };
 
-  useEffect(() => {
-    if (!blockEnabled) return;
-    const timer = window.setInterval(() => {
-      const sample = LIVE_BLOCK_POOL[Math.floor(Math.random() * LIVE_BLOCK_POOL.length)];
-      const now = new Date();
-      const blockedAt = [now.getHours(), now.getMinutes(), now.getSeconds()]
-        .map((n) => String(n).padStart(2, '0'))
-        .join(':');
-      const next: LiveBlockRecord = {
-        ...sample,
-        id: `lb-${Date.now()}`,
-        blockedAt,
-      };
-      setLiveBlocks((prev) => [next, ...prev].slice(0, 30));
-    }, 3200);
-    return () => window.clearInterval(timer);
-  }, [blockEnabled]);
-
   const weakAll = useMemo(
     () => WEAK_PASSWORDS.filter((w) => w.status !== '已整改' && !handledWeak.includes(w.id)),
     [handledWeak],
@@ -1225,6 +1206,36 @@ export function WorkbenchView({
       return b.latestTime > a.latestTime ? 1 : -1;
     });
   }, [exploitGroupMap, scanLogs, getIpScanStatus, convergedPortKeySet]);
+
+  // 实时阻断记录就是已阻断的威胁告警原日志，行 id 与威胁告警表格一致
+  const liveBlocks = useMemo(() => {
+    const hidden = new Set(hiddenBlockIds);
+    const todayKey = new Date().toISOString().slice(0, 10);
+    return threatUnifiedRows
+      .filter(
+        (row) =>
+          row.ruleAction === 'BLOCK' &&
+          !hidden.has(row.id) &&
+          (row.latestTime.startsWith('2026-11-26') || row.latestTime.startsWith(todayKey)),
+      )
+      .map((row) => {
+        const colon = row.primaryDst.lastIndexOf(':');
+        const dstIp = colon >= 0 ? row.primaryDst.slice(0, colon) : row.primaryDst;
+        const dstPort = colon >= 0 ? Number(row.primaryDst.slice(colon + 1)) : 0;
+        return {
+          id: row.id,
+          alertRowId: row.id,
+          srcIp: row.srcIp,
+          srcPort: row.srcPort,
+          dstIp,
+          dstPort: Number.isFinite(dstPort) ? dstPort : 0,
+          protocol: 'TCP' as const,
+          blockedAt: row.latestTime,
+          reason: row.name,
+        };
+      })
+      .sort((a, b) => (a.blockedAt < b.blockedAt ? 1 : -1));
+  }, [threatUnifiedRows, hiddenBlockIds]);
 
   const threatStats = useMemo(() => {
     const exploitRows = threatUnifiedRows.filter((r) => r.kind === 'exploit');
@@ -4406,6 +4417,7 @@ export function WorkbenchView({
             <div
               role="button"
               tabIndex={0}
+              title="查看实时阻断记录"
               onClick={() => setLiveBlockDrawerOpen(true)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -4447,9 +4459,6 @@ export function WorkbenchView({
                   checked={blockEnabled}
                   onChange={(checked) => {
                     setBlockEnabled(checked);
-                    if (checked && liveBlocks.length === 0) {
-                      setLiveBlocks(INITIAL_LIVE_BLOCKS);
-                    }
                   }}
                 />
               </div>
@@ -5122,7 +5131,7 @@ export function WorkbenchView({
         title="实时阻断记录"
         subtitle={
           blockEnabled
-            ? `实时拦截监听运行中 · 当前共 ${liveBlocks.length} 条五元组阻断记录`
+            ? `实时拦截监听运行中 · 当前共 ${liveBlocks.length} 条记录，点击一条查看对应威胁告警`
             : '实时拦截开关已关闭 · 以下为历史保留记录'
         }
         footerLeft={
@@ -5133,9 +5142,6 @@ export function WorkbenchView({
               checked={blockEnabled}
               onChange={(checked) => {
                 setBlockEnabled(checked);
-                if (checked && liveBlocks.length === 0) {
-                  setLiveBlocks(INITIAL_LIVE_BLOCKS);
-                }
               }}
             />
           </div>
@@ -5144,7 +5150,11 @@ export function WorkbenchView({
           <>
             <AegisButton
               variant="ghost"
-              onClick={() => setLiveBlocks([])}
+              onClick={() =>
+                setHiddenBlockIds((prev) => [
+                  ...new Set([...prev, ...liveBlocks.map((row) => row.id)]),
+                ])
+              }
               disabled={liveBlocks.length === 0}
             >
               清空列表
@@ -5188,9 +5198,20 @@ export function WorkbenchView({
                         .includes(liveBlockSearch.trim().toLowerCase()),
                 )
                 .map((row) => (
-                  <div
+                  <button
                     key={row.id}
-                    className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-slate-50/80 dark:bg-slate-900/50 ring-1 ring-slate-900/[0.04] dark:ring-white/[0.06]"
+                    type="button"
+                    onClick={() => {
+                      requestThreatAlertFromBlock({
+                        alertRowId: row.alertRowId,
+                        srcIp: row.srcIp,
+                        dstIp: row.dstIp,
+                        dstPort: row.dstPort,
+                      });
+                      setLiveBlockDrawerOpen(false);
+                      onNavigate?.('risk-governance', 'alert-logs');
+                    }}
+                    className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-slate-50/80 hover:bg-white dark:bg-slate-900/50 dark:hover:bg-slate-800/80 ring-1 ring-slate-900/[0.04] dark:ring-white/[0.06] text-left cursor-pointer transition-colors"
                   >
                     <div className="min-w-0">
                       <p className="text-xs font-mono tabular-nums text-slate-800 dark:text-slate-100 truncate">
@@ -5202,10 +5223,11 @@ export function WorkbenchView({
                         {row.protocol} · {row.reason}
                       </p>
                     </div>
-                    <span className="shrink-0 text-[11px] font-mono tabular-nums text-rose-600 dark:text-rose-400">
+                    <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-mono tabular-nums text-rose-600 dark:text-rose-400">
                       {row.blockedAt}
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
                     </span>
-                  </div>
+                  </button>
                 ))}
             </div>
           )}

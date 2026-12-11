@@ -7,9 +7,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Maximize2,
   MessageSquarePlus,
-  PanelRight,
-  PictureInPicture2,
+  Plus,
+  Search,
   ShieldAlert,
   Sparkles,
   X,
@@ -24,6 +25,138 @@ interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   isError?: boolean;
+}
+
+interface ChatSession {
+  id: string;
+  title: string;
+  updatedAt: number;
+  messages: ChatMessage[];
+}
+
+const HISTORY_STORAGE_KEY = 'aegis-lanxiaohu-history';
+const HISTORY_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+const HISTORY_CHIPS = [
+  { label: '运营问答', prompt: '请根据当前安全运营上下文，汇总今天需要优先处理的事项。' },
+  { label: '风险分析', prompt: '请按当前告警与资产暴露情况做一次风险分析，并给出优先处置建议。' },
+  { label: '风险治理', prompt: '请梳理当前风险治理里待处置项的优先级和闭环动作。' },
+  { label: '漏洞排查', prompt: '请生成当前高危漏洞的排查命令与临时缓解措施。' },
+  { label: '漏洞情报', prompt: '请根据已有漏洞情报，分析受影响资产并给出处置建议。' },
+];
+
+function createSeedSessions(now: number): ChatSession[] {
+  const helloReply = `你好！我是安全运营调度 Agent，可以帮助你处理以下类型的安全任务：
+
+• 资产统计、知识库查询、规则查询等平台数据问题
+• 按 IP 做攻击面风险分析
+• 生成风险治理方案和 HTML 报告
+• 漏洞排查和只读命令核验
+• 漏洞情报受影响分析
+
+有什么我可以帮你的吗？`;
+
+  return [
+    {
+      id: 'seed-hello',
+      title: '你好',
+      updatedAt: now - 40 * 60 * 1000,
+      messages: [
+        { id: 'seed-hello-u', role: 'user', content: '你好' },
+        { id: 'seed-hello-a', role: 'assistant', content: helloReply },
+      ],
+    },
+    {
+      id: 'seed-one',
+      title: '1',
+      updatedAt: now - 3 * 60 * 60 * 1000,
+      messages: [
+        { id: 'seed-one-u', role: 'user', content: '1' },
+        {
+          id: 'seed-one-a',
+          role: 'assistant',
+          content: '已收到。可以直接说你要查的资产、告警或漏洞，我按当前页面上下文继续分析。',
+        },
+      ],
+    },
+    {
+      id: 'seed-assets',
+      title: '请统计当前资产概况',
+      updatedAt: now - 26 * 60 * 60 * 1000,
+      messages: [
+        { id: 'seed-assets-u', role: 'user', content: '请统计当前资产概况' },
+        {
+          id: 'seed-assets-a',
+          role: 'assistant',
+          content: '当前台账约 49 台资产，其中核心资产 14 台，高风险 11 台，Agent 在线 30 台、未安装 13 台。建议先处理未安装 Agent 的高风险主机。',
+        },
+      ],
+    },
+    {
+      id: 'seed-intel',
+      title: '请做漏洞情报受影响分析',
+      updatedAt: now - 2 * 24 * 60 * 60 * 1000,
+      messages: [
+        { id: 'seed-intel-u', role: 'user', content: '请做漏洞情报受影响分析' },
+        {
+          id: 'seed-intel-a',
+          role: 'assistant',
+          content: '优先关注 Log4j2、Redis Lua 与 MinIO 信息泄露这几条情报，对应资产集中在日志中台、缓存集群和对象存储。建议先收敛暴露端口，再排升级窗口。',
+        },
+      ],
+    },
+    {
+      id: 'seed-assets-old',
+      title: '请统计当前资产概况',
+      updatedAt: now - 12 * 24 * 60 * 60 * 1000,
+      messages: [
+        { id: 'seed-assets-old-u', role: 'user', content: '请统计当前资产概况' },
+        {
+          id: 'seed-assets-old-a',
+          role: 'assistant',
+          content: '这是更早一次的资产概况。核心资产与高风险主机数量以最新台账为准，需要的话我可以按安全域再拆一版。',
+        },
+      ],
+    },
+    {
+      id: 'seed-ports',
+      title: '请根据已有的高危端口、弱口令给出收敛建议',
+      updatedAt: now - 16 * 24 * 60 * 60 * 1000,
+      messages: [
+        { id: 'seed-ports-u', role: 'user', content: '请根据已有的高危端口、弱口令给出收敛建议' },
+        {
+          id: 'seed-ports-a',
+          role: 'assistant',
+          content: '高危端口优先收敛 3389、22、6379 的公网暴露，弱口令先改密并限制来源。能装 Agent 的主机直接下发微隔离，其余走旁路封禁。',
+        },
+      ],
+    },
+    {
+      id: 'seed-pentest',
+      title: '渗透测试报告',
+      updatedAt: now - 21 * 24 * 60 * 60 * 1000,
+      messages: [
+        { id: 'seed-pentest-u', role: 'user', content: '渗透测试报告' },
+        {
+          id: 'seed-pentest-a',
+          role: 'assistant',
+          content: '可以按资产范围、发现漏洞、利用路径和整改优先级整理渗透测试报告。告诉我要覆盖的网段或系统，我按这个结构起草。',
+        },
+      ],
+    },
+  ];
+}
+
+function loadStoredSessions(): ChatSession[] {
+  try {
+    const raw = window.localStorage.getItem(HISTORY_STORAGE_KEY);
+    if (!raw) return createSeedSessions(Date.now());
+    const parsed = JSON.parse(raw) as ChatSession[];
+    if (!Array.isArray(parsed) || parsed.length === 0) return createSeedSessions(Date.now());
+    return parsed.filter((item) => item && typeof item.id === 'string' && Array.isArray(item.messages));
+  } catch {
+    return createSeedSessions(Date.now());
+  }
 }
 
 interface LanXiaoHuAssistantProps {
@@ -178,15 +311,19 @@ export function LanXiaoHuAssistant({
 }: LanXiaoHuAssistantProps) {
   const prefersReducedMotion = useReducedMotion();
   const [isOpen, setIsOpen] = useState(false);
-  const [isDocked, setIsDocked] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [isTucked, setIsTucked] = useState(false);
   const [isHoveringTrigger, setIsHoveringTrigger] = useState(false);
   const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [sessions, setSessions] = useState<ChatSession[]>(() => loadStoredSessions());
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [historyQuery, setHistoryQuery] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const activeSessionIdRef = useRef<string | null>(null);
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -204,6 +341,13 @@ export function LanXiaoHuAssistant({
   );
 
   const hasConversation = messages.length > 0;
+  const activeSession = sessions.find((item) => item.id === activeSessionId) ?? null;
+  const historyKeyword = historyQuery.trim().toLowerCase();
+  const visibleSessions = sessions.filter(
+    (item) => !historyKeyword || item.title.toLowerCase().includes(historyKeyword)
+  );
+  const recentSessions = visibleSessions.filter((item) => Date.now() - item.updatedAt < HISTORY_WEEK_MS);
+  const olderSessions = visibleSessions.filter((item) => Date.now() - item.updatedAt >= HISTORY_WEEK_MS);
   const contextLabel = activeSubModuleLabel
     ? `${activeModuleLabel} · ${activeSubModuleLabel}`
     : activeModuleLabel;
@@ -217,13 +361,24 @@ export function LanXiaoHuAssistant({
   useEffect(() => {
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsOpen(false);
+      if (e.key !== 'Escape') return;
+      if (isFullscreen) {
+        setIsFullscreen(false);
+        return;
       }
+      setIsOpen(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen]);
+  }, [isOpen, isFullscreen]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(sessions));
+    } catch {
+      // ignore storage restrictions
+    }
+  }, [sessions]);
 
   useEffect(() => {
     if (!dragPos) return;
@@ -307,13 +462,41 @@ export function LanXiaoHuAssistant({
     }
   };
 
+  const rememberSession = (sessionId: string, nextMessages: ChatMessage[], title?: string) => {
+    setSessions((prev) => {
+      const existing = prev.find((item) => item.id === sessionId);
+      const nextTitle =
+        title ||
+        existing?.title ||
+        nextMessages.find((item) => item.role === 'user')?.content.slice(0, 22) ||
+        '新对话';
+      const next: ChatSession = {
+        id: sessionId,
+        title: nextTitle,
+        updatedAt: Date.now(),
+        messages: nextMessages,
+      };
+      return [next, ...prev.filter((item) => item.id !== sessionId)];
+    });
+  };
+
   const handleResetSession = () => {
     if (loading) return;
+    activeSessionIdRef.current = null;
+    setActiveSessionId(null);
     setMessages([]);
     setInput('');
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
     }
+  };
+
+  const openHistorySession = (session: ChatSession) => {
+    if (loading) return;
+    activeSessionIdRef.current = session.id;
+    setActiveSessionId(session.id);
+    setMessages(session.messages);
+    setInput('');
   };
 
   const sendMessage = async (textToSend?: string) => {
@@ -326,7 +509,16 @@ export function LanXiaoHuAssistant({
       content,
     };
     const nextHistory = [...messages, userMsg];
+    let sessionId = activeSessionIdRef.current;
+    let title: string | undefined;
+    if (!sessionId) {
+      sessionId = `s-${Date.now()}`;
+      title = content.slice(0, 22);
+      activeSessionIdRef.current = sessionId;
+      setActiveSessionId(sessionId);
+    }
     setMessages(nextHistory);
+    rememberSession(sessionId, nextHistory, title);
     if (!textToSend) {
       setInput('');
       if (textareaRef.current) {
@@ -355,25 +547,39 @@ export function LanXiaoHuAssistant({
         throw new Error(data.error || `请求失败 (${resp.status})`);
       }
 
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `a-${Date.now()}`,
-          role: 'assistant',
-          content: data.reply!,
-        },
-      ]);
+      const replyMsg: ChatMessage = {
+        id: `a-${Date.now()}`,
+        role: 'assistant',
+        content: data.reply!,
+      };
+      setMessages((prev) =>
+        activeSessionIdRef.current === sessionId ? [...prev, replyMsg] : prev
+      );
+      setSessions((prev) =>
+        prev.map((item) =>
+          item.id === sessionId
+            ? { ...item, updatedAt: Date.now(), messages: [...item.messages, replyMsg] }
+            : item
+        )
+      );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '请求异常，请稍后重试';
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `err-${Date.now()}`,
-          role: 'assistant',
-          content: msg,
-          isError: true,
-        },
-      ]);
+      const replyMsg: ChatMessage = {
+        id: `err-${Date.now()}`,
+        role: 'assistant',
+        content: msg,
+        isError: true,
+      };
+      setMessages((prev) =>
+        activeSessionIdRef.current === sessionId ? [...prev, replyMsg] : prev
+      );
+      setSessions((prev) =>
+        prev.map((item) =>
+          item.id === sessionId
+            ? { ...item, updatedAt: Date.now(), messages: [...item.messages, replyMsg] }
+            : item
+        )
+      );
     } finally {
       setLoading(false);
     }
@@ -538,7 +744,7 @@ export function LanXiaoHuAssistant({
 
       {/* 2. 展开态：右下角悬浮式 / 右侧停靠式 澜小弧 助手面板 */}
       <AnimatePresence>
-        {isOpen && (
+        {isOpen && !isFullscreen && (
           <motion.aside
             key="lanxiaohu-panel"
             aria-label="澜小弧智能安全助手"
@@ -554,11 +760,7 @@ export function LanXiaoHuAssistant({
                 : { opacity: 0, y: 14, scale: 0.96 }
             }
             transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className={`fixed z-50 flex flex-col overflow-hidden border ${
-              isDocked
-                ? 'top-3 bottom-3 right-3 w-[min(420px,calc(100vw-24px))] rounded-[20px]'
-                : 'bottom-5 right-5 w-[min(404px,calc(100vw-28px))] h-[min(670px,calc(100vh-100px))] rounded-[22px]'
-            } ${
+            className={`fixed z-50 bottom-5 right-5 flex w-[min(404px,calc(100vw-28px))] h-[min(670px,calc(100vh-100px))] flex-col overflow-hidden rounded-[22px] border ${
               isDark
                 ? 'bg-[#121726] border-slate-700/80 text-slate-100 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.72)]'
                 : 'bg-white border-slate-200/95 text-slate-900 shadow-[0_20px_56px_-12px_rgba(15,23,42,0.22)]'
@@ -626,20 +828,16 @@ export function LanXiaoHuAssistant({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setIsDocked((prev) => !prev)}
-                  title={isDocked ? '切换为悬浮卡片' : '切换为右侧全高展开'}
-                  aria-label={isDocked ? '切换为悬浮卡片' : '切换为右侧全高展开'}
+                  onClick={() => setIsFullscreen(true)}
+                  title="展开全屏查看历史"
+                  aria-label="展开全屏查看历史"
                   className={`p-2 rounded-lg transition-colors cursor-pointer ${
                     isDark
                       ? 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/80'
                       : 'text-slate-500 hover:text-slate-900 hover:bg-slate-900/5'
                   }`}
                 >
-                  {isDocked ? (
-                    <PictureInPicture2 className="w-4 h-4" />
-                  ) : (
-                    <PanelRight className="w-4 h-4" />
-                  )}
+                  <Maximize2 className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
@@ -870,6 +1068,279 @@ export function LanXiaoHuAssistant({
               </form>
             </div>
           </motion.aside>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {isOpen && isFullscreen && (
+          <motion.div
+            key="lanxiaohu-fullscreen"
+            role="dialog"
+            aria-label="澜小弧全屏会话"
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            className={`fixed inset-3 z-[60] flex overflow-hidden rounded-[22px] border ${
+              isDark
+                ? 'bg-[#121726] border-slate-700/80 text-slate-100 shadow-[0_24px_64px_-12px_rgba(0,0,0,0.72)]'
+                : 'bg-[#F7F5FB] border-white text-slate-900 shadow-[0_24px_70px_-20px_rgba(15,23,42,0.28)]'
+            }`}
+          >
+            <aside
+              className={`w-[268px] shrink-0 flex flex-col border-r ${
+                isDark ? 'border-white/10 bg-[#161B2C]' : 'border-slate-200/80 bg-[#F4F1FA]'
+              }`}
+            >
+              <div className="px-3 pt-3 pb-2 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsFullscreen(false)}
+                  className={`inline-flex items-center gap-1 h-8 px-2 rounded-lg text-[12px] cursor-pointer ${
+                    isDark
+                      ? 'text-slate-300 hover:bg-white/8'
+                      : 'text-slate-600 hover:bg-white'
+                  }`}
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  返回
+                </button>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="w-6 h-6 rounded-full bg-violet-600 text-white text-[10px] font-semibold flex items-center justify-center shrink-0">
+                    弧
+                  </span>
+                  <span className="text-[13px] font-semibold truncate">安全助手</span>
+                </div>
+              </div>
+
+              <div className="px-3">
+                <button
+                  type="button"
+                  onClick={handleResetSession}
+                  disabled={loading}
+                  className={`w-full h-9 rounded-xl text-[13px] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+                    isDark
+                      ? 'bg-violet-500/15 text-violet-200 hover:bg-violet-500/25'
+                      : 'bg-violet-100 text-violet-700 hover:bg-violet-200/80'
+                  }`}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  新建对话
+                </button>
+              </div>
+
+              <div className="px-3 pt-2.5">
+                <div
+                  className={`h-9 flex items-center gap-2 px-2.5 rounded-xl border ${
+                    isDark
+                      ? 'bg-[#121726] border-white/10'
+                      : 'bg-white border-slate-200/90'
+                  }`}
+                >
+                  <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <input
+                    value={historyQuery}
+                    onChange={(e) => setHistoryQuery(e.target.value)}
+                    placeholder="搜索会话"
+                    aria-label="搜索历史会话"
+                    className={`w-full bg-transparent text-[12.5px] focus:outline-none ${
+                      isDark ? 'text-slate-100 placeholder:text-slate-500' : 'text-slate-800 placeholder:text-slate-400'
+                    }`}
+                  />
+                </div>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto workspace-scroll px-2 py-3 space-y-3">
+                <div className={`px-2 text-[11px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>历史会话</div>
+                {[
+                  { label: '7天内', items: recentSessions },
+                  { label: '更早', items: olderSessions },
+                ].map((group) =>
+                  group.items.length === 0 ? null : (
+                    <div key={group.label}>
+                      <div className={`px-2 pb-1.5 text-[11px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+                        {group.label}
+                      </div>
+                      <div className="space-y-0.5">
+                        {group.items.map((session) => {
+                          const selected = session.id === activeSessionId;
+                          return (
+                            <button
+                              key={session.id}
+                              type="button"
+                              onClick={() => openHistorySession(session)}
+                              className={`w-full text-left px-2.5 py-2 rounded-lg text-[12.5px] truncate cursor-pointer border-l-2 ${
+                                selected
+                                  ? isDark
+                                    ? 'bg-violet-500/15 text-violet-100 border-violet-400'
+                                    : 'bg-violet-100/80 text-violet-800 border-violet-500'
+                                  : isDark
+                                    ? 'text-slate-300 border-transparent hover:bg-white/5'
+                                    : 'text-slate-600 border-transparent hover:bg-white'
+                              }`}
+                            >
+                              {session.title}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )
+                )}
+                {visibleSessions.length === 0 && (
+                  <p className={`px-2 text-[12px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+                    没有匹配的历史会话
+                  </p>
+                )}
+              </div>
+            </aside>
+
+            <section className={`flex-1 min-w-0 flex flex-col ${isDark ? 'bg-[#121726]' : 'bg-white'}`}>
+              <header className="h-12 px-4 flex items-center justify-between gap-3 shrink-0">
+                <h2 className="text-[14px] font-semibold truncate">
+                  {activeSession?.title || '新对话'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setIsFullscreen(false)}
+                  aria-label="退出全屏"
+                  title="退出全屏"
+                  className={`p-1.5 rounded-lg cursor-pointer ${
+                    isDark ? 'text-slate-400 hover:bg-white/8' : 'text-slate-500 hover:bg-slate-100'
+                  }`}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </header>
+
+              <div className="flex-1 min-h-0 overflow-y-auto workspace-scroll px-6 py-4">
+                {!hasConversation ? (
+                  <div className="max-w-[640px]">
+                    <h3 className={`text-[20px] font-bold leading-snug ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                      Hi，我是安全助手 澜小弧
+                    </h3>
+                    <p className={`mt-2 text-[13px] leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                      从左侧打开一条历史会话，或直接在下面发起新的提问。
+                    </p>
+                  </div>
+                ) : (
+                  <div className="max-w-[760px] mx-auto space-y-4">
+                    {messages.map((m) => (
+                      <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                        <div className={`max-w-[78%] ${m.role === 'user' ? 'items-end' : 'items-start'} flex flex-col gap-1`}>
+                          <div className={`flex items-start gap-2 ${m.role === 'user' ? 'flex-row-reverse' : ''}`}>
+                            <span
+                              className={`mt-1 w-7 h-7 rounded-full text-[11px] font-semibold flex items-center justify-center shrink-0 ${
+                                m.role === 'user'
+                                  ? 'bg-violet-600 text-white'
+                                  : isDark
+                                    ? 'bg-violet-500/20 text-violet-200'
+                                    : 'bg-violet-100 text-violet-700'
+                              }`}
+                            >
+                              {m.role === 'user' ? '你' : 'AI'}
+                            </span>
+                            <div
+                              className={`rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap break-words ${
+                                m.role === 'user'
+                                  ? 'bg-violet-600 text-white'
+                                  : m.isError
+                                    ? isDark
+                                      ? 'bg-rose-950/60 border border-rose-800/70 text-rose-200'
+                                      : 'bg-rose-50 border border-rose-200 text-rose-700'
+                                    : isDark
+                                      ? 'bg-slate-800/90 border border-slate-700/70 text-slate-100'
+                                      : 'bg-white border border-slate-200/90 text-slate-800 shadow-[0_4px_16px_-10px_rgba(15,23,42,0.25)]'
+                              }`}
+                            >
+                              {m.content}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(m.id, m.content)}
+                            className={`inline-flex items-center gap-1 text-[11px] cursor-pointer ${
+                              m.role === 'user' ? 'mr-9' : 'ml-9'
+                            } ${isDark ? 'text-slate-500 hover:text-slate-300' : 'text-slate-400 hover:text-slate-600'}`}
+                          >
+                            {copiedId === m.id ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                            {copiedId === m.id ? '已复制' : '复制'}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                    {loading && (
+                      <p className={`text-[12.5px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                        澜小弧正在结合「{contextLabel}」分析研判...
+                      </p>
+                    )}
+                    <div ref={bottomRef} />
+                  </div>
+                )}
+              </div>
+
+              <div className="shrink-0 px-6 pb-4 pt-2">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    sendMessage();
+                  }}
+                  className={`rounded-2xl border px-3 py-2 ${
+                    isDark
+                      ? 'bg-[#171D30] border-violet-400/40'
+                      : 'bg-white border-violet-200 shadow-[0_8px_24px_-16px_rgba(124,58,237,0.45)]'
+                  }`}
+                >
+                  <textarea
+                    ref={textareaRef}
+                    rows={2}
+                    value={input}
+                    onChange={(e) => {
+                      setInput(e.target.value);
+                      handleResizeTextarea(e.target);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        sendMessage();
+                      }
+                    }}
+                    placeholder="向 AI 提问…（运营问答 / 风险分析 / 风险治理 / 漏洞排查 / 漏洞情报）"
+                    className={`w-full resize-none bg-transparent text-[13px] leading-relaxed focus:outline-none ${
+                      isDark ? 'text-slate-100 placeholder:text-slate-500' : 'text-slate-900 placeholder:text-slate-400'
+                    }`}
+                  />
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={!input.trim() || loading}
+                      aria-label="发送消息"
+                      className="w-8 h-8 rounded-full bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white flex items-center justify-center cursor-pointer"
+                    >
+                      <ArrowUp className="w-4 h-4" />
+                    </button>
+                  </div>
+                </form>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {HISTORY_CHIPS.map((chip) => (
+                    <button
+                      key={chip.label}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => sendMessage(chip.prompt)}
+                      className={`h-7 px-2.5 rounded-full text-[12px] cursor-pointer disabled:opacity-50 ${
+                        isDark
+                          ? 'bg-white/6 text-slate-300 hover:bg-white/10'
+                          : 'bg-slate-100 text-slate-600 hover:bg-violet-50 hover:text-violet-700'
+                      }`}
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </section>
+          </motion.div>
         )}
       </AnimatePresence>
     </>

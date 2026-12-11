@@ -1,6 +1,6 @@
 import React from 'react';
 import { PrimaryMenuId, SecondaryMenuId } from '../../types/navigation';
-import { BlockLogsView, BlockLogsTab } from './threat/BlockLogsView';
+import { BlockLogsView } from './threat/BlockLogsView';
 import { UnifiedThreatAlertsView } from './threat/UnifiedThreatAlertsView';
 
 interface ThreatViewProps {
@@ -18,14 +18,7 @@ function isBlockLogs(subId: SecondaryMenuId) {
 
 export function ThreatView({ activeSubId, onNavigate }: ThreatViewProps) {
   if (isBlockLogs(activeSubId)) {
-    return (
-      <BlockLogsView
-        activeSubId={activeSubId}
-        onTabNavigate={(tab: BlockLogsTab) =>
-          onNavigate('risk-governance', tab === 'ndr' ? 'block-logs-ndr' : 'block-logs-policy')
-        }
-      />
-    );
+    return <BlockLogsView />;
   }
 
   // 兼容旧入口：漏洞利用 / 扫描探测 / 威胁检测 / 检测规则库 → 统一威胁告警表

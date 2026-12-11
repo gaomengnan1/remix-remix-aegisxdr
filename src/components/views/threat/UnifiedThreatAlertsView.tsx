@@ -2,10 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Ban,
   Check,
+  Layers,
   CheckCircle2,
   Copy,
   Eye,
-  Layers,
   RotateCcw,
   Search,
   ShieldAlert,
@@ -40,6 +40,12 @@ import {
 } from './ExploitAlertDetailDrawer';
 import { ScanAlertDetailDrawer, ScanDispositionModal } from './ScanAlertDetailDrawer';
 import { ScanWhitelistDrawer } from './ScanWhitelistDrawer';
+import {
+  clearThreatAlertRowFocus,
+  clearThreatAlertTimeRange,
+  peekThreatAlertRowFocus,
+  peekThreatAlertTimeRange,
+} from '../../../utils/threatAlertIntent';
 
 interface UnifiedThreatAlertsViewProps {
   onNavigate?: (primary: PrimaryMenuId, secondary?: SecondaryMenuId) => void;
@@ -168,7 +174,11 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
     getIpScanStatus,
   } = useThreatEngine();
 
-  const [timeRange, setTimeRange] = useState<TimeRangeKey>('7d');
+  const openingRow = peekThreatAlertRowFocus();
+  const [timeRange, setTimeRange] = useState<TimeRangeKey>(
+    () => peekThreatAlertTimeRange() ?? '7d'
+  );
+  const [focusIps, setFocusIps] = useState(openingRow);
   const [keyword, setKeyword] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | AlertKind>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | StatusTone>('all');
@@ -180,6 +190,14 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      clearThreatAlertTimeRange();
+      clearThreatAlertRowFocus();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Detail drawers & disposition modals state
   const [inspectExploitGroupKey, setInspectExploitGroupKey] = useState<string | null>(null);
@@ -377,7 +395,6 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
       pending: unifiedRows.filter((row) => row.statusTone === 'pending').length,
       done: unifiedRows.filter((row) => row.statusTone === 'done').length,
       ignored: unifiedRows.filter((row) => row.statusTone === 'ignored').length,
-      statusAll: unifiedRows.length,
       exploit: forType.filter((row) => row.kind === 'exploit').length,
       scan: forType.filter((row) => row.kind === 'scan').length,
       agentCapable: forAgent.length,
@@ -430,10 +447,20 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
     sortOrder,
   ]);
 
+  const focusedRowId = useMemo(() => {
+    if (!focusIps) return null;
+    const exact = filteredRows.find((row) => row.id === focusIps.alertRowId);
+    if (exact) return exact.id;
+    const { srcIp, dstIp } = focusIps;
+    const hit =
+      filteredRows.find((row) => row.srcIp === srcIp && row.dstSearchText.includes(dstIp)) ??
+      filteredRows.find((row) => row.srcIp === srcIp);
+    return hit?.id ?? null;
+  }, [filteredRows, focusIps]);
+
   const hasActiveFilter =
     keyword.trim().length > 0 ||
     typeFilter !== 'all' ||
-    statusFilter !== 'all' ||
     agentFilter !== 'all' ||
     onlyConvergeable ||
     actionFilter !== 'all';
@@ -441,11 +468,11 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
   const resetFilters = () => {
     setKeyword('');
     setTypeFilter('all');
-    setStatusFilter('all');
     setAgentFilter('all');
     setOnlyConvergeable(false);
     setActionFilter('all');
     setSortKey('');
+    setFocusIps(null);
     setPage(1);
   };
 
@@ -480,6 +507,24 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
   useEffect(() => {
     setPage(1);
   }, [timeRange, keyword, typeFilter, statusFilter, agentFilter, onlyConvergeable, actionFilter, pageSize]);
+
+  useEffect(() => {
+    if (!focusedRowId) return;
+    const index = filteredRows.findIndex((row) => row.id === focusedRowId);
+    if (index < 0) return;
+    setPage(Math.floor(index / pageSize) + 1);
+  }, [focusedRowId, filteredRows, pageSize]);
+
+  useEffect(() => {
+    if (!focusedRowId) return;
+    const timer = window.setTimeout(() => {
+      const el = document.querySelector(
+        `tr[data-row-key="${CSS.escape(focusedRowId)}"]`,
+      );
+      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [focusedRowId, safePage]);
 
   const pagedRows = useMemo(() => {
     const start = (safePage - 1) * pageSize;
@@ -772,7 +817,7 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
               {
                 id: 'all' as const,
                 label: '全部',
-                count: facetCounts.statusAll,
+                count: unifiedRows.length,
                 icon: <Layers className="w-3.5 h-3.5 text-slate-500 shrink-0" />,
                 activeClass: 'text-slate-900 dark:text-white font-semibold',
               },
@@ -961,7 +1006,17 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
             </div>
             <div className="flex items-center gap-2 text-[11px] shrink-0">
               <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                {hasActiveFilter ? `命中 ${filteredRows.length}/${unifiedRows.length}` : `共 ${unifiedRows.length} 条`}
+                {hasActiveFilter
+                  ? `命中 ${filteredRows.length}/${
+                      statusFilter === 'all'
+                        ? unifiedRows.length
+                        : statusFilter === 'pending'
+                        ? facetCounts.pending
+                        : statusFilter === 'done'
+                        ? facetCounts.done
+                        : facetCounts.ignored
+                    }`
+                  : `共 ${filteredRows.length} 条`}
               </span>
               {hasActiveFilter && (
                 <button
@@ -982,7 +1037,7 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
           <AegisEmptyState
             variant="glass"
             title="暂无匹配的威胁告警"
-            description="当前时间范围、分类、状态或关键词筛选未命中告警记录，可一键重置恢复全量列表。"
+            description="当前时间范围、分类或关键词筛选未命中告警记录，可重置筛选后查看当前处置状态的列表。"
             actionLabel={hasActiveFilter ? '重置全部筛选' : undefined}
             onAction={hasActiveFilter ? resetFilters : undefined}
           />
@@ -994,6 +1049,12 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
               columns={columns}
               data={pagedRows}
               rowKey={(r) => r.id}
+              activeRowKey={focusedRowId}
+              rowClassName={(row) =>
+                row.id === focusedRowId
+                  ? 'bg-sky-500/20 dark:bg-sky-400/25 shadow-[inset_4px_0_0_#0284c7] ring-1 ring-inset ring-sky-500/50'
+                  : ''
+              }
               onRowClick={handleOpenDetail}
               sortKey={sortKey}
               sortOrder={sortOrder}

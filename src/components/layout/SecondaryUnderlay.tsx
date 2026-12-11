@@ -188,18 +188,13 @@ export function SecondaryUnderlay({
               (item.id === 'block-logs' &&
                 (activeSecondaryId === 'block-logs-policy' ||
                   activeSecondaryId === 'block-logs-ndr'));
-            const itemTitle =
-              typeof item.count === 'number'
-                ? `${item.label} (${item.count})`
-                : item.label;
-
             return (
               <button
                 key={item.id}
                 type="button"
                 tabIndex={isRevealed ? 0 : -1}
                 onClick={() => onSelectSecondary(item.id)}
-                title={isCollapsed ? itemTitle : undefined}
+                title={isCollapsed ? item.label : undefined}
                 aria-label={item.label}
                 className={`group relative flex items-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/65 ${
                   isCollapsed
@@ -230,15 +225,6 @@ export function SecondaryUnderlay({
                     <span className="text-[13px] font-medium whitespace-nowrap truncate">
                       {item.label}
                     </span>
-                    {typeof item.count === 'number' && (
-                      <span
-                        className={`text-[11px] font-mono tabular-nums shrink-0 ${
-                          isActive ? 'text-violet-200' : 'text-slate-400'
-                        }`}
-                      >
-                        {item.count}
-                      </span>
-                    )}
                   </div>
                 )}
               </button>

@@ -933,6 +933,7 @@ export function AegisTable<T>({
               return (
                 <React.Fragment key={key}>
                   <tr
+                    data-row-key={key}
                     tabIndex={isInteractive ? 0 : undefined}
                     onClick={() => {
                       if (isExpandable) toggleExpand(key);

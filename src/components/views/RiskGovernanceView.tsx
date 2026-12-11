@@ -3,7 +3,7 @@ import { PrimaryMenuId, SecondaryMenuId } from '../../types/navigation';
 import { AttackSurfaceView } from './AttackSurfaceView';
 import { ExposureSurfaceView } from './ExposureSurfaceView';
 import { TwoHighOneWeakView } from './TwoHighOneWeakView';
-import { BlockLogsTab, BlockLogsView } from './threat/BlockLogsView';
+import { BlockLogsView } from './threat/BlockLogsView';
 import { UnifiedThreatAlertsView } from './threat/UnifiedThreatAlertsView';
 
 interface RiskGovernanceViewProps {
@@ -33,14 +33,7 @@ export function RiskGovernanceView({ activeSubId, onNavigate }: RiskGovernanceVi
   }
 
   if (isBlockLogs(activeSubId)) {
-    return (
-      <BlockLogsView
-        activeSubId={activeSubId}
-        onTabNavigate={(tab: BlockLogsTab) =>
-          onNavigate('risk-governance', tab === 'ndr' ? 'block-logs-ndr' : 'block-logs-policy')
-        }
-      />
-    );
+    return <BlockLogsView />;
   }
 
   return <TwoHighOneWeakView onOpenIncident={() => onNavigate('incident')} />;

@@ -3,6 +3,7 @@ import { useReducedMotion } from 'motion/react';
 import {
   Box,
   Check,
+  EyeOff,
   ShieldAlert,
   ShieldCheck,
   Table2,
@@ -23,7 +24,12 @@ export interface SourceEgressBlockContext {
   sensor: string;
   time: string;
   whitelisted: boolean;
+  /** 当前这条阻断日志已执行忽略；再次命中会生成新记录 */
+  ignored?: boolean;
+  /** 当前这条日志已经做过加白或忽略，不能再改 */
+  settled?: boolean;
   onWhitelist?: () => void;
+  onIgnore?: () => void;
 }
 
 interface SourceEgressAnalyzeModalProps {
@@ -1147,9 +1153,11 @@ export function SourceEgressAnalyzeModal({
         <div className="w-full flex flex-wrap items-center justify-between gap-3">
           {blockContext ? (
             <span className="text-xs text-slate-500 dark:text-slate-400">
-              {blockContext.whitelisted
+              {blockContext.ignored
+                ? '已忽略当前这一条阻断日志。同一策略再次命中时，仍会生成新的未处置记录'
+                : blockContext.whitelisted
                 ? `已对当前阻断记录（${srcIp} → ${seed?.dstIp ?? ''}${seed?.dstPort ? `:${seed.dstPort}` : ''}）执行加白放行`
-                : '核实该源近期出站访问与研判建议后，若属正常业务误拦可对当前记录执行加白'}
+                : '核实该源近期出站访问与研判建议后，可对当前记录加白，或忽略这一条日志'}
             </span>
           ) : (
             <span />
@@ -1159,10 +1167,26 @@ export function SourceEgressAnalyzeModal({
             <AegisButton variant="default" onClick={onClose}>
               关闭
             </AegisButton>
+            {blockContext?.onIgnore && (
+              <AegisButton
+                variant="default"
+                disabled={Boolean(blockContext.settled)}
+                leftIcon={
+                  blockContext.ignored ? (
+                    <Check className="w-3.5 h-3.5 text-slate-500" />
+                  ) : (
+                    <EyeOff className="w-3.5 h-3.5" />
+                  )
+                }
+                onClick={blockContext.onIgnore}
+              >
+                {blockContext.ignored ? '已忽略' : '忽略'}
+              </AegisButton>
+            )}
             {blockContext?.onWhitelist && (
               <AegisButton
                 variant={blockContext.whitelisted ? 'default' : 'primary'}
-                disabled={blockContext.whitelisted}
+                disabled={Boolean(blockContext.whitelisted || blockContext.settled)}
                 leftIcon={
                   blockContext.whitelisted ? (
                     <Check className="w-3.5 h-3.5 text-emerald-500" />
