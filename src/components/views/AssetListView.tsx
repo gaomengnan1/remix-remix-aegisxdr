@@ -42,6 +42,7 @@ import {
   AegisToastTone,
   AegisToastViewport,
 } from '../ui';
+import { PageHeader } from '../common/SecurityPrimitives';
 import {
   ASSET_OS_FAMILIES,
   AssetCategory,
@@ -1097,131 +1098,141 @@ export function AssetListView() {
 
   return (
     <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1 lg:overflow-hidden">
-      {/* 极简页头：与两高一弱专项治理页保持完全一致的结构与按钮尺寸 */}
-      <div className="flex shrink-0 flex-wrap items-end justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-slate-800">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white font-display">
-            资产列表
-          </h1>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            主机、容器与云工作负载统一台账 · 风险评分、开放端口与安全域全景核对
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <span ref={zombieButtonRef} className="inline-flex">
-            <AegisButton
-              variant={zombiePanelOpen ? 'primary' : 'default'}
-              size="table"
-              aria-expanded={zombiePanelOpen}
-              leftIcon={<Ghost className="w-3.5 h-3.5" />}
-              onClick={() => setZombiePanelOpen((prev) => !prev)}
-            >
-              僵尸资产 ({zombieAssets.length})
-            </AegisButton>
-          </span>
-          <AegisButton
-            variant="default"
-            size="table"
-            leftIcon={<Cpu className="w-3.5 h-3.5" />}
-            onClick={() => setDeployAgentOpen(true)}
-          >
-            AGENT 安装
-          </AegisButton>
-          <AegisButton
-            variant="default"
-            size="table"
-            leftIcon={<SlidersHorizontal className="w-3.5 h-3.5" />}
-            onClick={() => setFieldManagerOpen(true)}
-          >
-            字段管理 ({customAssetFields.length})
-          </AegisButton>
-          <AegisButton
-            variant="default"
-            size="table"
-            leftIcon={<Plus className="w-3.5 h-3.5" />}
-            onClick={openAddAssetModal}
-          >
-            新增资产
-          </AegisButton>
-          <AegisButton
-            variant="primary"
-            size="table"
-            leftIcon={<Network className="w-3.5 h-3.5" />}
-            onClick={openAssetDiscovery}
-          >
-            资产发现
-          </AegisButton>
-          <div ref={moreMenuRef} className="relative inline-flex">
-            <AegisButton
-              variant={moreMenuOpen || selectionMode ? 'primary' : 'default'}
-              size="table"
-              aria-expanded={moreMenuOpen}
-              leftIcon={<MoreHorizontal className="w-3.5 h-3.5" />}
-              onClick={() => setMoreMenuOpen((prev) => !prev)}
-            >
-              更多
-            </AegisButton>
-            {moreMenuOpen && (
-              <div
-                role="menu"
-                className="absolute right-0 top-[calc(100%+6px)] z-[460] w-52 rounded-2xl border border-slate-200/90 dark:border-white/[0.12] bg-white/95 dark:bg-[#131C30]/96 backdrop-blur-2xl shadow-[0_18px_40px_-12px_rgba(15,23,42,0.2)] dark:shadow-[0_22px_48px_-12px_rgba(0,0,0,0.8)] p-1.5"
+      <PageHeader
+        title="资产列表"
+        count={kpiStats.total}
+        subtitle="主机、容器与云工作负载统一台账 · 风险评分、开放端口与安全域全景核对"
+        actions={
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <span ref={zombieButtonRef} className="inline-flex">
+              <AegisButton
+                variant={zombiePanelOpen ? 'subtle' : 'default'}
+                size="default"
+                aria-expanded={zombiePanelOpen}
+                leftIcon={<Ghost className="w-3.5 h-3.5" />}
+                onClick={() => setZombiePanelOpen((prev) => !prev)}
               >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    if (selectedAssetIds.length > 0) {
-                      setBulkDeleting(true);
-                      return;
-                    }
-                    setSelectionMode(true);
-                    pushToast('info', '已开启多选删除', '请勾选台账中的资产后，再次点击「更多 → 删除」确认。');
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/[0.08] dark:hover:bg-rose-500/[0.14] transition-colors"
+                僵尸资产 ({zombieAssets.length})
+              </AegisButton>
+            </span>
+            <AegisButton
+              variant="default"
+              size="default"
+              leftIcon={<Plus className="w-3.5 h-3.5" />}
+              onClick={openAddAssetModal}
+            >
+              新增资产
+            </AegisButton>
+            <AegisButton
+              variant="primary"
+              size="default"
+              leftIcon={<Network className="w-3.5 h-3.5" />}
+              onClick={openAssetDiscovery}
+            >
+              资产发现
+            </AegisButton>
+            <div ref={moreMenuRef} className="relative inline-flex">
+              <AegisButton
+                variant={moreMenuOpen || selectionMode ? 'subtle' : 'default'}
+                size="default"
+                aria-expanded={moreMenuOpen}
+                leftIcon={<MoreHorizontal className="w-3.5 h-3.5" />}
+                onClick={() => setMoreMenuOpen((prev) => !prev)}
+              >
+                更多
+              </AegisButton>
+              {moreMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-[calc(100%+6px)] z-[460] w-56 rounded-2xl border border-slate-200/90 dark:border-white/[0.12] bg-white/95 dark:bg-[#131C30]/96 backdrop-blur-2xl shadow-[0_18px_40px_-12px_rgba(15,23,42,0.2)] dark:shadow-[0_22px_48px_-12px_rgba(0,0,0,0.8)] p-1.5"
                 >
-                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>删除（多选）</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    importFileRef.current?.click();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] transition-colors"
-                >
-                  <Upload className="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
-                  <span>导入</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    handleExportAssets();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] transition-colors"
-                >
-                  <Download className="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
-                  <span>导出</span>
-                </button>
-              </div>
-            )}
-            <input
-              ref={importFileRef}
-              type="file"
-              accept="application/json,.json"
-              className="hidden"
-              onChange={(e) => {
-                handleImportAssetsFile(e.target.files?.[0] ?? null);
-                e.target.value = '';
-              }}
-            />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setDeployAgentOpen(true);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] transition-colors"
+                  >
+                    <Cpu className="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
+                    <span>AGENT 安装</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setFieldManagerOpen(true);
+                    }}
+                    className="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] transition-colors"
+                  >
+                    <span className="inline-flex items-center gap-2.5">
+                      <SlidersHorizontal className="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
+                      <span>字段管理</span>
+                    </span>
+                    <span className="font-mono text-xs tabular-nums text-slate-400 dark:text-slate-500">
+                      {customAssetFields.length}
+                    </span>
+                  </button>
+                  <div className="my-1 border-t border-slate-200/70 dark:border-white/[0.08]" />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      if (selectedAssetIds.length > 0) {
+                        setBulkDeleting(true);
+                        return;
+                      }
+                      setSelectionMode(true);
+                      pushToast('info', '已开启多选删除', '请勾选台账中的资产后，再次点击「更多 → 删除」确认。');
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/[0.08] dark:hover:bg-rose-500/[0.14] transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>删除（多选）</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      importFileRef.current?.click();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] transition-colors"
+                  >
+                    <Upload className="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
+                    <span>导入</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      handleExportAssets();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
+                    <span>导出</span>
+                  </button>
+                </div>
+              )}
+              <input
+                ref={importFileRef}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                onChange={(e) => {
+                  handleImportAssetsFile(e.target.files?.[0] ?? null);
+                  e.target.value = '';
+                }}
+              />
+            </div>
           </div>
-        </div>
-      </div>
+        }
+      />
 
       {/* 顶部单行指标摘要条 */}
       <section
@@ -1338,51 +1349,40 @@ export function AssetListView() {
       <div ref={tableContainerRef} className="relative flex min-h-0 flex-1 flex-col gap-3">
       {/* 资产台账筛选工具栏（含是否僵尸资产过滤） */}
       <div className="shrink-0 rounded-2xl backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] bg-white/85 dark:bg-[#161F33]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] overflow-hidden">
-        {/* 第一排：台账标题 + 摘要计数 + 风险分层快筛 + 搜索 */}
+        {/* 第一排：风险分层快筛 + 搜索 */}
         <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-baseline gap-2.5 min-w-0">
-            <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white font-display whitespace-nowrap">
-              资产台账
-            </h2>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums whitespace-nowrap">
-              共 {filteredAssets.length} 项 · 高风险 {filteredSummary.highRisk} 台 · 僵尸{' '}
-              {filteredSummary.zombieCount} 台 · 端口 {filteredSummary.totalPorts} 个
-            </span>
+          <div className="inline-flex items-center p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-900/75 border border-slate-200/75 dark:border-white/[0.07]">
+            {(
+              [
+                { id: 'all', label: '全部风险' },
+                { id: 'high', label: '高风险' },
+                { id: 'medium', label: '中风险' },
+                { id: 'low', label: '低风险' },
+              ] as { id: RiskLevelFilter; label: string }[]
+            ).map((opt) => {
+              const active = riskLevelFilter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setRiskLevelFilter(opt.id);
+                    setPage(1);
+                  }}
+                  className={`inline-flex items-center h-[27px] px-2.5 rounded-[9px] text-xs transition-colors whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'bg-white dark:bg-[#1E293B] text-violet-700 dark:text-violet-300 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/25 dark:ring-violet-400/35'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 ml-auto">
-            <div className="inline-flex items-center p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-900/75 border border-slate-200/75 dark:border-white/[0.07]">
-              {(
-                [
-                  { id: 'all', label: '全部风险' },
-                  { id: 'high', label: '高风险' },
-                  { id: 'medium', label: '中风险' },
-                  { id: 'low', label: '低风险' },
-                ] as { id: RiskLevelFilter; label: string }[]
-              ).map((opt) => {
-                const active = riskLevelFilter === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      setRiskLevelFilter(opt.id);
-                      setPage(1);
-                    }}
-                    className={`inline-flex items-center h-[27px] px-2.5 rounded-[9px] text-xs transition-colors whitespace-nowrap shrink-0 ${
-                      active
-                        ? 'bg-white dark:bg-[#1E293B] text-violet-700 dark:text-violet-300 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/25 dark:ring-violet-400/35'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="w-[260px]">
-              <AegisInput
+          <div className="w-[260px] ml-auto">
+            <AegisInput
                 prefixIcon={<Search className="w-3.5 h-3.5" />}
                 placeholder="搜索 IP、名称、安全域、系统指纹..."
                 value={searchQuery}
@@ -1390,12 +1390,11 @@ export function AssetListView() {
                   setSearchQuery(e.target.value);
                   setPage(1);
                 }}
-                onClear={() => {
-                  setSearchQuery('');
-                  setPage(1);
-                }}
-              />
-            </div>
+              onClear={() => {
+                setSearchQuery('');
+                setPage(1);
+              }}
+            />
           </div>
         </div>
 

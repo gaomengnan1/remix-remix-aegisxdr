@@ -308,7 +308,7 @@ export function AgentManagementView() {
           tab === 'packages' ? (
             <AegisButton
               variant="primary"
-              size="table"
+              size="default"
               leftIcon={<PackagePlus className="w-3.5 h-3.5" />}
               onClick={() => setUploadOpen(true)}
             >
@@ -317,7 +317,7 @@ export function AgentManagementView() {
           ) : (
             <AegisButton
               variant="primary"
-              size="table"
+              size="default"
               leftIcon={<Rocket className="w-3.5 h-3.5" />}
               onClick={() => setActionOpen(true)}
             >

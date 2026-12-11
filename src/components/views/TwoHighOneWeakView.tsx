@@ -33,7 +33,7 @@ import {
   type RuleMode,
   type VulnRuleType,
 } from '../../data/twoHighOneWeakAssets';
-import { VULN_LEVEL_META, VulnLevel, VulnLevelText } from '../common/SecurityPrimitives';
+import { PageHeader, VULN_LEVEL_META, VulnLevel, VulnLevelText } from '../common/SecurityPrimitives';
 import {
   AegisButton,
   AegisInput,
@@ -2268,36 +2268,32 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3.5">
-      {/* 极简页头 */}
-      <div className="shrink-0 flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-slate-800">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white font-display">
-            两高一弱专项治理
-          </h1>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            关键漏洞规则拦截与验证 · 高危端口微隔离收敛 · 弱口令限期改密闭环
-          </span>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <AegisButton
-            variant="default"
-            size="table"
-            leftIcon={<Download className="w-3.5 h-3.5" />}
-            onClick={handleExportCsv}
-          >
-            导出台账
-          </AegisButton>
-          <AegisButton
-            variant="primary"
-            size="table"
-            loading={scanning}
-            leftIcon={<Radar className="w-3.5 h-3.5" />}
-            onClick={handleTriggerInspection}
-          >
-            {scanning ? '核查中...' : '发起专项核查'}
-          </AegisButton>
-        </div>
-      </div>
+      <PageHeader
+        title="两高一弱专项治理"
+        count={kpiStats.keyVulnOpen + kpiStats.highPortExposed + kpiStats.weakPwdOpen}
+        subtitle="关键漏洞规则拦截与验证 · 高危端口微隔离收敛 · 弱口令限期改密闭环"
+        actions={
+          <div className="flex items-center gap-2 shrink-0">
+            <AegisButton
+              variant="default"
+              size="default"
+              leftIcon={<Download className="w-3.5 h-3.5" />}
+              onClick={handleExportCsv}
+            >
+              导出台账
+            </AegisButton>
+            <AegisButton
+              variant="primary"
+              size="default"
+              loading={scanning}
+              leftIcon={<Radar className="w-3.5 h-3.5" />}
+              onClick={handleTriggerInspection}
+            >
+              {scanning ? '核查中...' : '发起专项核查'}
+            </AegisButton>
+          </div>
+        }
+      />
 
       {/* 顶部单行指标摘要条 */}
       <section

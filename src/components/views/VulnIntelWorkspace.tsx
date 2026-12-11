@@ -32,6 +32,7 @@ import {
 import { RiskUiEdition, useRiskDiscovery } from '../../context/RiskDiscoveryContext';
 import { PageHeader } from '../common/SecurityPrimitives';
 import { AegisButton } from '../aegis/AegisButton';
+import { AegisButton as UiAegisButton } from '../ui';
 import { AegisUploadFile } from '../aegis/AegisUpload';
 import { useAegisToast } from '../aegis/AegisToast';
 import {
@@ -2263,10 +2264,10 @@ export function VulnIntelWorkspace({
   };
 
   const headerActionButtons = (
-    <div className="flex flex-wrap items-center gap-2">
-      <AegisButton
-        variant={supplementedFeedbackCount > 0 ? 'secondary' : 'outline'}
-        size="sm"
+    <div className="flex flex-wrap items-center gap-2 shrink-0">
+      <UiAegisButton
+        variant={supplementedFeedbackCount > 0 ? 'subtle' : 'default'}
+        size="default"
         leftIcon={
           <MessageSquareText className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
         }
@@ -2275,13 +2276,13 @@ export function VulnIntelWorkspace({
         {supplementedFeedbackCount > 0
           ? `厂商反馈 · ${supplementedFeedbackCount} 待导入`
           : `厂商反馈 · ${vendorFeedbacks.length}`}
-      </AegisButton>
+      </UiAegisButton>
 
       <button
         type="button"
         onClick={openSyncDrawer}
         title="点击查看同步设置、增量游标、定时周期与同步日志"
-        className="h-8 px-2.5 rounded-[10px] border border-[var(--c-border)] bg-[var(--c-bg-card)] hover:border-[var(--c-border-strong)] inline-flex items-center gap-2 text-[12px] text-[var(--c-text-secondary)] transition-colors cursor-pointer"
+        className="h-8 px-3 rounded-xl border border-slate-200/90 dark:border-white/12 bg-white/90 dark:bg-white/[0.06] hover:bg-slate-50 dark:hover:bg-white/[0.11] inline-flex items-center gap-2 text-[13px] font-medium text-slate-700 dark:text-slate-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
       >
         <span
           className={`w-2 h-2 rounded-full shrink-0 ${
@@ -2303,27 +2304,27 @@ export function VulnIntelWorkspace({
               ? `连续失败 ${consecutiveFailures} 次`
               : `最近同步 ${lastSuccessSyncAt.slice(5, 16)}`}
         </span>
-        <Settings2 className="w-3.5 h-3.5 text-[var(--c-text-muted)] shrink-0" />
+        <Settings2 className="w-3.5 h-3.5 text-slate-400 dark:text-slate-400 shrink-0" />
       </button>
 
-      <AegisButton
-        variant="outline"
-        size="sm"
+      <UiAegisButton
+        variant="default"
+        size="default"
         loading={syncRunning}
         leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
         onClick={() => handleManualSync('normal')}
       >
         立即同步
-      </AegisButton>
+      </UiAegisButton>
 
-      <AegisButton
-        variant="outline"
-        size="sm"
-        leftIcon={<FileText className="w-3.5 h-3.5 text-[var(--c-primary-light)]" />}
+      <UiAegisButton
+        variant="default"
+        size="default"
+        leftIcon={<FileText className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />}
         onClick={openSpecDrawer}
       >
         二期需求与口径
-      </AegisButton>
+      </UiAegisButton>
     </div>
   );
 
@@ -2554,6 +2555,7 @@ export function VulnIntelWorkspace({
           <PageHeader
             title={pageTitle}
             subtitle={pageSubtitle ?? ''}
+            count={intelList.length}
             actions={headerActionButtons}
           />
         </div>

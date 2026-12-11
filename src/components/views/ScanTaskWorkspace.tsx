@@ -735,7 +735,7 @@ export function ScanTaskWorkspace({
       <div
         role="tablist"
         aria-label="扫描任务展示方式"
-        className="inline-flex items-center p-0.5 rounded-[10px] bg-slate-100/90 dark:bg-slate-900/75 border border-slate-200/80 dark:border-white/[0.08] shrink-0"
+        className="inline-flex h-8 items-center p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-900/75 border border-slate-200/80 dark:border-white/[0.08] shrink-0"
       >
         {pageLayoutOptions.map((opt) => {
           const Icon = opt.icon;
@@ -750,7 +750,7 @@ export function ScanTaskWorkspace({
                 setLayout(opt.id);
                 setPage(1);
               }}
-              className={`h-7 px-2.5 rounded-[8px] inline-flex items-center gap-1.5 text-[12px] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 ${
+              className={`h-full px-2.5 rounded-[9px] inline-flex items-center gap-1.5 text-[12px] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 ${
                 active
                   ? 'bg-white dark:bg-[#1E293B] text-violet-700 dark:text-violet-300 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/25 dark:ring-violet-400/35'
                   : 'text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-slate-100'
@@ -1402,6 +1402,7 @@ export function ScanTaskWorkspace({
           <PageHeader
             title={pageTitle}
             subtitle={pageSubtitle ?? ''}
+            count={scanTasks.length}
             actions={refinedHeaderActions}
             compact
           />

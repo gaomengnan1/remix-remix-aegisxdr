@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   Ban,
   Check,
   Layers,
@@ -18,6 +19,7 @@ import {
 import {
   ExploitAlertRecord,
   getSourceHostAgentMeta,
+  NDR_TRAFFIC_TREND_BUCKETS,
   ScanRealtimeLog,
   SourceHostAgentMeta,
 } from '../../../data/threatModuleData';
@@ -26,6 +28,7 @@ import {
   AegisButton,
   AegisEmptyState,
   AegisInput,
+  AegisModal,
   AegisPagination,
   AegisSelect,
   AegisTable,
@@ -33,6 +36,8 @@ import {
   AegisTableRowAction,
   AegisTabs,
 } from '../../ui';
+import { PageHeader } from '../../common/SecurityPrimitives';
+import { TrafficTrendChart, TrafficTrendQueryDays } from '../TrafficTrendChart';
 import {
   ExploitAlertDetailDrawer,
   ExploitAlertGroup,
@@ -208,6 +213,15 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
   } | null>(null);
   const [scanDispositionSrcIp, setScanDispositionSrcIp] = useState<string | null>(null);
   const [whitelistDrawerOpen, setWhitelistDrawerOpen] = useState(false);
+  const [trafficTrendOpen, setTrafficTrendOpen] = useState(false);
+  const [trendDays, setTrendDays] = useState<TrafficTrendQueryDays>(7);
+
+  const handleOpenTrafficTrend = () => {
+    const mappedDays: TrafficTrendQueryDays =
+      timeRange === '30d' ? 30 : timeRange === '7d' ? 7 : 1;
+    setTrendDays(mappedDays);
+    setTrafficTrendOpen(true);
+  };
 
   const convergedKeySet = useMemo(
     () => new Set(convergedPorts.map((p) => `${p.ip}:${p.port}`)),
@@ -780,32 +794,36 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3.5">
-      {/* 顶部页头：对齐攻击面 / 暴露面规范 */}
-      <div className="shrink-0 flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-slate-800">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white font-display">
-            威胁告警
-          </h1>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            漏洞利用与水平/垂直扫描统一聚合监测 · 所有告警均在「联动处置」内先看研判建议再选动作闭环
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <AegisTabs
-            variant="segmented"
-            value={timeRange}
-            onChange={(val) => setTimeRange(val as TimeRangeKey)}
-            ariaLabel="告警时间范围"
-            items={[
-              { id: 'today', label: '当天' },
-              { id: '24h', label: '24h' },
-              { id: '7d', label: '7D' },
-              { id: '30d', label: '30D' },
-            ]}
-          />
-        </div>
-      </div>
+      <PageHeader
+        title="威胁告警"
+        count={unifiedRows.length}
+        subtitle="漏洞利用与水平/垂直扫描统一聚合监测 · 所有告警均在「联动处置」内先看研判建议再选动作闭环"
+        actions={
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <AegisButton
+              variant="default"
+              size="default"
+              leftIcon={<Activity className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />}
+              onClick={handleOpenTrafficTrend}
+            >
+              流量趋势
+            </AegisButton>
+            <AegisTabs
+              variant="segmented"
+              size="compact"
+              value={timeRange}
+              onChange={(val) => setTimeRange(val as TimeRangeKey)}
+              ariaLabel="告警时间范围"
+              items={[
+                { id: 'today', label: '当天' },
+                { id: '24h', label: '24h' },
+                { id: '7d', label: '7D' },
+                { id: '30d', label: '30D' },
+              ]}
+            />
+          </div>
+        }
+      />
 
       <section
         aria-label="威胁告警处置状态"
@@ -1130,6 +1148,23 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
         open={whitelistDrawerOpen}
         onClose={() => setWhitelistDrawerOpen(false)}
       />
+
+      {/* 流量趋势分析弹框 */}
+      <AegisModal
+        open={trafficTrendOpen}
+        onClose={() => setTrafficTrendOpen(false)}
+        size="ultra"
+        title="流量趋势"
+        subtitle="全网旁路流量（MB）与告警、阻断双轴趋势"
+      >
+        <TrafficTrendChart
+          embedded
+          chartHeightClass="h-[280px]"
+          trendList={NDR_TRAFFIC_TREND_BUCKETS[trendDays]}
+          queryDays={trendDays}
+          onQueryDaysChange={setTrendDays}
+        />
+      </AegisModal>
     </div>
   );
 }

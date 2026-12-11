@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { isAgentInstalled } from '../../data/assetAccessGraph';
 import { AegisButton, AegisInput, AegisPagination, AegisSelect } from '../ui';
+import { PageHeader } from '../common/SecurityPrimitives';
 import { AegisEmptyState } from '../aegis/AegisEmptyState';
 import { useAegisToast } from '../aegis/AegisToast';
 import {
@@ -563,17 +564,11 @@ export function AttackSurfaceView() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3.5">
-      {/* 顶部页头 */}
-      <div className="shrink-0 flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-slate-800">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white font-display">
-            攻击面
-          </h1>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            按 IP + 端口聚合漏洞、关键漏洞、弱口令与暴露状态 · 点击任意端口查看详情并执行微隔离收敛
-          </span>
-        </div>
-      </div>
+      <PageHeader
+        title="攻击面"
+        count={kpiStats.pendingTotal}
+        subtitle="按 IP + 端口聚合漏洞、关键漏洞、弱口令与暴露状态 · 点击任意端口查看详情并执行微隔离收敛"
+      />
 
       {/* 顶部单行指标摘要条 */}
       <section
@@ -672,10 +667,6 @@ export function AttackSurfaceView() {
       <section aria-label="攻击面 IP 端口聚合治理列表" className="flex min-h-0 flex-1 flex-col gap-3">
         <div className="shrink-0 relative z-20 rounded-2xl px-4 py-3 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3 min-w-0">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-white tracking-tight shrink-0">
-              攻击面总览
-            </h2>
-
             {/* 待收敛 / 已收敛 */}
             <div
               role="group"

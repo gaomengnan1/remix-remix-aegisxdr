@@ -347,13 +347,9 @@ export function TwoHighOneWeakListSection({
     >
       {/* 顶部主控制栏：标题 + 3 维度独立 Tab + 搜索排序 + Tab 专属筛选条 */}
       <div className="shrink-0 relative z-20 rounded-2xl bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08]">
-        {/* 第一排：标题 + 3 个独立风险维度 Tab + 搜索与排序 */}
+        {/* 第一排：3 个独立风险维度 Tab + 搜索与排序 */}
         <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3 min-w-0">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-white tracking-tight shrink-0">
-              风险资产总览
-            </h2>
-
             {/* 三个独立风险维度 Tab（默认关键漏洞） */}
             <div
               role="tablist"

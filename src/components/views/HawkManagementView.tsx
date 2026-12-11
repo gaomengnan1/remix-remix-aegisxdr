@@ -95,7 +95,7 @@ export function HawkManagementView() {
           <div className="flex items-center gap-2">
             <AegisButton
               variant="default"
-              size="table"
+              size="default"
               disabled={hawkChecking}
               leftIcon={<RefreshCw className={`w-3.5 h-3.5 ${hawkChecking ? 'animate-spin' : ''}`} />}
               onClick={handleCheckService}
@@ -104,7 +104,7 @@ export function HawkManagementView() {
             </AegisButton>
             <AegisButton
               variant="primary"
-              size="table"
+              size="default"
               leftIcon={<KeyRound className="w-3.5 h-3.5" />}
               onClick={() => {
                 setHawkNewKey('');

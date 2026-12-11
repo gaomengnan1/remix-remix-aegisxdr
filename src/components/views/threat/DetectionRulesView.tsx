@@ -50,6 +50,7 @@ import {
   AegisTimeline,
   AegisTimelineNode,
 } from '../../ui';
+import { PageHeader } from '../../common/SecurityPrimitives';
 
 type RuleDisplayStyle = 'table' | 'split';
 
@@ -2025,27 +2026,21 @@ export function DetectionRulesView() {
 
   return (
     <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1 lg:overflow-hidden">
-      {/* 极简页头：与资产列表等页面保持一致 */}
-      <div className="flex shrink-0 flex-wrap items-end justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-slate-800">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white font-display">
-            检测规则库
-          </h1>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            威胁检测规则、联动封禁/隔离策略与模拟流量验证闭环
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+      <PageHeader
+        title="检测规则库"
+        count={rules.length + customRules.length}
+        subtitle="威胁检测规则、联动封禁/隔离策略与模拟流量验证闭环"
+        actions={
           <AegisButton
             variant="default"
-            size="table"
+            size="default"
             leftIcon={<History className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />}
             onClick={() => setAuditDrawerOpen(true)}
           >
             变更日志 · {ruleAudits.length}
           </AegisButton>
-        </div>
-      </div>
+        }
+      />
 
       {/* 顶部单行指标摘要条 */}
       <section

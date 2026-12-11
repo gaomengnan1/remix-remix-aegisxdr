@@ -20,6 +20,7 @@ interface AegisTabsProps<T extends string = string> {
   value: T;
   onChange: (id: T) => void;
   variant?: AegisTabsVariant;
+  size?: 'default' | 'compact';
   className?: string;
   ariaLabel?: string;
 }
@@ -29,6 +30,7 @@ export function AegisTabs<T extends string = string>({
   value,
   onChange,
   variant = 'segmented',
+  size = 'default',
   className = '',
   ariaLabel = '选项卡切换',
 }: AegisTabsProps<T>) {
@@ -250,13 +252,16 @@ export function AegisTabs<T extends string = string>({
   }
 
   // Default: segmented (12px outer track - 4px padding = 8px inner thumb)
+  const isCompact = size === 'compact';
   return (
     <div
       ref={listRef}
       role="tablist"
       aria-label={ariaLabel}
       onKeyDown={handleKeyDown}
-      className={`inline-flex max-w-full overflow-x-auto overflow-y-hidden no-scrollbar items-center gap-1 p-1 rounded-xl bg-slate-100/90 dark:bg-slate-800/85 border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)] ${className}`}
+      className={`inline-flex max-w-full overflow-x-auto overflow-y-hidden no-scrollbar items-center rounded-xl bg-slate-100/90 dark:bg-slate-800/85 border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)] ${
+        isCompact ? 'h-8 gap-0.5 p-0.5' : 'gap-1 p-1'
+      } ${className}`}
     >
       {items.map((item) => {
         const isActive = item.id === value;
@@ -271,7 +276,11 @@ export function AegisTabs<T extends string = string>({
             tabIndex={isActive ? 0 : -1}
             disabled={item.disabled}
             onClick={() => onChange(item.id)}
-            className={`relative inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-sm transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/60 disabled:opacity-40 disabled:pointer-events-none ${
+            className={`relative inline-flex items-center gap-1.5 transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/60 disabled:opacity-40 disabled:pointer-events-none ${
+              isCompact
+                ? 'h-full px-2.5 py-0 rounded-[9px] text-xs'
+                : 'px-3.5 py-1.5 rounded-lg text-sm'
+            } ${
               isActive
                 ? 'text-slate-900 dark:text-white font-semibold'
                 : 'text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-slate-200'
@@ -285,7 +294,9 @@ export function AegisTabs<T extends string = string>({
                     ? { duration: 0 }
                     : { type: 'spring', stiffness: 420, damping: 34 }
                 }
-                className="absolute inset-0 rounded-lg bg-white dark:bg-slate-700/95 shadow-[0_1px_3px_rgba(15,23,42,0.08),0_1px_1px_rgba(15,23,42,0.04)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_2px_6px_rgba(0,0,0,0.35)] ring-1 ring-slate-900/[0.05] dark:ring-white/10"
+                className={`absolute inset-0 bg-white dark:bg-slate-700/95 shadow-[0_1px_3px_rgba(15,23,42,0.08),0_1px_1px_rgba(15,23,42,0.04)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_2px_6px_rgba(0,0,0,0.35)] ring-1 ring-slate-900/[0.05] dark:ring-white/10 ${
+                  isCompact ? 'rounded-[9px]' : 'rounded-lg'
+                }`}
               />
             )}
             {Icon && (

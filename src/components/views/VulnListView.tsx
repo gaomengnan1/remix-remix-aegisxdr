@@ -17,7 +17,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { VulnLevel } from '../common/SecurityPrimitives';
+import { PageHeader, VulnLevel } from '../common/SecurityPrimitives';
 import {
   AegisButton,
   AegisDateTimeField,
@@ -546,132 +546,128 @@ export function VulnListView() {
 
   return (
     <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1 lg:overflow-hidden">
-      {/* 页头 */}
-      <div className="flex shrink-0 flex-wrap items-end justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-slate-800">
-        <div className="min-w-0 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white font-display">
-            漏洞列表
-          </h1>
-          <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
-            资产维度漏洞清单 · 情报研判、规则防护与修复闭环
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {selectedIds.length > 0 ? (
-            <div ref={batchStatusRef} className="relative inline-flex">
-              <AegisButton
-                variant={batchStatusOpen ? 'primary' : 'default'}
-                size="table"
-                aria-expanded={batchStatusOpen}
-                onClick={() => setBatchStatusOpen((prev) => !prev)}
-              >
-                批量更改状态 ({selectedIds.length})
-              </AegisButton>
-              {batchStatusOpen ? (
-                <div
-                  role="menu"
-                  className="absolute right-0 top-[calc(100%+6px)] z-[460] w-40 rounded-2xl border border-slate-200/90 dark:border-white/[0.12] bg-white/95 dark:bg-[#131C30]/96 backdrop-blur-2xl shadow-[0_18px_40px_-12px_rgba(15,23,42,0.2)] p-1.5"
+      <PageHeader
+        title="漏洞列表"
+        count={kpiStats.total}
+        subtitle="资产维度漏洞清单 · 情报研判、规则防护与修复闭环"
+        actions={
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {selectedIds.length > 0 ? (
+              <div ref={batchStatusRef} className="relative inline-flex">
+                <AegisButton
+                  variant={batchStatusOpen ? 'primary' : 'default'}
+                  size="default"
+                  aria-expanded={batchStatusOpen}
+                  onClick={() => setBatchStatusOpen((prev) => !prev)}
                 >
-                  {VULN_STATUS_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      role="menuitem"
-                      onClick={() => applyStatus(selectedIds, opt.value)}
-                      className="w-full flex items-center px-3 py-2 rounded-xl text-left text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] transition-colors cursor-pointer"
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-          <AegisButton
-            variant="primary"
-            size="table"
-            leftIcon={<Plus className="w-3.5 h-3.5" />}
-            onClick={openAddModal}
-          >
-            添加
-          </AegisButton>
-          <div ref={moreMenuRef} className="relative inline-flex">
-            <AegisButton
-              variant={moreMenuOpen || selectionMode ? 'primary' : 'default'}
-              size="table"
-              aria-expanded={moreMenuOpen}
-              leftIcon={<MoreHorizontal className="w-3.5 h-3.5" />}
-              onClick={() => setMoreMenuOpen((prev) => !prev)}
-            >
-              更多
-            </AegisButton>
-            {moreMenuOpen ? (
-              <div
-                role="menu"
-                className="absolute right-0 top-[calc(100%+6px)] z-[460] w-52 rounded-2xl border border-slate-200/90 dark:border-white/[0.12] bg-white/95 dark:bg-[#131C30]/96 backdrop-blur-2xl shadow-[0_18px_40px_-12px_rgba(15,23,42,0.2)] dark:shadow-[0_22px_48px_-12px_rgba(0,0,0,0.8)] p-1.5"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    if (selectedIds.length > 0) {
-                      setBulkDeleting(true);
-                      return;
-                    }
-                    setSelectionMode(true);
-                    pushToast(
-                      'info',
-                      '已开启多选删除',
-                      '请勾选列表中的漏洞后，再次点击「更多 → 删除」确认。'
-                    );
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/[0.08] dark:hover:bg-rose-500/[0.14] transition-colors cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    删除{selectedIds.length > 0 ? `（${selectedIds.length}）` : '（多选）'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    importFileRef.current?.click();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] transition-colors cursor-pointer"
-                >
-                  <Upload className="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
-                  <span>导入</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMoreMenuOpen(false);
-                    handleExport();
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] transition-colors cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
-                  <span>导出</span>
-                </button>
+                  批量更改状态 ({selectedIds.length})
+                </AegisButton>
+                {batchStatusOpen ? (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-[calc(100%+6px)] z-[460] w-40 rounded-2xl border border-slate-200/90 dark:border-white/[0.12] bg-white/95 dark:bg-[#131C30]/96 backdrop-blur-2xl shadow-[0_18px_40px_-12px_rgba(15,23,42,0.2)] p-1.5"
+                  >
+                    {VULN_STATUS_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => applyStatus(selectedIds, opt.value)}
+                        className="w-full flex items-center px-3 py-2 rounded-xl text-left text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] transition-colors cursor-pointer"
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             ) : null}
-            <input
-              ref={importFileRef}
-              type="file"
-              accept="application/json,.json"
-              className="hidden"
-              onChange={(e) => {
-                handleImportFile(e.target.files?.[0] ?? null);
-                e.target.value = '';
-              }}
-            />
+            <AegisButton
+              variant="primary"
+              size="default"
+              leftIcon={<Plus className="w-3.5 h-3.5" />}
+              onClick={openAddModal}
+            >
+              添加
+            </AegisButton>
+            <div ref={moreMenuRef} className="relative inline-flex">
+              <AegisButton
+                variant={moreMenuOpen || selectionMode ? 'primary' : 'default'}
+                size="default"
+                aria-expanded={moreMenuOpen}
+                leftIcon={<MoreHorizontal className="w-3.5 h-3.5" />}
+                onClick={() => setMoreMenuOpen((prev) => !prev)}
+              >
+                更多
+              </AegisButton>
+              {moreMenuOpen ? (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-[calc(100%+6px)] z-[460] w-52 rounded-2xl border border-slate-200/90 dark:border-white/[0.12] bg-white/95 dark:bg-[#131C30]/96 backdrop-blur-2xl shadow-[0_18px_40px_-12px_rgba(15,23,42,0.2)] dark:shadow-[0_22px_48px_-12px_rgba(0,0,0,0.8)] p-1.5"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      if (selectedIds.length > 0) {
+                        setBulkDeleting(true);
+                        return;
+                      }
+                      setSelectionMode(true);
+                      pushToast(
+                        'info',
+                        '已开启多选删除',
+                        '请勾选列表中的漏洞后，再次点击「更多 → 删除」确认。'
+                      );
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/[0.08] dark:hover:bg-rose-500/[0.14] transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      删除{selectedIds.length > 0 ? `（${selectedIds.length}）` : '（多选）'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      importFileRef.current?.click();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] transition-colors cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
+                    <span>导入</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      handleExport();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] transition-colors cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
+                    <span>导出</span>
+                  </button>
+                </div>
+              ) : null}
+              <input
+                ref={importFileRef}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                onChange={(e) => {
+                  handleImportFile(e.target.files?.[0] ?? null);
+                  e.target.value = '';
+                }}
+              />
+            </div>
           </div>
-        </div>
-      </div>
+        }
+      />
 
       {/* 顶部单行指标摘要条 */}
       <section
@@ -787,26 +783,6 @@ export function VulnListView() {
       {/* 筛选工具栏 */}
       <div className="shrink-0 rounded-2xl backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] bg-white/85 dark:bg-[#161F33]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] overflow-hidden">
         <div className="px-4 py-2.5 flex flex-wrap items-center gap-2.5">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1 mr-auto">
-            <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white font-display whitespace-nowrap">
-              漏洞台账
-            </h2>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums whitespace-nowrap">
-              共 {rows.length} 条
-              {selectedIds.length > 0 ? ` · 已选 ${selectedIds.length}` : ''}
-              {activeFilterCount > 0 ? ` · ${activeFilterCount} 项筛选` : ''}
-            </span>
-            {activeFilterCount > 0 ? (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="text-[12px] font-medium text-violet-600 dark:text-violet-300 hover:underline cursor-pointer"
-              >
-                重置
-              </button>
-            ) : null}
-          </div>
-
           <div className="w-[200px] max-w-full">
             <AegisInput
               prefixIcon={<Search className="w-3.5 h-3.5" />}
@@ -877,6 +853,23 @@ export function VulnListView() {
               ]}
             />
           </div>
+          {selectedIds.length > 0 || activeFilterCount > 0 ? (
+            <div className="flex items-center gap-2.5 ml-auto text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              {selectedIds.length > 0 ? <span>已选 {selectedIds.length}</span> : null}
+              {activeFilterCount > 0 ? (
+                <>
+                  <span>命中 {rows.length}/{kpiStats.total}</span>
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="font-sans text-[12px] font-medium text-violet-600 dark:text-violet-300 hover:underline cursor-pointer"
+                  >
+                    重置
+                  </button>
+                </>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </div>
 

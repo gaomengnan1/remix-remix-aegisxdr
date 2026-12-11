@@ -4405,7 +4405,7 @@ export function WorkbenchView({
         {/* 上层：标题 + 实时阻断 + 最近扫描 + 独立主扫描按钮（统一 h-8 基线对齐） */}
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-2.5">
           <div className="min-w-0">
-            <h1 className="text-[19px] sm:text-[21px] font-bold tracking-[-0.015em] text-slate-900 dark:text-white font-display leading-tight">
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white font-display leading-tight">
               安全运营工作台
             </h1>
             <p className="mt-1 text-[12.5px] text-slate-500 dark:text-slate-300/80 tabular-nums truncate leading-snug">

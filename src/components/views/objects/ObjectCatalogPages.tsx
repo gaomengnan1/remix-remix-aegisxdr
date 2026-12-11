@@ -175,11 +175,12 @@ function ObjectPageShell({
         <PageHeader
           title={title}
           subtitle={subtitle}
+          count={count}
           actions={
             canAdd ? (
               <AegisButton
                 variant="primary"
-                size="table"
+                size="default"
                 leftIcon={<Plus className="w-3.5 h-3.5" />}
                 onClick={onAdd}
               >

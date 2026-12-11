@@ -177,13 +177,19 @@ export function ConfigView({ activeSubId, onNavigate }: ConfigViewProps) {
     <div className="space-y-4 pb-16">
       <PageHeader
         title="引擎配置"
+        meta={
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span>流量服务在线</span>
+          </span>
+        }
         subtitle="配置阻断策略执行参数，控制扫描行为检测、全局阻断开关及网络层拦截行为"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {returnLabel && onNavigate && (
               <AegisButton
                 variant="default"
-                size="table"
+                size="default"
                 leftIcon={<ArrowLeft className="w-3.5 h-3.5" />}
                 onClick={navigateBackToThreat}
               >
@@ -192,7 +198,7 @@ export function ConfigView({ activeSubId, onNavigate }: ConfigViewProps) {
             )}
             <AegisButton
               variant="default"
-              size="table"
+              size="default"
               leftIcon={<Sparkles className="w-3.5 h-3.5" />}
               onClick={handleAutoDetectConfig}
             >
@@ -200,7 +206,7 @@ export function ConfigView({ activeSubId, onNavigate }: ConfigViewProps) {
             </AegisButton>
             <AegisButton
               variant="primary"
-              size="table"
+              size="default"
               leftIcon={<Save className="w-3.5 h-3.5" />}
               onClick={handleSaveEngineConfig}
             >

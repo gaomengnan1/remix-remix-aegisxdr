@@ -251,7 +251,7 @@ export function OperationLogsView() {
         actions={
           <AegisButton
             variant="default"
-            size="table"
+            size="default"
             leftIcon={<Download className="w-3.5 h-3.5" />}
             onClick={handleExportCsv}
           >

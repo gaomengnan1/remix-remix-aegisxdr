@@ -559,7 +559,7 @@ export function GeneralConfigView() {
           activeTab === 'host-acl' ? (
             <AegisButton
               variant="primary"
-              size="table"
+              size="default"
               leftIcon={<Plus className="w-3.5 h-3.5" />}
               onClick={() => {
                 setAclDraft({ srcIp: '', action: '允许', scope: 'HTTPS 443', remark: '' });

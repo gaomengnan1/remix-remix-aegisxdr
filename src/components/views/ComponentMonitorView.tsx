@@ -219,20 +219,16 @@ export function ComponentMonitorView() {
       <PageHeader
         title="组件监控"
         subtitle="监控多类安全组件，实现资产数据与风险能力联动"
+        count={`正常 ${normalCount}/${components.length}`}
         actions={
-          <div className="flex items-center gap-3">
-            <span className="text-[12.5px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-              正常 {normalCount} / {components.length}
-            </span>
-            <AegisButton
-              variant="primary"
-              size="table"
-              leftIcon={<RefreshCw className={`w-3.5 h-3.5 ${checkingAll ? 'animate-spin' : ''}`} />}
-              onClick={handleCheckAll}
-            >
-              {checkingAll ? '检查中...' : '全部检查'}
-            </AegisButton>
-          </div>
+          <AegisButton
+            variant="primary"
+            size="default"
+            leftIcon={<RefreshCw className={`w-3.5 h-3.5 ${checkingAll ? 'animate-spin' : ''}`} />}
+            onClick={handleCheckAll}
+          >
+            {checkingAll ? '检查中...' : '全部检查'}
+          </AegisButton>
         }
       />
 

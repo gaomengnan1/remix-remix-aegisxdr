@@ -17,6 +17,7 @@ import {
   AegisTableColumn,
   AegisTableRowAction,
 } from '../../ui';
+import { PageHeader } from '../../common/SecurityPrimitives';
 import { POLICY_BLOCK_LOGS, PolicyBlockLog } from '../../../data/workbenchData';
 import { useThreatEngine } from '../../../context/ThreatEngineContext';
 import { SourceEgressAnalyzeModal } from '../workbench/SourceEgressAnalyzeModal';
@@ -559,16 +560,10 @@ export function BlockLogsView() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3.5">
-      <div className="shrink-0 pb-3 border-b border-slate-200/80 dark:border-slate-800">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white font-display">
-            阻断日志
-          </h1>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            策略命中阻断审计 · 点击「分析处置」加白或忽略当前这条日志
-          </span>
-        </div>
-      </div>
+      <PageHeader
+        title="阻断日志"
+        subtitle="策略命中阻断审计 · 点击「分析处置」加白或忽略当前这条日志"
+      />
 
       <PolicyLogsSection dispositions={dispositions} onDispose={disposePolicyLog} />
     </div>

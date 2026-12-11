@@ -268,6 +268,14 @@ export interface TrafficTrendPoint {
   blocks: number;
 }
 
+export interface TrafficTrendBucket {
+  first_time: string;
+  latest_time: string;
+  traffic: number;
+  alerts: number;
+  alerts_suppressed: number;
+}
+
 export const NDR_INTERFACE_OPTIONS = [
   'PCI:0000:01:00.1 | 设备:I350 Gigabit Network Connection 1521 | 驱动:vfio-pci',
   'PCI:0000:01:00.2 | 设备:I350 Gigabit Network Connection 1521 | 驱动:vfio-pci',
@@ -1316,6 +1324,60 @@ export const GLOBAL_NDR_TREND_BY_RANGE: Record<
       { time: '11-26', trafficMb: 68, alerts: 44, blocks: 25800 },
     ],
   },
+};
+
+function buildTrafficTrendBuckets(days: 1 | 7 | 30): TrafficTrendBucket[] {
+  const anchorMs = new Date('2026-12-11T16:00:00+08:00').getTime();
+  const bucketCount = days === 1 ? 48 : days === 7 ? 42 : 60;
+  const intervalMinutes = days === 1 ? 30 : days === 7 ? 240 : 720;
+  const intervalMs = intervalMinutes * 60 * 1000;
+  const startMs = anchorMs - bucketCount * intervalMs;
+
+  const formatOffsetIso = (ms: number) => {
+    const shanghaiMs = ms + 8 * 3600 * 1000;
+    const d = new Date(shanghaiMs);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(
+      d.getUTCHours()
+    )}:${pad(d.getUTCMinutes())}:00+08:00`;
+  };
+
+  return Array.from({ length: bucketCount }, (_, idx) => {
+    const firstMs = startMs + idx * intervalMs;
+    const latestMs = firstMs + intervalMs;
+    const hourOfDay = new Date(firstMs + 8 * 3600 * 1000).getUTCHours();
+    const diurnal =
+      hourOfDay >= 9 && hourOfDay <= 18
+        ? 1.35 + Math.sin(((hourOfDay - 9) / 9) * Math.PI) * 0.45
+        : hourOfDay >= 19 && hourOfDay <= 23
+        ? 0.95
+        : 0.52;
+    const wave = 0.86 + Math.sin(idx * 0.65) * 0.24 + Math.cos(idx * 0.31) * 0.14;
+    const spike = idx % 11 === 7 ? 1.45 : idx % 17 === 4 ? 1.25 : 1;
+    const baseTraffic = days === 1 ? 28.4 : days === 7 ? 186.5 : 540.0;
+    const traffic = Number((baseTraffic * diurnal * wave * spike).toFixed(1));
+    const baseAlerts = days === 1 ? 6 : days === 7 ? 28 : 74;
+    const alerts = Math.max(
+      1,
+      Math.round(baseAlerts * (0.72 + Math.abs(Math.sin(idx * 0.83)) * 0.85) * (spike > 1 ? 1.4 : 1))
+    );
+    const suppressRatio = 0.58 + (Math.abs(Math.cos(idx * 0.47)) * 0.26);
+    const alerts_suppressed = Math.min(alerts, Math.max(0, Math.round(alerts * suppressRatio)));
+
+    return {
+      first_time: formatOffsetIso(firstMs),
+      latest_time: formatOffsetIso(latestMs),
+      traffic,
+      alerts,
+      alerts_suppressed,
+    };
+  });
+}
+
+export const NDR_TRAFFIC_TREND_BUCKETS: Record<1 | 7 | 30, TrafficTrendBucket[]> = {
+  1: buildTrafficTrendBuckets(1),
+  7: buildTrafficTrendBuckets(7),
+  30: buildTrafficTrendBuckets(30),
 };
 
 export const INITIAL_LIVE_RISK_EVENTS: LiveRiskEvent[] = [

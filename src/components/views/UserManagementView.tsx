@@ -563,7 +563,7 @@ export function UserManagementView() {
           activeTab === 'users' ? (
             <AegisButton
               variant="primary"
-              size="table"
+              size="default"
               leftIcon={<Plus className="w-3.5 h-3.5" />}
               onClick={openCreateUser}
             >
@@ -572,7 +572,7 @@ export function UserManagementView() {
           ) : (
             <AegisButton
               variant="primary"
-              size="table"
+              size="default"
               disabled={selectedRole.immutable}
               onClick={handleSaveRolePermissions}
             >

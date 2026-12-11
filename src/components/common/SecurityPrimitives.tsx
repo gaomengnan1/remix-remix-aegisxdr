@@ -112,35 +112,34 @@ export function SeverityText({ severity }: { severity: Severity }) {
 export function PageHeader({
   title,
   subtitle,
+  count: _count,
+  meta,
   actions,
-  compact = false,
+  compact: _compact = false,
 }: {
   title: string;
-  subtitle: string;
+  subtitle?: string;
+  count?: number | string;
+  meta?: React.ReactNode;
   actions?: React.ReactNode;
   compact?: boolean;
 }) {
   return (
-    <div
-      className={`flex flex-wrap items-end justify-between border-b border-slate-200/80 dark:border-slate-800 ${
-        compact ? 'gap-3 pb-3' : 'gap-4 pb-5'
-      }`}
-    >
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-slate-200/80 dark:border-slate-800">
       <div className="min-w-0">
-        <h1
-          className={`font-semibold tracking-tight text-slate-900 dark:text-white font-display ${
-            compact ? 'text-xl leading-tight' : 'text-2xl'
-          }`}
-        >
-          {title}
-        </h1>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white font-display leading-tight whitespace-nowrap">
+            {title}
+          </h1>
+          {meta && <div className="flex items-center gap-2 shrink-0">{meta}</div>}
+        </div>
         {subtitle && (
-          <p className={`text-slate-500 dark:text-slate-400 ${compact ? 'mt-0.5 text-xs' : 'mt-1 text-[13px]'}`}>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             {subtitle}
           </p>
         )}
       </div>
-      {actions && <div className="flex items-center gap-3 shrink-0">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
     </div>
   );
 }

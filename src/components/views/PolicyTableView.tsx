@@ -24,6 +24,7 @@ import {
   AegisTable,
   AegisTableColumn,
 } from '../ui';
+import { PageHeader } from '../common/SecurityPrimitives';
 
 type ActionFilter = 'all' | AgentPolicyAction;
 
@@ -247,16 +248,11 @@ export function PolicyTableView() {
 
   return (
     <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1 lg:overflow-hidden">
-      <div className="flex shrink-0 flex-wrap items-end justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-slate-800">
-        <div className="min-w-0 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white font-display">
-            策略列表
-          </h1>
-          <span className="text-xs text-slate-500 dark:text-slate-400 truncate">
-            Agent 微隔离策略 · 规则 / 方向 / 协议与五元组
-          </span>
-        </div>
-      </div>
+      <PageHeader
+        title="策略列表"
+        count={kpiStats.total}
+        subtitle="Agent 微隔离策略 · 规则 / 方向 / 协议与五元组"
+      />
 
       <section
         aria-label="策略列表概览摘要"
@@ -337,25 +333,6 @@ export function PolicyTableView() {
 
       <div className="shrink-0 rounded-2xl backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] bg-white/85 dark:bg-[#161F33]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] overflow-hidden">
         <div className="px-4 py-2.5 flex flex-wrap items-center gap-2.5">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1 mr-auto">
-            <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white font-display whitespace-nowrap">
-              策略台账
-            </h2>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums whitespace-nowrap">
-              共 {rows.length} 条
-              {activeFilterCount > 0 ? ` · ${activeFilterCount} 项筛选` : ''}
-            </span>
-            {activeFilterCount > 0 ? (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="text-[12px] font-medium text-violet-600 dark:text-violet-300 hover:underline cursor-pointer"
-              >
-                重置
-              </button>
-            ) : null}
-          </div>
-
           <div className="w-[200px] max-w-full">
             <AegisInput
               prefixIcon={<Search className="w-3.5 h-3.5" />}
@@ -400,6 +377,18 @@ export function PolicyTableView() {
               ]}
             />
           </div>
+          {activeFilterCount > 0 ? (
+            <div className="flex items-center gap-2.5 ml-auto text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              <span>命中 {rows.length}/{kpiStats.total}</span>
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="font-sans text-[12px] font-medium text-violet-600 dark:text-violet-300 hover:underline cursor-pointer"
+              >
+                重置
+              </button>
+            </div>
+          ) : null}
         </div>
       </div>
 

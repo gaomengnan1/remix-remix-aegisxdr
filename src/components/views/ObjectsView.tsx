@@ -308,10 +308,11 @@ function AssetSubnetPage() {
         <PageHeader
           title="资产网段"
           subtitle="手动维护子网名称、地址、安全域与 VLAN · 支持被动发现开关"
+          count={managedSubnets.length}
           actions={
             <AegisButton
               variant="primary"
-              size="table"
+              size="default"
               leftIcon={<Plus className="w-3.5 h-3.5" />}
               onClick={openCreate}
             >

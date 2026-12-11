@@ -1661,6 +1661,7 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
       <div className="shrink-0">
       <PageHeader
         title="互联网暴露面"
+        count={assets.length}
         subtitle="外部可达资产发现、双向 NAT 补盲与风险闭环处置"
         actions={
           <div className="flex items-center gap-2">

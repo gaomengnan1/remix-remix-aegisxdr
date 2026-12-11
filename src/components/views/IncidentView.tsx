@@ -26,7 +26,7 @@ import {
   ShieldBan,
   ShieldCheck,
 } from 'lucide-react';
-import { VulnLevelText } from '../common/SecurityPrimitives';
+import { PageHeader, VulnLevelText } from '../common/SecurityPrimitives';
 import {
   AegisButton,
   AegisCheckbox,
@@ -1708,27 +1708,21 @@ export function IncidentView() {
 
   return (
     <div className="flex min-w-0 flex-col gap-4 lg:min-h-0 lg:flex-1 lg:overflow-hidden">
-      {/* 极简页头（与两高一弱 / 暴露面页面统一） */}
-      <div className="flex shrink-0 flex-wrap items-end justify-between gap-3 border-b border-slate-200/80 pb-3 dark:border-slate-800">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="font-display text-xl font-semibold tracking-tight text-slate-900 dark:text-white">
-            事件管理
-          </h1>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            攻击面端口治理 · 关键漏洞规则与复测 · 高危端口收敛 · 弱口令限期改密
-          </span>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
+      <PageHeader
+        title="事件管理"
+        count={tickets.length}
+        subtitle="攻击面端口治理 · 关键漏洞规则与复测 · 高危端口收敛 · 弱口令限期改密"
+        actions={
           <AegisButton
             variant="primary"
-            size="table"
+            size="default"
             leftIcon={<Plus className="size-3.5" />}
             onClick={() => setCreateModalOpen(true)}
           >
             生成工单
           </AegisButton>
-        </div>
-      </div>
+        }
+      />
 
       {/* 顶部单行指标摘要条 */}
       <section
@@ -1829,14 +1823,9 @@ export function IncidentView() {
         <div className={`${PANEL_SHELL} flex flex-col lg:min-h-0 lg:flex-1`}>
           <div className="shrink-0 border-b border-slate-200/75 px-4 py-2.5 dark:border-white/[0.07] sm:px-5">
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-              <div className="flex shrink-0 items-center gap-2">
-                <h2 className="text-sm font-semibold tracking-tight text-slate-900 dark:text-white">
-                  事件跟踪
-                </h2>
-                <span className="font-mono text-xs tabular-nums text-slate-400 dark:text-slate-500">
-                  {filteredTickets.length}
-                </span>
-              </div>
+              <span className="font-mono text-xs tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
+                共 {filteredTickets.length} 项
+              </span>
 
               <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
                 <AegisSelect

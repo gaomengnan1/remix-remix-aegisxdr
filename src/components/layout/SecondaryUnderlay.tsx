@@ -9,6 +9,7 @@ import {
   Gauge,
   Globe,
   HardDrive,
+  Layers,
   LayoutGrid,
   Network,
   PanelLeftClose,
@@ -17,7 +18,8 @@ import {
   ScanSearch,
   ScrollText,
   Server,
-  Settings2,
+  Settings,
+  Shield,
   ShieldAlert,
   ShieldBan,
   ShieldCheck,
@@ -25,7 +27,17 @@ import {
   UserRound,
   Users,
 } from 'lucide-react';
-import { PrimaryMenuItem, SecondaryMenuId } from '../../types/navigation';
+import { PrimaryMenuId, PrimaryMenuItem, SecondaryMenuId } from '../../types/navigation';
+
+const PRIMARY_ICONS: Record<PrimaryMenuId, React.ComponentType<{ className?: string }>> = {
+  workbench: LayoutGrid,
+  'risk-governance': Shield,
+  risk: Radar,
+  assets: Layers,
+  objects: Boxes,
+  incident: ScrollText,
+  config: Settings,
+};
 
 const SECONDARY_ICONS: Record<SecondaryMenuId, React.ComponentType<{ className?: string }>> = {
   'vuln-intel': FileWarning,
@@ -81,6 +93,7 @@ export function SecondaryUnderlay({
   theme,
 }: SecondaryUnderlayProps) {
   const prefersReducedMotion = useReducedMotion();
+  const PrimaryIcon = PRIMARY_ICONS[activePrimary.id] ?? LayoutGrid;
 
   return (
     <motion.aside
@@ -130,13 +143,13 @@ export function SecondaryUnderlay({
             ? { duration: 0 }
             : { type: 'spring', stiffness: 280, damping: 30, mass: 0.85 }
         }
-        className={`relative z-10 flex flex-col h-full pt-6 pb-5 ${
+        className={`relative z-10 flex flex-col h-full pt-5 pb-5 ${
           isCollapsed ? 'px-2.5' : 'px-3'
         }`}
       >
-        {/* Module Header inside revealed drawer */}
+        {/* Module Header inside revealed drawer (vertically aligned with TopCapsuleNav) */}
         {isCollapsed ? (
-          <div className="pb-4 border-b border-white/10 flex flex-col items-center">
+          <div className="h-11 pb-3 mb-0.5 border-b border-white/[0.08] flex items-center justify-center box-content">
             <button
               type="button"
               tabIndex={isRevealed ? 0 : -1}
@@ -149,29 +162,21 @@ export function SecondaryUnderlay({
             </button>
           </div>
         ) : (
-          <div className="px-2.5 pb-4 border-b border-white/10">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-[11px] text-violet-400/95 font-medium tracking-wide min-w-0">
-                <Settings2 className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{activePrimary.englishLabel || '功能模块'}</span>
-              </div>
-              <button
-                type="button"
-                tabIndex={isRevealed ? 0 : -1}
-                onClick={onToggleCollapse}
-                title="折叠为图标导航"
-                aria-label="折叠左侧导航"
-                className="p-1.5 -mr-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/65"
-              >
-                <PanelLeftClose className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            <h2 className="mt-1.5 text-base font-semibold text-white font-display tracking-tight truncate">
-              {activePrimary.label}
+          <div className="h-11 px-2.5 pb-3 mb-0.5 border-b border-white/[0.08] flex items-center justify-between gap-2 box-content">
+            <h2 className="flex items-center gap-2.5 min-w-0 text-[14px] font-semibold text-white/95 font-display tracking-tight">
+              <PrimaryIcon className="w-4 h-4 text-violet-300 shrink-0" />
+              <span className="truncate">{activePrimary.label}</span>
             </h2>
-            <p className="mt-0.5 text-[11px] text-slate-300/80 leading-relaxed line-clamp-2">
-              {activePrimary.subtitle}
-            </p>
+            <button
+              type="button"
+              tabIndex={isRevealed ? 0 : -1}
+              onClick={onToggleCollapse}
+              title="折叠为图标导航"
+              aria-label="折叠左侧导航"
+              className="w-7 h-7 -mr-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.08] flex items-center justify-center transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/65"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
           </div>
         )}
 

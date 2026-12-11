@@ -518,7 +518,7 @@ export function SystemStatusView({ onNavigate }: SystemStatusViewProps) {
         actions={
           <AegisButton
             variant="default"
-            size="table"
+            size="default"
             leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
             onClick={handleRefreshMetrics}
           >

@@ -788,36 +788,37 @@ export function NetworkTrafficView() {
 
   return (
     <div className="flex flex-col h-full min-h-0 gap-2.5">
-      {/* 顶部紧凑单行栏：标题 + Tab 切换 + 学习期操作 */}
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <div className="flex flex-wrap items-center gap-3 min-w-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <h1 className="text-[18px] font-semibold tracking-tight text-[var(--c-text)] whitespace-nowrap">
+      {/* 顶部栏：Style B 标准竖排双行 + 右侧学习期操作 */}
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-slate-200/80 dark:border-slate-800">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white font-display leading-tight whitespace-nowrap">
               网络流量
             </h1>
-            <span className="hidden xl:inline text-[12px] text-[var(--c-text-muted)] whitespace-nowrap">
-              {isLearning ? '学习中 · 覆盖私网、资产子网与公网源' : '学习已结束 · 访问关系与原始流量检索'}
-            </span>
+            <AegisTabs
+              variant="segmented"
+              size="compact"
+              value={activeTab}
+              onChange={(v) => setActiveTab(v)}
+              items={[
+                {
+                  id: 'graph' as TrafficTab,
+                  label: '访问关系',
+                  icon: GitBranch,
+                  count: hasGraphData ? aggregated.peers.length : undefined,
+                },
+                {
+                  id: 'raw' as TrafficTab,
+                  label: '原始流量',
+                  icon: List,
+                  count: NETWORK_FLOWS.length,
+                },
+              ]}
+            />
           </div>
-          <AegisTabs
-            variant="segmented"
-            value={activeTab}
-            onChange={(v) => setActiveTab(v)}
-            items={[
-              {
-                id: 'graph' as TrafficTab,
-                label: '访问关系',
-                icon: GitBranch,
-                count: hasGraphData ? aggregated.peers.length : undefined,
-              },
-              {
-                id: 'raw' as TrafficTab,
-                label: '原始流量',
-                icon: List,
-                count: NETWORK_FLOWS.length,
-              },
-            ]}
-          />
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            {isLearning ? '学习中 · 覆盖私网、资产子网与公网源' : '学习已结束 · 访问关系与原始流量检索'}
+          </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
