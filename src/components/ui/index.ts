@@ -36,6 +36,7 @@ export type { AegisTabOption, AegisTabsVariant } from './AegisTabs';
 export { AEGIS_FORM_SPEC, AegisInput, AegisTextarea } from './AegisInput';
 export type { AegisInputStatus } from './AegisInput';
 
+export { AegisDateTimeField } from './AegisDateTimeField';
 export { AegisSelect } from './AegisSelect';
 export type { AegisSelectOption, AegisSelectProps, AegisSelectVariant } from './AegisSelect';
 
