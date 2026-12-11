@@ -7,7 +7,11 @@ import type {
 } from '../context/IncidentContext';
 import type { VulnerabilityRecord } from '../types/aegis';
 import type { AssetVulnRecord } from '../types/navigation';
-import { ASSET_LIST_RECORDS } from './assetListData';
+import {
+  ASSET_LIST_RECORDS,
+  matchAssetExposures,
+  matchPortExposures,
+} from './assetListData';
 import { INITIAL_EXPOSURE_ASSETS, type ExposureAssetRecord, type ExposureVulnDetail } from './exposureAssets';
 import { ASSET_VULNS, PORT_LIST } from './mockSecurityData';
 import {
@@ -20,7 +24,14 @@ import {
 import { INITIAL_VULNERABILITIES } from './vulnerabilities';
 import { HIGH_RISK_PORTS, HIGH_RISK_VULNS, NEW_SERVICES, WEAK_PASSWORDS } from './workbenchData';
 
-type IncidentAsset = Omit<CreateIpIncidentPayload, 'sourceModule'>;
+type IncidentAsset = Omit<
+  CreateIpIncidentPayload,
+  'sourceModule' | 'vulns' | 'ports' | 'weakPasswords'
+> & {
+  vulns: IncidentVulnRisk[];
+  ports: IncidentPortRisk[];
+  weakPasswords: IncidentWeakPwdRisk[];
+};
 type AssetDetails = Pick<IncidentAsset, 'assetIp' | 'hostname' | 'businessUnit' | 'owner'>;
 
 const attackSurfaceItems = buildInitialAttackSurfaceItems();
@@ -202,7 +213,7 @@ export function exposureWeakToIncident(asset: ExposureAssetRecord): IncidentWeak
 }
 
 function inventoryPort(
-  record: { port: number; protocol: string; service: string; exposure: string },
+  record: { port: number; protocol: string; service: string; exposure?: string },
   id: string,
   highRisk = false,
 ): IncidentPortRisk {
@@ -213,7 +224,7 @@ function inventoryPort(
     protocol: record.protocol,
     service: record.service,
     portType: highRisk ? '高危端口' : '常规端口',
-    exposureLabel: record.exposure,
+    exposureLabel: record.exposure ?? '',
     liveness: 'unknown',
     linkedVulnCves: [],
     reason: '',
@@ -371,7 +382,17 @@ export function resolveIncidentAsset(
   PORT_LIST.filter((entry) => entry.ip === ip)
     .forEach((row) => mergePort(ports, inventoryPort(row, row.id)));
   for (const row of ASSET_LIST_RECORDS.filter((entry) => entry.ip === ip)) {
-    row.ports.forEach((port) => mergePort(ports, inventoryPort(port, `${row.id}:${port.protocol}:${port.port}`)));
+    const matchedExposures = matchAssetExposures(row, exposureAssets);
+    row.ports.forEach((port) => {
+      const isExposed = matchPortExposures(port.port, matchedExposures).length > 0;
+      mergePort(
+        ports,
+        inventoryPort(
+          { ...port, exposure: isExposed ? '已暴露' : '' },
+          `${row.id}:${port.protocol}:${port.port}`,
+        ),
+      );
+    });
   }
 
   for (const row of vulnRecords.filter((entry) => entry.assetIp === ip)) {

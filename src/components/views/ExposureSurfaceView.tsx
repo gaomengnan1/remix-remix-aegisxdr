@@ -574,7 +574,7 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
     return selectedManualBundle.ports.map((p) => ({
       value: `${p.port}:${p.protocol}`,
       label: `:${p.port} (${p.service})`,
-      hint: `${p.protocol} · ${p.exposure} · ${p.isAlive ? '存活' : '失活'}`,
+      hint: `${p.protocol} · ${p.exposures.length > 0 ? '已暴露 · ' : ''}${p.isAlive ? '存活' : '失活'}`,
     }));
   }, [selectedManualBundle]);
 
@@ -4656,12 +4656,16 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
                 <span className="text-slate-600 dark:text-slate-300 truncate">
                   {selectedManualAsset.name}
                 </span>
-                <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
-                  ·
-                </span>
-                <span className="text-slate-500 dark:text-slate-400">
-                  {selectedManualPort.exposure}
-                </span>
+                {selectedManualPort.exposures.length > 0 && (
+                  <>
+                    <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
+                      ·
+                    </span>
+                    <span className="text-rose-600 dark:text-rose-400 font-medium">
+                      已暴露
+                    </span>
+                  </>
+                )}
               </div>
               <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums shrink-0">
                 <span

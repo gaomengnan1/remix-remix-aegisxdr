@@ -7,13 +7,21 @@ import {
   ShieldOff,
   XCircle,
 } from 'lucide-react';
-import { AssetListRecord, AssetPortRecord, ZombieConfig } from '../../data/assetListData';
+import {
+  AssetListRecord,
+  AssetPortRecord,
+  matchAssetExposures,
+  matchPortExposures,
+  ZombieConfig,
+} from '../../data/assetListData';
+import { ExposureAssetRecord } from '../../data/exposureAssets';
 import { AegisButton, AegisModal } from '../ui';
 import { ZombieStatusBadge } from './ZombieStatusBadge';
 
 interface ZombiePortProbeModalProps {
   asset: AssetListRecord | null;
   config: ZombieConfig;
+  exposureAssets?: ExposureAssetRecord[];
   onClose: () => void;
   onOpenDetailForVerify: (asset: AssetListRecord) => void;
 }
@@ -48,6 +56,7 @@ function getProbeStatusBadge(status: AssetPortRecord['probeStatus']) {
 export function ZombiePortProbeModal({
   asset,
   config,
+  exposureAssets = [],
   onClose,
   onOpenDetailForVerify,
 }: ZombiePortProbeModalProps) {
@@ -162,34 +171,34 @@ export function ZombiePortProbeModal({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/70 dark:divide-white/[0.06]">
-                  {asset.ports.map((port) => {
-                    const badge = getProbeStatusBadge(port.probeStatus);
-                    return (
-                      <tr
-                        key={`${port.port}-${port.protocol}`}
-                        className="hover:bg-slate-50/80 dark:hover:bg-white/[0.025] transition-colors"
-                      >
-                        <td className="py-2.5 px-3.5 whitespace-nowrap">
-                          <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
-                            {port.port}/{port.protocol}
-                          </span>
-                          <span className="ml-2 text-slate-500 dark:text-slate-400">
-                            {port.service}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-3 whitespace-nowrap">
-                          <span
-                            className={
-                              port.exposure === '公网暴露'
-                                ? 'text-rose-600 dark:text-rose-400 font-medium'
-                                : port.exposure === '内网可达'
-                                ? 'text-amber-600 dark:text-amber-400'
-                                : 'text-slate-400 dark:text-slate-500'
-                            }
-                          >
-                            {port.exposure}
-                          </span>
-                        </td>
+                  {(() => {
+                    const matchedExposures = matchAssetExposures(asset, exposureAssets);
+                    return asset.ports.map((port) => {
+                      const badge = getProbeStatusBadge(port.probeStatus);
+                      const isExposed =
+                        matchPortExposures(port.port, matchedExposures).length > 0;
+                      return (
+                        <tr
+                          key={`${port.port}-${port.protocol}`}
+                          className="hover:bg-slate-50/80 dark:hover:bg-white/[0.025] transition-colors"
+                        >
+                          <td className="py-2.5 px-3.5 whitespace-nowrap">
+                            <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
+                              {port.port}/{port.protocol}
+                            </span>
+                            <span className="ml-2 text-slate-500 dark:text-slate-400">
+                              {port.service}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            {isExposed ? (
+                              <span className="text-rose-600 dark:text-rose-400 font-medium">
+                                已暴露
+                              </span>
+                            ) : (
+                              <span className="text-slate-400 dark:text-slate-500">—</span>
+                            )}
+                          </td>
                         <td className="py-2.5 px-3 whitespace-nowrap">
                           <span
                             className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${badge.className}`}
@@ -207,9 +216,10 @@ export function ZombiePortProbeModal({
                         <td className="py-2.5 px-3.5 text-right font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
                           {port.lastAccessAt}
                         </td>
-                      </tr>
-                    );
-                  })}
+                        </tr>
+                      );
+                    });
+                  })()}
                 </tbody>
               </table>
             </div>

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AgentStatus,
   AssetPort,
@@ -63,7 +63,6 @@ import {
   HistoryDrawerModal,
   PolicyEditorModal,
 } from './components/ThreeViewModals';
-import { CosmicGuideAssistant } from './components/CosmicGuideAssistant';
 
 const OPERATOR_NAME = '安全治理员';
 
@@ -77,7 +76,6 @@ export function NetworkGovernanceWorkbench({ onExit }: NetworkGovernanceWorkbenc
   const [activeView, setActiveView] = useState<ViewKey>('view1');
   const [leftOpen, setLeftOpen] = useState(true);
   const [aggregationMode, setAggregationMode] = useState<AggregationMode>('auto');
-  const [guideReplayNonce, setGuideReplayNonce] = useState(0);
 
   // Scale, Zone & Subnet presets (14 / 500 / 1000 / 2000 / 3000 IP; 1 / 2 / 4 / 6 / 8 zones; auto / 1..8 / mixed subnets)
   const [scalePreset, setScalePreset] = useState<ScalePreset>(14);
@@ -338,32 +336,6 @@ export function NetworkGovernanceWorkbench({ onExit }: NetworkGovernanceWorkbenc
       moveCamera(scenario.defaultCamera, scenario.defaultTarget);
     }
   }, [scenario, enrichedRelations, moveCamera, getSubnetCameraGoal]);
-
-  // Auto-collapse left drawer when drilling into a specific IP or Port; restore if auto-collapsed upon stepping back up
-  const prevDrillLevelRef = useRef<DrillLevel>(drillLevel);
-  const autoCollapsedLeftRef = useRef(false);
-  useEffect(() => {
-    const prev = prevDrillLevelRef.current;
-    prevDrillLevelRef.current = drillLevel;
-    const enteringIp =
-      (drillLevel === 'ip' || drillLevel === 'port') &&
-      prev !== 'ip' &&
-      prev !== 'port';
-    const leavingIp =
-      drillLevel !== 'ip' &&
-      drillLevel !== 'port' &&
-      (prev === 'ip' || prev === 'port');
-
-    if (enteringIp) {
-      setLeftOpen((wasOpen) => {
-        if (wasOpen) autoCollapsedLeftRef.current = true;
-        return false;
-      });
-    } else if (leavingIp && autoCollapsedLeftRef.current) {
-      autoCollapsedLeftRef.current = false;
-      setLeftOpen(true);
-    }
-  }, [drillLevel]);
 
   // Esc key closes menus/selection
   useEffect(() => {
@@ -1363,28 +1335,7 @@ export function NetworkGovernanceWorkbench({ onExit }: NetworkGovernanceWorkbenc
   const handleDecideRelation = useCallback(
     (rel: EnrichedRealRelation, decision: RelationDecision) => {
       if (decision === 'allowed') {
-        const nextDecisions = { ...relationDecisions, [rel.id]: 'allowed' as const };
-        setRelationDecisions(nextDecisions);
-        const hiddenMap: Record<
-          string,
-          'denied_enforced' | 'blocked_by_all_blacklist' | 'denied_draft_pending'
-        > = {};
-        view2HiddenRelations.forEach((h) => {
-          hiddenMap[h.relation.id] = h.reason;
-        });
-        setView2Snapshots((prev) => [
-          {
-            id: `v2-snap-${Date.now()}`,
-            version: `REL-v1.${prev.length}`,
-            createdAt: nowDateTimeStr(),
-            operator: OPERATOR_NAME,
-            summary: `确认允许 ${rel.srcIp} → ${rel.dstIp}:${rel.dstPort}`,
-            visibleRelationIds: view2VisibleRelations.map((r) => r.id),
-            decisions: nextDecisions,
-            hiddenReasons: hiddenMap,
-          },
-          ...prev,
-        ]);
+        setRelationDecisions((prev) => ({ ...prev, [rel.id]: 'allowed' }));
         setView2Logs((prev) => [
           {
             id: `log-al-${Date.now()}`,
@@ -1446,14 +1397,7 @@ export function NetworkGovernanceWorkbench({ onExit }: NetworkGovernanceWorkbenc
         }
       }
     },
-    [
-      assetByIp,
-      createDraftPoliciesFromSources,
-      relationDecisions,
-      view2HiddenRelations,
-      view2VisibleRelations,
-      showToast,
-    ]
+    [assetByIp, createDraftPoliciesFromSources, showToast]
   );
 
   // View 2 right-click port: directly package confirmed green (allowed) sources as whitelist exceptions + ALL blacklist,
@@ -1887,7 +1831,6 @@ export function NetworkGovernanceWorkbench({ onExit }: NetworkGovernanceWorkbenc
         onDrillIp={handleDrillIp}
         onDrillPort={handleDrillPort}
         onOpenHistory={() => setHistoryOpen(true)}
-        onReplayGuide={() => setGuideReplayNonce((n) => n + 1)}
         onResetCamera={() => {
           if (drillLevel === 'subnet' && activeSubnetId) {
             const subObj = scenario.subnets.find((s) => s.id === activeSubnetId);
@@ -2400,9 +2343,7 @@ export function NetworkGovernanceWorkbench({ onExit }: NetworkGovernanceWorkbenc
           showToast(`已加载沙盘快照 ${snap.version}`);
         }}
         view2AllRelations={enrichedRelations}
-        view2VisibleRelations={view2VisibleRelations}
         view2HiddenRelations={view2HiddenRelations}
-        view2CurrentDecisions={relationDecisions}
         view2Logs={view2Logs}
         view2Snapshots={view2Snapshots}
         onSaveView2Snapshot={(note) => {
@@ -2436,21 +2377,6 @@ export function NetworkGovernanceWorkbench({ onExit }: NetworkGovernanceWorkbenc
           showToast(`已进入只读预览：${snap.version}`);
         }}
         onRestoreView3Snapshot={handleRestoreView3Snapshot}
-      />
-
-      {/* Animated LanXiaoHu 3D Risk Guide & Interactive Onboarding */}
-      <CosmicGuideAssistant
-        leftDrawerOpen={leftOpen}
-        activeView={activeView}
-        drillLevel={drillLevel}
-        zones={scenario.zones}
-        assets={assets}
-        highRiskCount={view1Model.stats.critAssetCount}
-        replayNonce={guideReplayNonce}
-        onDrillZone={handleDrillZone}
-        onDrillIp={handleDrillIp}
-        onChangeView={(v) => setActiveView(v)}
-        onResetGlobal={handleResetGlobal}
       />
 
       {/* Toast */}

@@ -489,7 +489,8 @@ export function CreateScanTaskModal({
   createCategory,
   onSubmitCreatedTask,
 }: CreateScanTaskModalProps) {
-  const { assetList, subnetCatalog, addSubnetCatalogItem, setScanTasks } = useRiskDiscovery();
+  const { assetList, exposureAssets, subnetCatalog, addSubnetCatalogItem, setScanTasks } =
+    useRiskDiscovery();
 
   // ==================== 通用任务信息 & 调度方式 ====================
   const [taskName, setTaskName] = useState('');
@@ -632,8 +633,8 @@ export function CreateScanTaskModal({
   );
 
   const enrichedAssets = useMemo(
-    () => assetList.map((a) => enrichAssetForVulnFilter(a)),
-    [assetList]
+    () => assetList.map((a) => enrichAssetForVulnFilter(a, exposureAssets)),
+    [assetList, exposureAssets]
   );
 
   const availableDepts = useMemo(

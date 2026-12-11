@@ -268,93 +268,47 @@ export const ThreeViewLeftDrawer: React.FC<ThreeViewLeftDrawerProps> = (props) =
       </div>
 
       {/* ================================================================= */}
-      {/* VIEW 1: 全网可达视图（全局风险态势） */}
+      {/* VIEW 1: 全网可达视图 */}
       {/* ================================================================= */}
       {activeView === 'view1' && (
         <div className="aegis-scroll flex-1 space-y-3 overflow-y-auto p-3">
-          {/* 4 Required Risk Metrics */}
+          {/* 4 Required Metrics */}
           <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-xl border border-amber-500/25 bg-gradient-to-br from-amber-950/30 to-slate-900/70 p-2.5">
-              <div className="text-[10px] text-amber-200/80">高危漏洞主机</div>
-              <div className="mt-0.5 flex items-baseline gap-1">
-                <span className="font-mono text-lg font-bold text-amber-300">
-                  {props.view1Model.stats.critAssetCount}
-                </span>
-                <span className="text-[10px] text-slate-400">台</span>
+            <div className="rounded-xl border border-slate-700/50 bg-slate-900/55 p-2.5">
+              <div className="text-[10px] text-slate-400">关键漏洞资产数量</div>
+              <div className="mt-0.5 font-mono text-lg font-bold text-amber-300">
+                {props.view1Model.stats.critAssetCount}
               </div>
             </div>
-            <div className="rounded-xl border border-rose-500/25 bg-gradient-to-br from-rose-950/25 to-slate-900/70 p-2.5">
-              <div className="text-[10px] text-rose-200/80">关键漏洞总数</div>
-              <div className="mt-0.5 flex items-baseline gap-1">
-                <span className="font-mono text-lg font-bold text-rose-300">
-                  {props.view1Model.stats.totalCritVulnCount}
-                </span>
-                <span className="text-[10px] text-slate-400">个</span>
+            <div className="rounded-xl border border-slate-700/50 bg-slate-900/55 p-2.5">
+              <div className="text-[10px] text-slate-400">关联 IP 数量</div>
+              <div className="mt-0.5 font-mono text-lg font-bold text-indigo-300">
+                {props.view1Model.stats.connectedIpCount}
               </div>
             </div>
-            <div className="rounded-xl border border-indigo-500/25 bg-slate-900/60 p-2.5">
-              <div className="text-[10px] text-slate-400">波及关联主机</div>
-              <div className="mt-0.5 flex items-baseline gap-1">
-                <span className="font-mono text-lg font-bold text-indigo-300">
-                  {props.view1Model.stats.connectedIpCount}
-                </span>
-                <span className="text-[10px] text-slate-500">台</span>
+            <div className="rounded-xl border border-slate-700/50 bg-slate-900/55 p-2.5">
+              <div className="text-[10px] text-slate-400">涉及关键漏洞数量</div>
+              <div className="mt-0.5 font-mono text-lg font-bold text-orange-300">
+                {props.view1Model.stats.totalCritVulnCount}
               </div>
             </div>
-            <div className="rounded-xl border border-slate-700/55 bg-slate-900/60 p-2.5">
-              <div className="text-[10px] text-slate-400">潜在可达路径</div>
-              <div className="mt-0.5 flex items-baseline gap-1">
-                <span className="font-mono text-lg font-bold text-slate-100">
-                  {props.view1Model.stats.potentialPairCount.toLocaleString()}
-                </span>
-                <span className="text-[10px] text-slate-500">对</span>
+            <div className="rounded-xl border border-slate-700/50 bg-slate-900/55 p-2.5">
+              <div className="text-[10px] text-slate-400">潜在关联资产对</div>
+              <div className="mt-0.5 font-mono text-lg font-bold text-slate-100">
+                {props.view1Model.stats.potentialPairCount.toLocaleString()}
               </div>
             </div>
           </div>
 
-          {/* Zone Risk Heat Strip */}
-          {zones.length > 0 && (
-            <div className="rounded-xl border border-slate-700/50 bg-slate-900/50 p-2.5 space-y-1.5">
-              <div className="flex items-center justify-between text-[10.5px]">
-                <span className="font-semibold text-slate-200">各安全区高危分布</span>
-                <span className="text-[9.5px] text-slate-500">按严重漏洞主机统计</span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {zones.map((z) => {
-                  const zCrit = props.view1Model.critAssets.filter((a) => a.zoneId === z.id).length;
-                  return (
-                    <div
-                      key={z.id}
-                      className="flex items-center gap-1.5 rounded-lg border border-slate-700/60 bg-slate-950/60 px-2 py-1 text-[10px]"
-                    >
-                      <span
-                        className="h-2 w-2 rounded-full"
-                        style={{ backgroundColor: z.color }}
-                      />
-                      <span className="text-slate-200">{z.name}</span>
-                      <span
-                        className={`font-mono font-semibold ${
-                          zCrit > 0 ? 'text-amber-300' : 'text-slate-500'
-                        }`}
-                      >
-                        {zCrit}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          <div className="rounded-xl border border-indigo-500/25 bg-indigo-950/25 px-2.5 py-2 text-[10.5px] leading-relaxed text-slate-300">
-            点选下方任意<span className="font-medium text-amber-300">高危主机</span>，即可在 3D 星图中聚焦并展开它的理论可达风险面。
+          <div className="rounded-xl border border-indigo-500/25 bg-indigo-950/30 px-2.5 py-2 text-[10.5px] leading-relaxed text-slate-300">
+            默认不展开全网两两连线。点击任意<span className="text-amber-300 font-medium">关键漏洞 IP</span>，即可按需展开其无向潜在关联线。连线仅代表理论潜在可达，不代表真实访问或利用成功。
           </div>
 
           {/* Focus Critical-Vuln IP List */}
           <div>
             <div className="mb-1.5 flex items-center justify-between">
               <span className="text-[11px] font-semibold text-slate-200">
-                优先排查高危主机（{props.view1Model.critAssets.length}）
+                关键漏洞 IP（{props.view1Model.critAssets.length}）
               </span>
               {props.view1Model.focusAsset && (
                 <button
@@ -362,49 +316,41 @@ export const ThreeViewLeftDrawer: React.FC<ThreeViewLeftDrawerProps> = (props) =
                   onClick={() => props.onFocusView1Ip(null)}
                   className="text-[10px] text-indigo-300 hover:underline cursor-pointer"
                 >
-                  取消聚焦
+                  清除焦点
                 </button>
               )}
             </div>
             <div className="max-h-56 space-y-1.5 overflow-y-auto pr-0.5 aegis-scroll">
-              {[...props.view1Model.critAssets]
-                .sort((x, y) => (y.rawRiskScore ?? 0) - (x.rawRiskScore ?? 0))
-                .slice(0, 60)
-                .map((a) => {
-                  const cCount = getCriticalVulns(a).length;
-                  const isFocus = props.view1Model.focusAsset?.id === a.id;
-                  const zName = zones.find((z) => z.id === a.zoneId)?.name ?? '';
-                  return (
-                    <button
-                      key={a.id}
-                      type="button"
-                      onClick={() => props.onFocusView1Ip(isFocus ? null : a.id)}
-                      className={`flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors cursor-pointer ${
-                        isFocus
-                          ? 'border-amber-400/65 bg-amber-500/15 text-white shadow-[0_0_16px_rgba(245,158,11,0.18)]'
-                          : 'border-slate-700/50 bg-slate-900/45 text-slate-200 hover:border-indigo-400/45 hover:bg-slate-800/55'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 font-mono text-[11.5px] font-semibold">
-                          <span className="h-2 w-2 shrink-0 rounded-full bg-amber-400" />
-                          <span>{a.ip}</span>
-                          {a.rawRiskScore !== null && (
-                            <span className="rounded bg-slate-800/90 px-1 py-0.2 text-[9.5px] font-normal text-amber-200/90">
-                              {a.rawRiskScore}分
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-0.5 truncate text-[10px] text-slate-400">
-                          {a.hostname} · {zName}
-                        </div>
+              {props.view1Model.critAssets.slice(0, 60).map((a) => {
+                const cCount = getCriticalVulns(a).length;
+                const isFocus = props.view1Model.focusAsset?.id === a.id;
+                const zName = zones.find((z) => z.id === a.zoneId)?.name ?? '';
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => props.onFocusView1Ip(isFocus ? null : a.id)}
+                    className={`flex w-full items-center justify-between rounded-xl border px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                      isFocus
+                        ? 'border-amber-400/60 bg-amber-500/15 text-white'
+                        : 'border-slate-700/50 bg-slate-900/45 text-slate-200 hover:border-slate-500/70'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 font-mono text-[11.5px] font-medium">
+                        <span className="h-2 w-2 rounded-full bg-amber-400" />
+                        {a.ip}
                       </div>
-                      <span className="shrink-0 rounded-md bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-200">
-                        {cCount} 漏洞
-                      </span>
-                    </button>
-                  );
-                })}
+                      <div className="truncate text-[10px] text-slate-400">
+                        {a.hostname} · {zName}
+                      </div>
+                    </div>
+                    <span className="shrink-0 rounded-md bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                      {cCount} 漏洞
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 

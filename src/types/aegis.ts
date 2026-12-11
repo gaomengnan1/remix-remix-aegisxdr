@@ -45,21 +45,9 @@ export interface TimelineEvent {
   tone: 'neutral' | 'warning' | 'success' | 'danger';
 }
 
-export interface VulnAttachment {
-  id: string;
-  name: string;
-  size: number;
-  mimeType: string;
-  ext: string;
-  uploadedAt: string;
-  dataUrl?: string;
-}
-
 export interface VulnerabilityRecord {
   id: string;
   cveId: string;
-  cnvdId?: string;
-  cnnvdId?: string;
   title: string;
   severity: SeverityLevel;
   cvss: number;
@@ -70,23 +58,17 @@ export interface VulnerabilityRecord {
   assetIp: string;
   os: string;
   ports: string[];
-  protocol?: string;
-  vulnType?: string;
-  tags?: string[];
   managed: boolean;
   businessUnit: string;
   exposure: '公网暴露' | '内网核心' | '边界网关';
   owner: string;
   slaRemainingHours: number;
   discoveredAt: string;
-  fixedAt?: string;
   cwe: string;
   affectedPackage: string;
   fixedVersion: string;
   remediationCmd: string;
-  mitigation?: string;
   summary: string;
-  attachments?: VulnAttachment[];
   timeline: TimelineEvent[];
   /**
    * 已下发的威胁检测规则动作类型。
@@ -94,14 +76,7 @@ export interface VulnerabilityRecord {
    * - null / undefined：未下发规则
    */
   deployedRuleAction?: DeployedRuleAction | null;
-  ruleId?: string;
-  ruleName?: string;
-  ruleEngine?: string;
-  ruleHitCount?: number;
-  verified?: boolean;
-  exploitInWild?: boolean;
-  hasPublicPoc?: boolean;
-  sourceType?: 'scan' | 'intel-triage' | 'manual';
+  sourceType?: 'scan' | 'intel-triage';
   sourceLabel?: string;
   verificationHint?: string;
   sourceIntelId?: string;

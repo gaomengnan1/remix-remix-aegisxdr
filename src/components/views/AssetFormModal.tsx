@@ -24,6 +24,8 @@ import {
   computeAssetRiskScore,
   getAssetRiskMeta,
   mapImportanceToCriticality,
+  matchAssetExposures,
+  matchPortExposures,
 } from '../../data/assetListData';
 import { inferSubnet24FromIp, isRfc1918Ip } from '../../data/baselineLearning';
 import { OBJECT_OWNERS } from '../../data/objectCatalogData';
@@ -86,6 +88,7 @@ export function AssetFormModal({
   const {
     subnetCatalog,
     customAssetFields,
+    exposureAssets,
     addAssetRecord,
     updateAssetRecord,
     addCustomAssetField,
@@ -351,12 +354,22 @@ export function AssetFormModal({
   const formId = mode === 'add' ? 'asset-create-form' : 'asset-edit-form';
   const previewScore =
     mode === 'edit' && editingAsset
-      ? computeAssetRiskScore({
-          criticality: mapImportanceToCriticality(importanceLevel),
-          ports: editingAsset.ports,
-          agentStatus,
-          os,
-        })
+      ? (() => {
+          const matchedExposures = matchAssetExposures(
+            { ip: ip.trim() || editingAsset.ip, name: name.trim() || editingAsset.name },
+            exposureAssets
+          );
+          const exposedPortCount = editingAsset.ports.filter(
+            (p) => matchPortExposures(p.port, matchedExposures).length > 0
+          ).length;
+          return computeAssetRiskScore({
+            criticality: mapImportanceToCriticality(importanceLevel),
+            ports: editingAsset.ports,
+            exposedPortCount,
+            agentStatus,
+            os,
+          });
+        })()
       : 0;
   const previewMeta = getAssetRiskMeta(previewScore);
 

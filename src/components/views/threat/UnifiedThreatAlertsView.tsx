@@ -42,18 +42,10 @@ import { ScanAlertDetailDrawer, ScanDispositionModal } from './ScanAlertDetailDr
 import { ScanWhitelistDrawer } from './ScanWhitelistDrawer';
 import {
   clearThreatAlertRowFocus,
-  clearThreatAlertStatusFilter,
   clearThreatAlertTimeRange,
   peekThreatAlertRowFocus,
-  peekThreatAlertStatusFilter,
   peekThreatAlertTimeRange,
 } from '../../../utils/threatAlertIntent';
-import {
-  ThreatActionResultCell,
-  ThreatKindCell,
-  ThreatSourceCell,
-  ThreatStatusCell,
-} from '../workbench/WorkbenchTableCells';
 
 interface UnifiedThreatAlertsViewProps {
   onNavigate?: (primary: PrimaryMenuId, secondary?: SecondaryMenuId) => void;
@@ -152,13 +144,13 @@ function deriveExploitStatus(
   if (banned) return { label: '已封禁', tone: 'done' };
   if (hasConvergedPort) return { label: '已收敛', tone: 'done' };
   if (isolated) return { label: '已隔离', tone: 'done' };
-  if (records.some((r) => r.status === 'pending')) return { label: '未处置', tone: 'pending' };
+  if (records.some((r) => r.status === 'pending')) return { label: '待处置', tone: 'pending' };
   if (records.some((r) => r.status === 'handled')) return { label: '已处置', tone: 'done' };
   return { label: '已忽略', tone: 'ignored' };
 }
 
 function dispositionActionLabel(tone: StatusTone): string {
-  if (tone === 'pending') return '处置';
+  if (tone === 'pending') return '联动处置';
   if (tone === 'done') return '补充处置';
   return '重新处置';
 }
@@ -169,7 +161,7 @@ function deriveScanStatus(status: ScanDispositionStatus): {
 } {
   if (status === 'banned') return { label: '已封禁', tone: 'done' };
   if (status === 'whitelisted') return { label: '已加白', tone: 'done' };
-  if (status === 'pending') return { label: '未处置', tone: 'pending' };
+  if (status === 'pending') return { label: '待处置', tone: 'pending' };
   return { label: '已忽略', tone: 'ignored' };
 }
 
@@ -189,9 +181,7 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
   const [focusIps, setFocusIps] = useState(openingRow);
   const [keyword, setKeyword] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | AlertKind>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | StatusTone>(
-    () => peekThreatAlertStatusFilter() ?? 'all'
-  );
+  const [statusFilter, setStatusFilter] = useState<'all' | StatusTone>('all');
   const [agentFilter, setAgentFilter] = useState<AgentFilterKey>('all');
   const [onlyConvergeable, setOnlyConvergeable] = useState(false);
   const [actionFilter, setActionFilter] = useState<ActionFilterKey>('all');
@@ -204,7 +194,6 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
   useEffect(() => {
     const timer = window.setTimeout(() => {
       clearThreatAlertTimeRange();
-      clearThreatAlertStatusFilter();
       clearThreatAlertRowFocus();
     }, 0);
     return () => window.clearTimeout(timer);
@@ -567,53 +556,77 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
   const columns = useMemo<AegisTableColumn<UnifiedAlertRow>[]>(
     () => [
       {
-        key: 'kind',
-        header: '分类',
-        render: (row) => <ThreatKindCell kind={row.kind} />,
-      },
-      {
         key: 'name',
-        header: '告警名称 / 特征',
-        render: (row) => (
-          <div
-            title={`${row.name} · ${row.subMeta}`}
-            className="flex items-center gap-1.5 min-w-0 max-w-[215px] xl:max-w-[265px] 2xl:max-w-[310px]"
-          >
-            <span className="text-[13px] font-medium text-slate-900 dark:text-slate-100 truncate">
-              {row.name}
-            </span>
-            <span className="hidden 2xl:inline font-mono text-[11px] text-slate-400 dark:text-slate-500 shrink-0">
-              {row.subMeta}
-            </span>
-          </div>
-        ),
+        header: '告警名称 / 分类',
+        widthClass: 'min-w-[210px]',
+        render: (row) => {
+          const kind = KIND_META[row.kind];
+          return (
+            <div className="min-w-0">
+              <p
+                title={row.name}
+                className="text-[13px] font-semibold text-slate-900 dark:text-white truncate max-w-[230px] leading-5"
+              >
+                {row.name}
+              </p>
+              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] leading-4 whitespace-nowrap">
+                <span className={`font-medium ${kind.textClass}`}>{kind.label}</span>
+                <span className="text-slate-300 dark:text-slate-600">·</span>
+                <span className="font-mono text-slate-400 dark:text-slate-500 truncate max-w-[150px]">
+                  {row.subMeta}
+                </span>
+              </div>
+            </div>
+          );
+        },
       },
       {
         key: 'srcIp',
         header: '攻击源 IP',
+        widthClass: 'w-[162px]',
         render: (row) => {
           const copyId = `src-${row.id}`;
           const isCopied = copiedKey === copyId;
           return (
-            <div className="inline-flex items-center gap-1 whitespace-nowrap group/ip">
-              <ThreatSourceCell
-                ip={row.srcIp}
-                port={row.srcPort}
-                hasAgent={row.srcMeta.hasAgent}
-                host={row.srcMeta.host}
-              />
-              <button
-                type="button"
-                aria-label={`复制源 IP ${row.srcIp}`}
-                onClick={(e) => handleCopyText(e, row.srcIp, copyId)}
-                className={`p-0.5 rounded text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 transition-opacity cursor-pointer ${
-                  isCopied
-                    ? 'opacity-100 text-emerald-600 dark:text-emerald-400'
-                    : 'opacity-0 group-hover/ip:opacity-100 focus-visible:opacity-100'
-                }`}
-              >
-                {isCopied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-              </button>
+            <div className="min-w-0 whitespace-nowrap group/ip">
+              <div className="flex items-center gap-1.5 leading-5">
+                <span className="font-mono text-[12.5px] font-semibold text-slate-900 dark:text-white tabular-nums">
+                  {row.srcIp}
+                </span>
+                <button
+                  type="button"
+                  aria-label={`复制源 IP ${row.srcIp}`}
+                  onClick={(e) => handleCopyText(e, row.srcIp, copyId)}
+                  className={`p-0.5 rounded text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 transition-opacity ${
+                    isCopied
+                      ? 'opacity-100 text-emerald-600 dark:text-emerald-400'
+                      : 'opacity-0 group-hover/ip:opacity-100 focus-visible:opacity-100'
+                  }`}
+                >
+                  {isCopied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                </button>
+              </div>
+              <div className="mt-0.5 flex items-center gap-1.5 text-[11px] leading-4">
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    row.srcMeta.hasAgent
+                      ? 'bg-emerald-500'
+                      : 'bg-slate-300 dark:bg-slate-600'
+                  }`}
+                />
+                <span
+                  className={
+                    row.srcMeta.hasAgent
+                      ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+                      : 'text-slate-400 dark:text-slate-500'
+                  }
+                >
+                  {row.srcMeta.hasAgent ? 'Agent 在线' : '未装 Agent'}
+                </span>
+                <span className="font-mono text-slate-400 dark:text-slate-500 tabular-nums">
+                  :{row.srcPort}
+                </span>
+              </div>
             </div>
           );
         },
@@ -621,18 +634,16 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
       {
         key: 'dst',
         header: '受害目的',
+        widthClass: 'w-[164px]',
         render: (row) => (
-          <span
-            title={`${row.primaryDst} (${row.dstSubtext})`}
-            className="inline-flex items-center gap-1.5 max-w-[165px] xl:max-w-[210px] whitespace-nowrap"
-          >
-            <span className="font-mono tabular-nums text-[12px] text-slate-700 dark:text-slate-200 shrink-0">
+          <div className="min-w-0 whitespace-nowrap">
+            <div className="font-mono text-[12px] font-medium text-slate-800 dark:text-slate-200 tabular-nums leading-5">
               {row.primaryDst}
-            </span>
-            <span className="hidden xl:inline text-[11px] text-slate-400 dark:text-slate-500 truncate">
+            </div>
+            <div className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500 truncate max-w-[158px] leading-4">
               {row.dstSubtext}
-            </span>
-          </span>
+            </div>
+          </div>
         ),
       },
       {
@@ -640,38 +651,91 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
         header: '命中',
         align: 'right',
         sortable: true,
+        widthClass: 'w-[72px]',
         render: (row) => (
-          <span className="font-mono tabular-nums text-[12px] font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-            {row.hitCount} 次
-          </span>
+          <div className="whitespace-nowrap">
+            <div className="font-mono text-[13px] font-semibold text-slate-900 dark:text-white tabular-nums leading-5">
+              {row.hitCount}
+            </div>
+            <div className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500 leading-4">
+              次
+            </div>
+          </div>
         ),
-      },
-      {
-        key: 'action',
-        header: '动作 / 结果',
-        render: (row) => (
-          <ThreatActionResultCell
-            ruleAction={row.ruleAction}
-            actionText={row.actionText}
-            blockResult={row.blockResult}
-          />
-        ),
-      },
-      {
-        key: 'status',
-        header: '处置状态',
-        render: (row) => <ThreatStatusCell label={row.statusLabel} tone={row.statusTone} />,
       },
       {
         key: 'latestTime',
         header: '最近发生',
         sortable: true,
-        columnClassName: 'hidden 2xl:table-cell',
-        render: (row) => (
-          <span className="font-mono tabular-nums text-[12px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-            {row.latestTime.slice(5, 16)}
-          </span>
-        ),
+        widthClass: 'w-[106px]',
+        render: (row) => {
+          const { date, time } = splitTimestamp(row.latestTime);
+          return (
+            <div className="whitespace-nowrap font-mono tabular-nums">
+              <div className="text-[12px] font-medium text-slate-800 dark:text-slate-200 leading-5">
+                {time}
+              </div>
+              {date && (
+                <div className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500 leading-4">
+                  {date}
+                </div>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        key: 'action',
+        header: '动作 / 结果',
+        widthClass: 'w-[96px]',
+        render: (row) => {
+          const actionColor =
+            row.ruleAction === 'BLOCK'
+              ? 'text-rose-600 dark:text-rose-400'
+              : row.ruleAction === 'ALERT'
+              ? 'text-amber-600 dark:text-amber-400'
+              : 'text-slate-600 dark:text-slate-300';
+          return (
+            <div className="whitespace-nowrap">
+              <div className={`text-[12px] font-semibold leading-5 ${actionColor}`}>
+                {row.actionText}
+              </div>
+              <div className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500 leading-4">
+                {row.blockResult}
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        key: 'status',
+        header: '处置状态',
+        widthClass: 'w-[132px]',
+        render: (row) => {
+          const bucket =
+            row.statusTone === 'pending' ? '待处置' : row.statusTone === 'done' ? '已处置' : '已忽略';
+          const detail = row.statusLabel !== bucket ? row.statusLabel : '';
+          const badgeClass =
+            row.statusTone === 'pending'
+              ? 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/15 dark:text-amber-200 dark:border-amber-500/40'
+              : row.statusTone === 'done'
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/12 dark:text-emerald-300 dark:border-emerald-500/35'
+              : 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-white/[0.04] dark:text-slate-400 dark:border-white/[0.08]';
+          return (
+            <div className="min-w-0">
+              <span
+                className={`inline-flex items-center h-[20px] px-1.5 rounded-md border text-[11px] font-semibold leading-none whitespace-nowrap ${badgeClass}`}
+              >
+                {bucket}
+              </span>
+              {detail && (
+                <div className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500 leading-4 truncate">
+                  {detail}
+                </div>
+              )}
+            </div>
+          );
+        },
       },
     ],
     [copiedKey]
@@ -759,7 +823,7 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
               },
               {
                 id: 'pending' as const,
-                label: '未处置',
+                label: '待处置',
                 count: facetCounts.pending,
                 icon: <ShieldAlert className="w-3.5 h-3.5 text-amber-500 shrink-0" />,
                 activeClass: 'text-amber-700 dark:text-amber-300 font-semibold',
@@ -981,7 +1045,7 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
           <>
             <AegisTable
               variant="glass"
-              rowLines={1}
+              rowLines={2}
               columns={columns}
               data={pagedRows}
               rowKey={(r) => r.id}
@@ -996,6 +1060,7 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
               sortOrder={sortOrder}
               onSort={handleSort}
               rowActions={getRowActions}
+              className="[&_th]:px-3 [&_td]:px-3 [&_th:first-child]:pl-4 [&_td:first-child]:pl-4 [&_th:last-child]:pr-4 [&_td:last-child]:pr-4"
             />
 
             <AegisPagination

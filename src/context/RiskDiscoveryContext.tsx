@@ -27,6 +27,8 @@ import {
   INITIAL_ASSET_CUSTOM_FIELDS,
   mapCriticalityToImportance,
   mapImportanceToCriticality,
+  matchAssetExposures,
+  matchPortExposures,
   ZombieConfig,
 } from '../data/assetListData';
 import { OBJECT_SUBNETS } from '../data/objectCatalogData';
@@ -47,13 +49,7 @@ import {
   PublicAccessSource,
 } from '../data/baselineLearning';
 import { PENDING_VERIFY_VULNS, PendingVerifyVuln } from '../data/workbenchData';
-import {
-  RiskStatus,
-  ScanTabType,
-  ScanTaskRecord,
-  VulnAttachment,
-  VulnerabilityRecord,
-} from '../types/aegis';
+import { RiskStatus, ScanTabType, ScanTaskRecord, VulnerabilityRecord } from '../types/aegis';
 import { AssetVulnRecord } from '../types/navigation';
 
 export type RiskUiEdition = 'classic' | 'refined';
@@ -96,15 +92,8 @@ export interface AddVulnInput {
   severity: VulnerabilityRecord['severity'];
   /** 关键漏洞对应 priority=urgent + severity=critical */
   asKeyVuln?: boolean;
-  vulnType?: string;
   status?: AssetVulnEditStatus;
   summary?: string;
-  mitigation?: string;
-  protocol?: string;
-  tags?: string[];
-  discoveredAt?: string;
-  fixedAt?: string;
-  attachments?: VulnAttachment[];
 }
 
 export interface AddAssetResult {
@@ -234,8 +223,6 @@ interface RiskDiscoveryContextValue {
   updateAssetVulnPatchStatus: (id: string, nextStatus: AssetVulnRecord['patchStatus']) => void;
   updateVulnStatus: (ids: string[], nextStatus: AssetVulnEditStatus) => void;
   addVulnRecord: (input: AddVulnInput) => VulnerabilityRecord;
-  addVulnAttachments: (vulnId: string, attachments: VulnAttachment[]) => void;
-  removeVulnAttachment: (vulnId: string, attachmentId: string) => void;
   deleteVulnRecords: (ids: string[]) => number;
 
   // 资产台账与基线学习期（手动开始、手动结束，不设到期日）
@@ -587,7 +574,6 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
           port: 22,
           protocol: 'TCP',
           service: 'ssh',
-          exposure: '内网可达',
           probeStatus: '存活',
           noAccessDays: 0,
           probeFailDays: 0,
@@ -705,9 +691,18 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
         input.criticality ?? mapImportanceToCriticality(importanceLevel);
       const nowShort = formatBaselineTime().slice(0, 16);
 
+      const matchedAssetExposures = matchAssetExposures(
+        { ip: cleanIp, name: cleanName },
+        exposureAssets
+      );
+      const exposedPortCount = existing.ports.filter(
+        (p) => matchPortExposures(p.port, matchedAssetExposures).length > 0
+      ).length;
+
       const nextBaseRiskScore = computeAssetRiskScore({
         criticality: resolvedCriticality,
         ports: existing.ports,
+        exposedPortCount,
         agentStatus: input.agentStatus,
         os: cleanOs,
       });
@@ -1476,25 +1471,18 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
       nextStatus === 'fixed'
         ? '已修复'
         : nextStatus === 'contained'
-          ? '已修复'
+          ? '已收敛'
           : nextStatus === 'ignored'
-            ? '忽略'
+            ? '已忽略'
             : '未修复';
     const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ');
 
     setVulnRecords((prev) =>
       prev.map((item) => {
         if (!idSet.has(item.id) || item.status === nextStatus) return item;
-        const nextFixedAt =
-          nextStatus === 'fixed'
-            ? item.fixedAt || stamp
-            : nextStatus === 'unfixed'
-              ? undefined
-              : item.fixedAt;
         return {
           ...item,
           status: nextStatus,
-          fixedAt: nextFixedAt,
           timeline: [
             {
               id: `status-${item.id}-${Date.now()}`,
@@ -1502,7 +1490,7 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
               actor: '安全运营',
               role: '状态变更',
               action: `将漏洞状态更新为「${nowLabel}」`,
-              detail: `人工调整漏洞状态为「${nowLabel}」`,
+              detail: `人工调整状态：${item.status} → ${nextStatus}`,
               tone:
                 nextStatus === 'fixed' || nextStatus === 'contained'
                   ? 'success'
@@ -1536,106 +1524,47 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
       : severity === 'critical' || severity === 'high'
         ? 'high'
         : 'track';
-    const cleanStatus = input.status ?? 'unfixed';
-    const cleanDiscoveredAt = input.discoveredAt?.trim()
-      ? input.discoveredAt.trim().replace('T', ' ')
-      : stamp;
-    const cleanFixedAt = input.fixedAt?.trim()
-      ? input.fixedAt.trim().replace('T', ' ')
-      : cleanStatus === 'fixed'
-        ? stamp
-        : undefined;
-    const cleanTags = (input.tags ?? []).map((t) => t.trim()).filter(Boolean);
-    const cleanVulnType = input.vulnType?.trim() || undefined;
-    const cleanProtocol = input.protocol?.trim() || undefined;
-    const cleanMitigation = input.mitigation?.trim() || undefined;
-
     const record: VulnerabilityRecord = {
       id: `vul-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      cveId: input.cveId.trim() || '未标注编号',
+      cveId: input.cveId.trim() || 'CVE-PENDING',
       title: input.title.trim(),
       severity,
-      cvss:
-        input.asKeyVuln
-          ? 9.6
-          : severity === 'critical'
-            ? 9.0
-            : severity === 'high'
-              ? 7.5
-              : severity === 'medium'
-                ? 5.5
-                : 3.0,
+      cvss: severity === 'critical' ? 9.0 : severity === 'high' ? 7.5 : severity === 'medium' ? 5.5 : 3.0,
       cvssVector: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H',
-      status: cleanStatus,
+      status: input.status ?? 'unfixed',
       priority,
       assetName: input.assetName?.trim() || input.assetIp.trim(),
       assetIp: input.assetIp.trim(),
       os: '未知',
       ports: input.ports.filter(Boolean),
-      protocol: cleanProtocol,
-      vulnType: cleanVulnType,
-      tags: cleanTags,
       managed: true,
       businessUnit: '未分组',
       exposure: '内网核心',
       owner: '安全运营',
       slaRemainingHours: severity === 'critical' ? 24 : 72,
-      discoveredAt: cleanDiscoveredAt,
-      fixedAt: cleanFixedAt,
-      cwe: cleanVulnType === '弱口令' ? 'CWE-521' : 'CWE-000',
+      discoveredAt: stamp,
+      cwe: 'CWE-000',
       affectedPackage: '待确认',
       fixedVersion: '待确认',
-      remediationCmd:
-        cleanMitigation || `核查 ${input.assetIp.trim()} 并按厂商公告完成加固`,
-      mitigation: cleanMitigation,
+      remediationCmd: `核查 ${input.assetIp.trim()} 并按厂商公告完成加固`,
       summary: input.summary?.trim() || '人工录入的漏洞风险记录，待补充研判细节。',
-      attachments: input.attachments ?? [],
       timeline: [
         {
           id: `t-add-${Date.now()}`,
           timestamp: stamp,
           actor: '安全运营',
           role: '人工录入',
-          action: '手动添加漏洞记录',
-          detail: `录入 ${input.cveId.trim() || '未标注编号'} 至资产 ${input.assetIp.trim()}${
-            input.ports[0] ? `:${input.ports[0]}` : ''
-          }`,
+          action: '新增漏洞记录',
+          detail: `录入 ${input.cveId || '未标注 CVE'} 至资产 ${input.assetIp.trim()}`,
           tone: 'neutral',
         },
       ],
-      sourceType: 'manual',
+      sourceType: 'scan',
       sourceLabel: '人工添加',
     };
 
     setVulnRecords((prev) => [record, ...prev]);
     return record;
-  }, []);
-
-  const addVulnAttachments = useCallback((vulnId: string, attachments: VulnAttachment[]) => {
-    if (attachments.length === 0) return;
-    setVulnRecords((prev) =>
-      prev.map((item) =>
-        item.id === vulnId
-          ? {
-              ...item,
-              attachments: [...(item.attachments ?? []), ...attachments],
-            }
-          : item
-      )
-    );
-  }, []);
-
-  const removeVulnAttachment = useCallback((vulnId: string, attachmentId: string) => {
-    setVulnRecords((prev) =>
-      prev.map((item) =>
-        item.id === vulnId
-          ? {
-              ...item,
-              attachments: (item.attachments ?? []).filter((a) => a.id !== attachmentId),
-            }
-          : item
-      )
-    );
   }, []);
 
   const deleteVulnRecords = useCallback((ids: string[]) => {
@@ -1686,8 +1615,6 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
         updateAssetVulnPatchStatus,
         updateVulnStatus,
         addVulnRecord,
-        addVulnAttachments,
-        removeVulnAttachment,
         deleteVulnRecords,
         assetList,
         assetSubnets,

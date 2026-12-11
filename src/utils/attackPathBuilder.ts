@@ -1,9 +1,17 @@
-import { ASSET_LIST_RECORDS, AssetListRecord, DEFAULT_ZOMBIE_CONFIG, evaluateZombieFields } from '../data/assetListData';
+import {
+  ASSET_LIST_RECORDS,
+  AssetListRecord,
+  DEFAULT_ZOMBIE_CONFIG,
+  evaluateZombieFields,
+  matchAssetExposures,
+  matchPortExposures,
+} from '../data/assetListData';
 import {
   BaselineAccessRelation,
   INITIAL_BASELINE_RELATIONS,
   isRfc1918Ip,
 } from '../data/baselineLearning';
+import { INITIAL_EXPOSURE_ASSETS } from '../data/exposureAssets';
 import { INITIAL_VULNERABILITIES } from '../data/vulnerabilities';
 import type { VulnerabilityRecord } from '../types/aegis';
 
@@ -253,13 +261,15 @@ export function buildAttackPathByIp(
   const inactiveZombie =
     targetAsset?.inactivePortZombie === 1 || effectiveZombie?.inactivePortZombie === 1;
 
-  const publicPorts = (targetAsset?.ports ?? []).filter((p) => p.exposure === '公网暴露');
-  const internalPorts = (targetAsset?.ports ?? []).filter((p) => p.exposure === '内网可达');
+  const targetMatchedExposures = targetAsset
+    ? matchAssetExposures(targetAsset, INITIAL_EXPOSURE_ASSETS)
+    : [];
+  const exposedPorts = (targetAsset?.ports ?? []).filter(
+    (p) => matchPortExposures(p.port, targetMatchedExposures).length > 0
+  );
   const candidatePorts =
-    publicPorts.length > 0
-      ? publicPorts.slice(0, 3)
-      : internalPorts.length > 0
-      ? internalPorts.slice(0, 3)
+    exposedPorts.length > 0
+      ? exposedPorts.slice(0, 3)
       : (targetAsset?.ports ?? []).slice(0, 2);
 
   const inboundRelations = relationsPool.filter((r) => r.dstIp === ip);
@@ -290,7 +300,7 @@ export function buildAttackPathByIp(
   pushLink({ source: 'attacker-ext', target: 'internet-gw' });
   pushLink({ source: 'internet-gw', target: 'edge-fw' });
 
-  const canReachFromInternet = !isInternal || publicPorts.length > 0;
+  const canReachFromInternet = !isInternal || exposedPorts.length > 0;
   if (canReachFromInternet && !inactiveZombie) {
     pushLink({ source: 'edge-fw', target: 'zone-target' });
     pushLink({ source: 'zone-target', target: 'ip-target' });
@@ -314,7 +324,10 @@ export function buildAttackPathByIp(
         a.ip !== ip &&
         (a.category === '网关' ||
           a.name.includes('jumpbox') ||
-          a.ports.some((p) => p.exposure === '公网暴露'))
+          (() => {
+            const m = matchAssetExposures(a, INITIAL_EXPOSURE_ASSETS);
+            return a.ports.some((p) => matchPortExposures(p.port, m).length > 0);
+          })())
     );
     if (gatewayOrJump) {
       inboundSourceIps.push(gatewayOrJump.ip);
@@ -403,8 +416,7 @@ export function buildAttackPathByIp(
       const isPortBlocked =
         inactiveZombie ||
         p.probeStatus === '失活' ||
-        p.probeStatus === '已收敛' ||
-        (p.exposure === '仅本地' && targetAsset?.agentStatus === '在线');
+        p.probeStatus === '已收敛';
 
       pushLink({
         source: 'ip-target',

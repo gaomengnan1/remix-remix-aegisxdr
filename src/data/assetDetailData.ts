@@ -6,7 +6,12 @@ import {
   AgentPolicyProtocol,
 } from './agentPolicyData';
 import { PORT_CONVERGE_TARGETS } from './assetAccessGraph';
-import { AssetListRecord, AssetPortRecord } from './assetListData';
+import {
+  AssetListRecord,
+  AssetPortRecord,
+  matchAssetExposures,
+  matchPortExposures,
+} from './assetListData';
 import { ExposureAssetRecord } from './exposureAssets';
 import { AssetVulnRecord } from '../types/navigation';
 import { RiskStatus, VulnerabilityRecord } from '../types/aegis';
@@ -376,7 +381,8 @@ function inferVulnTypeFromTitle(title: string, cwe?: string): string {
 
 function derivePoliciesForPort(
   asset: AssetListRecord,
-  portRec: AssetPortRecord
+  portRec: AssetPortRecord,
+  isExposed: boolean
 ): AssetPortPolicy[] {
   const policies: AssetPortPolicy[] = [];
   const seenRuleIds = new Set<string>();
@@ -432,7 +438,7 @@ function derivePoliciesForPort(
     const baseRuleNum = 20000 + (seedHash % 7900);
     const subnetPrefix = asset.ip.split('.').slice(0, 2).join('.');
     const allowSrcIp =
-      portRec.exposure === '仅本地'
+      portRec.port === 1521
         ? '127.0.0.1/32'
         : portRec.port === 22 || portRec.port === 3389
         ? '10.16.8.0/24'
@@ -479,7 +485,7 @@ function derivePoliciesForPort(
   const baseRuleNum = 20000 + (seedHash % 7900);
   const subnetPrefix = asset.ip.split('.').slice(0, 2).join('.');
   const allowSrcIp =
-    portRec.exposure === '仅本地'
+    portRec.port === 1521
       ? '127.0.0.1/32'
       : portRec.port === 22 || portRec.port === 3389
       ? '10.16.8.0/24'
@@ -497,7 +503,7 @@ function derivePoliciesForPort(
     updatedAt: asset.updatedAt,
   });
 
-  if (portRec.exposure !== '公网暴露' || seedHash % 2 === 0) {
+  if (!isExposed || seedHash % 2 === 0) {
     policies.push({
       id: `gen-${asset.id}-${portRec.port}-deny`,
       ip: '0.0.0.0/0',
@@ -601,20 +607,21 @@ function deriveVulnsForPort(
   const preset = PORT_SPEC_PRESETS[portRec.port];
   const seedHash = hashText(`${asset.id}:${portRec.port}`);
 
+  const isExposed = portExposures.length > 0;
+
   if (portRec.probeStatus === '失活' && seedHash % 3 === 0) {
     return [];
   }
-  if (portRec.exposure === '仅本地' && convergenceStatus === '已收敛' && seedHash % 2 === 0) {
+  if (!isExposed && convergenceStatus === '已收敛' && seedHash % 2 === 0) {
     return [];
   }
 
   if (preset) {
-    const count =
-      portRec.exposure === '公网暴露'
-        ? preset.vulns.length
-        : seedHash % 4 === 0
-        ? 0
-        : 1;
+    const count = isExposed
+      ? preset.vulns.length
+      : seedHash % 4 === 0
+      ? 0
+      : 1;
     preset.vulns.slice(0, count).forEach((item, idx) => {
       if (!seenCve.has(item.cveId)) {
         seenCve.add(item.cveId);
@@ -641,15 +648,15 @@ function deriveVulnsForPort(
   }
 
   // 非标端口兜底
-  if (portRec.exposure !== '仅本地' && seedHash % 2 === 0) {
+  if (seedHash % 2 === 0) {
     result.push({
       id: `pv-${asset.id}-${portRec.port}-custom`,
       title: `${portRec.service} 服务端口未授权访问与版本暴露风险`,
-      level: portRec.exposure === '公网暴露' ? 'high' : 'medium',
+      level: isExposed ? 'high' : 'medium',
       cveId: `CVE-2026-${11000 + (seedHash % 8000)}`,
       vulnType: '服务暴露',
       riskStatus: isConverged ? '已收敛' : '未修复',
-      cvss: portRec.exposure === '公网暴露' ? 7.4 : 5.6,
+      cvss: isExposed ? 7.4 : 5.6,
     });
   }
 
@@ -662,20 +669,13 @@ export function buildAssetDetailBundle(
   assetVulns: AssetVulnRecord[] = [],
   exposureAssets: ExposureAssetRecord[] = []
 ): AssetDetailBundle {
-  const matchedExposures = exposureAssets.filter(
-    (exp) =>
-      exp.internalIp === asset.ip ||
-      exp.externalIp === asset.ip ||
-      (Boolean(exp.assetName) && exp.assetName === asset.name)
-  );
+  const matchedExposures = matchAssetExposures(asset, exposureAssets);
 
   const ports: AssetPortDetailItem[] = asset.ports.map((portRec) => {
     const preset = PORT_SPEC_PRESETS[portRec.port];
-    const policies = derivePoliciesForPort(asset, portRec);
+    const portExposures = matchPortExposures(portRec.port, matchedExposures);
+    const policies = derivePoliciesForPort(asset, portRec, portExposures.length > 0);
     const convergenceStatus = deriveConvergenceStatus(policies);
-    const portExposures = matchedExposures.filter(
-      (exp) => exp.internalPort === portRec.port || exp.externalPort === portRec.port
-    );
     const vulnerabilities = deriveVulnsForPort(
       asset,
       portRec,
@@ -702,16 +702,12 @@ export function buildAssetDetailBundle(
     };
   });
 
-  // 按风险优先排序：有漏洞 & 暴露面 & 公网暴露优先
+  // 按风险优先排序：有漏洞 & 互联网已暴露端口优先
   ports.sort((a, b) => {
     const vulnDiff = b.vulnerabilities.length - a.vulnerabilities.length;
     if (vulnDiff !== 0) return vulnDiff;
     const expMatchDiff = b.exposures.length - a.exposures.length;
     if (expMatchDiff !== 0) return expMatchDiff;
-    const expRank = (e: AssetPortRecord['exposure']) =>
-      e === '公网暴露' ? 0 : e === '内网可达' ? 1 : 2;
-    const expDiff = expRank(a.exposure) - expRank(b.exposure);
-    if (expDiff !== 0) return expDiff;
     return a.port - b.port;
   });
 

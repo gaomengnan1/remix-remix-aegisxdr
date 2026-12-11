@@ -49,6 +49,8 @@ import {
   AssetCriticality,
   AssetListRecord,
   getAssetRiskMeta,
+  matchAssetExposures,
+  matchPortExposures,
   SOURCE_LABEL,
   ZombieConfig,
 } from '../../data/assetListData';
@@ -148,11 +150,15 @@ const SOURCE_STYLE: Record<
   },
 };
 
-function formatPortPreview(ports: AssetListRecord['ports']): string {
+function formatPortPreview(
+  ports: AssetListRecord['ports'],
+  exposedPorts?: Set<number>
+): string {
   if (ports.length === 0) return '暂无开放端口';
   const sorted = [...ports].sort((a, b) => {
-    const rank = (exp: string) => (exp === '公网暴露' ? 0 : exp === '内网可达' ? 1 : 2);
-    return rank(a.exposure) - rank(b.exposure) || a.port - b.port;
+    const aExp = exposedPorts?.has(a.port) ? 0 : 1;
+    const bExp = exposedPorts?.has(b.port) ? 0 : 1;
+    return aExp - bExp || a.port - b.port;
   });
   const head = sorted.slice(0, 3).map((p) => p.port).join(', ');
   return sorted.length > 3 ? `${head} +${sorted.length - 3}` : head;
@@ -622,7 +628,7 @@ export function AssetListView() {
     let lowRiskCount = 0;
     let riskSum = 0;
     let totalPorts = 0;
-    let publicPorts = 0;
+    let exposedPorts = 0;
     let onlineAgents = 0;
     let offlineAgents = 0;
     let uninstalledAgents = 0;
@@ -641,7 +647,10 @@ export function AssetListView() {
       else lowRiskCount += 1;
 
       totalPorts += row.ports.length;
-      publicPorts += row.ports.filter((p) => p.exposure === '公网暴露').length;
+      const matched = matchAssetExposures(row, exposureAssets);
+      exposedPorts += row.ports.filter(
+        (p) => matchPortExposures(p.port, matched).length > 0
+      ).length;
 
       if (row.agentStatus === '在线') onlineAgents += 1;
       else if (row.agentStatus === '离线') offlineAgents += 1;
@@ -659,7 +668,7 @@ export function AssetListView() {
       lowRiskCount,
       avgRiskScore: total > 0 ? Math.round(riskSum / total) : 0,
       totalPorts,
-      publicPorts,
+      exposedPorts,
       onlineAgents,
       offlineAgents,
       uninstalledAgents,
@@ -667,7 +676,7 @@ export function AssetListView() {
       subnetCount: assetSubnets.length,
       zombieCount,
     };
-  }, [assetList, assetSubnets.length]);
+  }, [assetList, assetSubnets.length, exposureAssets]);
 
   const filteredAssets = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -904,7 +913,13 @@ export function AssetListView() {
         align: 'left',
         widthClass: 'w-[9.5%] min-w-[116px]',
         render: (r) => {
-          const publicExposed = r.ports.filter((p) => p.exposure === '公网暴露').length;
+          const matched = matchAssetExposures(r, exposureAssets);
+          const exposedPortSet = new Set(
+            r.ports
+              .filter((p) => matchPortExposures(p.port, matched).length > 0)
+              .map((p) => p.port)
+          );
+          const exposedCount = exposedPortSet.size;
           return (
             <div className="min-w-0 whitespace-nowrap flex flex-col items-start">
               <div className="leading-5 flex items-baseline gap-1.5 tabular-nums">
@@ -914,13 +929,9 @@ export function AssetListView() {
                   </span>
                   <span className="ml-0.5 text-[11px] text-slate-400 dark:text-slate-500">个</span>
                 </span>
-                {publicExposed > 0 ? (
+                {exposedCount > 0 && (
                   <span className="rounded px-1.5 py-[1px] bg-rose-500/10 text-rose-600 dark:text-rose-400 text-[10.5px] font-medium leading-tight">
-                    公网 {publicExposed}
-                  </span>
-                ) : (
-                  <span className="text-[10.5px] text-slate-400 dark:text-slate-500">
-                    仅内网
+                    已暴露 {exposedCount}
                   </span>
                 )}
               </div>
@@ -928,7 +939,7 @@ export function AssetListView() {
                 title={r.ports.map((p) => `${p.port}/${p.protocol}(${p.service})`).join(', ')}
                 className="mt-0.5 leading-4 font-mono text-[11px] text-slate-400 dark:text-slate-500 tabular-nums max-w-[128px] truncate"
               >
-                {formatPortPreview(r.ports)}
+                {formatPortPreview(r.ports, exposedPortSet)}
               </p>
             </div>
           );
@@ -1283,7 +1294,7 @@ export function AssetListView() {
                 {kpiStats.totalPorts}
               </strong>
               <span className="text-[11px] font-mono text-amber-600/90 dark:text-amber-400/90">
-                (公网 {kpiStats.publicPorts})
+                (已暴露 {kpiStats.exposedPorts})
               </span>
             </span>
 
@@ -1690,15 +1701,10 @@ export function AssetListView() {
         zombieConfig={zombieConfig}
         zombieSyncCache={zombieSyncCache}
         onClose={closeDetailDrawer}
-        onEdit={openEditAssetModal}
-        onDelete={(target) => setDeletingAsset(target)}
-        onOpenAttackPath={(target) => {
-          closeDetailDrawer();
-          setAttackPathAssetId(target.id);
-        }}
         onOpenFieldManager={() => setFieldManagerOpen(true)}
         onRunZombieVerify={handleRunZombieVerify}
         onCopyIp={(ip) => handleCopy(ip, '资产 IP')}
+        onOpenDeployAgent={() => setDeployAgentOpen(true)}
       />
 
       <DeployAgentModal
@@ -1863,6 +1869,7 @@ export function AssetListView() {
       <ZombiePortProbeModal
         asset={zombiePortModalAsset}
         config={zombieConfig}
+        exposureAssets={exposureAssets}
         onClose={() => setZombiePortModalAssetId(null)}
         onOpenDetailForVerify={(asset) => setDetailAssetId(asset.id)}
       />

@@ -3,6 +3,8 @@
  * 字段：资产IP / 名称 / 开放端口数 / 来源 / 安全域(子网) / 操作系统 / os_host / 发现时间
  */
 
+import { INITIAL_EXPOSURE_ASSETS, type ExposureAssetRecord } from './exposureAssets';
+
 export type AssetSource = 'agent' | 'scan' | 'traffic' | 'cmdb' | 'cloud';
 
 export type AssetCategory = '主机' | '容器' | '数据库' | '网关' | '中间件';
@@ -258,7 +260,6 @@ export interface AssetPortRecord {
   port: number;
   protocol: 'TCP' | 'UDP';
   service: string;
-  exposure: '公网暴露' | '内网可达' | '仅本地';
   /** 端口探活状态（僵尸面板「端口」弹窗懒加载详情） */
   probeStatus: '存活' | '失活' | '已收敛';
   /** 连续无访问天数 */
@@ -381,25 +382,25 @@ export const CATEGORY_LABEL: Record<AssetCategory, string> = {
   中间件: '中间件',
 };
 
-type PortTemplate = Pick<AssetPortRecord, 'port' | 'protocol' | 'service' | 'exposure'>;
+type PortTemplate = Pick<AssetPortRecord, 'port' | 'protocol' | 'service'>;
 
 const PORT_POOL: PortTemplate[] = [
-  { port: 22, protocol: 'TCP', service: 'ssh', exposure: '仅本地' },
-  { port: 80, protocol: 'TCP', service: 'http', exposure: '公网暴露' },
-  { port: 443, protocol: 'TCP', service: 'https', exposure: '公网暴露' },
-  { port: 3306, protocol: 'TCP', service: 'mysql', exposure: '内网可达' },
-  { port: 6379, protocol: 'TCP', service: 'redis', exposure: '公网暴露' },
-  { port: 8080, protocol: 'TCP', service: 'http-alt', exposure: '内网可达' },
-  { port: 9090, protocol: 'TCP', service: 'prometheus', exposure: '内网可达' },
-  { port: 5432, protocol: 'TCP', service: 'postgresql', exposure: '内网可达' },
-  { port: 27017, protocol: 'TCP', service: 'mongodb', exposure: '内网可达' },
-  { port: 9200, protocol: 'TCP', service: 'elasticsearch', exposure: '内网可达' },
-  { port: 21, protocol: 'TCP', service: 'ftp', exposure: '公网暴露' },
-  { port: 23, protocol: 'TCP', service: 'telnet', exposure: '公网暴露' },
-  { port: 3389, protocol: 'TCP', service: 'rdp', exposure: '内网可达' },
-  { port: 1521, protocol: 'TCP', service: 'oracle', exposure: '仅本地' },
-  { port: 445, protocol: 'TCP', service: 'smb', exposure: '内网可达' },
-  { port: 11211, protocol: 'TCP', service: 'memcached', exposure: '公网暴露' },
+  { port: 22, protocol: 'TCP', service: 'ssh' },
+  { port: 80, protocol: 'TCP', service: 'http' },
+  { port: 443, protocol: 'TCP', service: 'https' },
+  { port: 3306, protocol: 'TCP', service: 'mysql' },
+  { port: 6379, protocol: 'TCP', service: 'redis' },
+  { port: 8080, protocol: 'TCP', service: 'http-alt' },
+  { port: 9090, protocol: 'TCP', service: 'prometheus' },
+  { port: 5432, protocol: 'TCP', service: 'postgresql' },
+  { port: 27017, protocol: 'TCP', service: 'mongodb' },
+  { port: 9200, protocol: 'TCP', service: 'elasticsearch' },
+  { port: 21, protocol: 'TCP', service: 'ftp' },
+  { port: 23, protocol: 'TCP', service: 'telnet' },
+  { port: 3389, protocol: 'TCP', service: 'rdp' },
+  { port: 1521, protocol: 'TCP', service: 'oracle' },
+  { port: 445, protocol: 'TCP', service: 'smb' },
+  { port: 11211, protocol: 'TCP', service: 'memcached' },
 ];
 
 interface AssetSeed {
@@ -506,15 +507,37 @@ function computeSeedUpdated(seed: AssetSeed, index: number): {
   };
 }
 
+export function matchAssetExposures(
+  asset: { ip: string; name?: string },
+  exposureAssets: readonly ExposureAssetRecord[]
+): ExposureAssetRecord[] {
+  return exposureAssets.filter(
+    (exp) =>
+      exp.internalIp === asset.ip ||
+      exp.externalIp === asset.ip ||
+      (Boolean(exp.assetName) && Boolean(asset.name) && exp.assetName === asset.name)
+  );
+}
+
+export function matchPortExposures(
+  port: number,
+  matchedAssetExposures: readonly ExposureAssetRecord[]
+): ExposureAssetRecord[] {
+  return matchedAssetExposures.filter(
+    (exp) => exp.internalPort === port || exp.externalPort === port
+  );
+}
+
 export function computeAssetRiskScore(params: {
   criticality: AssetCriticality;
-  ports: Array<Pick<AssetPortRecord, 'exposure'>>;
+  ports: Array<Pick<AssetPortRecord, 'port'>>;
+  exposedPortCount?: number;
   agentStatus: AssetListRecord['agentStatus'];
   os: string;
 }): number {
   let score = params.criticality === '核心' ? 26 : params.criticality === '重要' ? 16 : 8;
-  const publicCount = params.ports.filter((p) => p.exposure === '公网暴露').length;
-  score += Math.min(34, publicCount * 15);
+  const exposedCount = params.exposedPortCount ?? 0;
+  score += Math.min(34, exposedCount * 15);
   score += Math.min(16, params.ports.length * 2);
   if (params.agentStatus === '未部署') score += 22;
   else if (params.agentStatus === '离线') score += 14;
@@ -525,9 +548,14 @@ export function computeAssetRiskScore(params: {
 }
 
 function computeSeedRiskScore(seed: AssetSeed, ports: AssetPortRecord[]): number {
+  const matchedExposures = matchAssetExposures(seed, INITIAL_EXPOSURE_ASSETS);
+  const exposedPortCount = ports.filter(
+    (p) => matchPortExposures(p.port, matchedExposures).length > 0
+  ).length;
   return computeAssetRiskScore({
     criticality: seed.criticality,
     ports,
+    exposedPortCount,
     agentStatus: seed.agentStatus,
     os: seed.os,
   });
@@ -660,7 +688,7 @@ function buildPorts(
     const probeStatus: AssetPortRecord['probeStatus'] =
       portFailDays > 0
         ? '失活'
-        : p.exposure === '仅本地' && seed.agentStatus === '在线'
+        : (p.port === 22 || p.port === 1521) && seed.agentStatus === '在线'
         ? '已收敛'
         : '存活';
     return {

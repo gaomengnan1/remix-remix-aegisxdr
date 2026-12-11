@@ -1,4 +1,9 @@
-import { AssetListRecord } from './assetListData';
+import {
+  AssetListRecord,
+  matchAssetExposures,
+  matchPortExposures,
+} from './assetListData';
+import { ExposureAssetRecord, INITIAL_EXPOSURE_ASSETS } from './exposureAssets';
 import { parseCidrOrIp } from './baselineLearning';
 
 export type SubnetNetworkType = '内网' | '公网';
@@ -342,10 +347,17 @@ const DEPARTMENT_BY_CATEGORY: Record<AssetListRecord['category'], string> = {
   中间件: '中间件运维部',
 };
 
-export function enrichAssetForVulnFilter(asset: AssetListRecord): EnrichedVulnAsset {
+export function enrichAssetForVulnFilter(
+  asset: AssetListRecord,
+  exposureAssets: readonly ExposureAssetRecord[] = INITIAL_EXPOSURE_ASSETS
+): EnrichedVulnAsset {
+  const matchedExposures = matchAssetExposures(asset, exposureAssets);
+  const hasExposedPort = asset.ports.some(
+    (p) => matchPortExposures(p.port, matchedExposures).length > 0
+  );
   const level: VulnAssetLevel =
     asset.criticality === '核心'
-      ? asset.ports.some((p) => p.exposure === '公网暴露')
+      ? hasExposedPort
         ? '重点'
         : '一级'
       : asset.criticality === '重要'
@@ -354,10 +366,10 @@ export function enrichAssetForVulnFilter(asset: AssetListRecord): EnrichedVulnAs
 
   const department = DEPARTMENT_BY_CATEGORY[asset.category] ?? '安全运营部';
   const tags: string[] = [asset.category];
-  if (asset.ports.some((p) => p.exposure === '公网暴露')) {
-    tags.push('公网暴露');
+  if (hasExposedPort) {
+    tags.push('已暴露');
   } else {
-    tags.push('内网核心');
+    tags.push('未暴露');
   }
   if (asset.os.toLowerCase().includes('windows')) {
     tags.push('Windows');

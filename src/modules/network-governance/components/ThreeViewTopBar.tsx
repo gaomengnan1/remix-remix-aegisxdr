@@ -9,7 +9,6 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Waypoints,
   X,
 } from 'lucide-react';
@@ -53,7 +52,6 @@ interface ThreeViewTopBarProps {
   onDrillIp: (id: string) => void;
   onDrillPort: (assetId: string, portId: string) => void;
   onOpenHistory: () => void;
-  onReplayGuide?: () => void;
   onResetCamera: () => void;
   aggregationMode: AggregationMode;
   onChangeAggregationMode: (m: AggregationMode) => void;
@@ -126,7 +124,6 @@ export const ThreeViewTopBar: React.FC<ThreeViewTopBarProps> = ({
   onDrillIp,
   onDrillPort,
   onOpenHistory,
-  onReplayGuide,
   onResetCamera,
   aggregationMode,
   onChangeAggregationMode,
@@ -462,18 +459,6 @@ export const ThreeViewTopBar: React.FC<ThreeViewTopBarProps> = ({
             <RotateCcw className="h-3.5 w-3.5" />
           </button>
 
-          {onReplayGuide && (
-            <button
-              type="button"
-              onClick={onReplayGuide}
-              title="重新播放 3D 全局视图操作指引"
-              className="flex items-center gap-1.5 rounded-xl border border-cyan-400/35 bg-cyan-500/12 px-2.5 py-1.5 text-[11px] font-medium text-cyan-200 transition hover:border-cyan-400/65 hover:bg-cyan-500/22 hover:text-white cursor-pointer"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-cyan-300" />
-              <span className="hidden sm:inline">操作指引</span>
-            </button>
-          )}
-
           <button
             type="button"
             onClick={onOpenHistory}
@@ -482,10 +467,10 @@ export const ThreeViewTopBar: React.FC<ThreeViewTopBarProps> = ({
             <History className="h-3.5 w-3.5 text-indigo-300" />
             <span className="hidden sm:inline">
               {activeView === 'view1'
-                ? '沙盘对比'
+                ? '快照对比'
                 : activeView === 'view2'
-                ? '变化记录'
-                : '变更历史'}
+                ? '历史与日志'
+                : '版本快照'}
             </span>
           </button>
         </div>

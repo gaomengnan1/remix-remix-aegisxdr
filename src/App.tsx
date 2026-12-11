@@ -22,7 +22,7 @@ import { WorkbenchView } from './components/views/WorkbenchView';
 import { AegisToastProvider } from './components/aegis/AegisToast';
 import { AuditLogProvider } from './context/AuditLogContext';
 import { IncidentProvider } from './context/IncidentContext';
-import { RiskDiscoveryProvider, useRiskDiscovery } from './context/RiskDiscoveryContext';
+import { RiskDiscoveryProvider } from './context/RiskDiscoveryContext';
 import { ThreatEngineProvider } from './context/ThreatEngineContext';
 import { NetworkGovernanceWorkbench } from './modules/network-governance';
 import { MENU_STRUCTURE, PrimaryMenuId, SecondaryMenuId } from './types/navigation';
@@ -40,42 +40,24 @@ function isNetworkGovernanceStandaloneRoute() {
   );
 }
 
+function closeOrLeaveNetworkGovernance() {
+  window.close();
+  // 若浏览器拦截 close，则回到主平台首页
+  window.setTimeout(() => {
+    if (!window.closed) {
+      window.location.assign('/');
+    }
+  }, 120);
+}
+
 export default function App() {
-  const [showNetworkGovernance, setShowNetworkGovernance] = useState<boolean>(() =>
-    isNetworkGovernanceStandaloneRoute()
-  );
-
-  useEffect(() => {
-    const onPopState = () => {
-      setShowNetworkGovernance(isNetworkGovernanceStandaloneRoute());
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, []);
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    document.title = showNetworkGovernance
-      ? '网络风险治理与主动防护工作台'
-      : 'AegisXDR 安全运营平台';
-  }, [showNetworkGovernance]);
-
-  const handleOpenNetworkGovernance = () => {
-    if (typeof window !== 'undefined' && !isNetworkGovernanceStandaloneRoute()) {
-      window.history.pushState({ view: 'network-governance' }, '', NETWORK_GOVERNANCE_APP_PATH);
+  if (isNetworkGovernanceStandaloneRoute()) {
+    if (typeof document !== 'undefined') {
+      document.title = '网络风险治理与主动防护工作台';
     }
-    setShowNetworkGovernance(true);
-  };
-
-  const handleExitNetworkGovernance = () => {
-    if (typeof window !== 'undefined' && isNetworkGovernanceStandaloneRoute()) {
-      window.history.pushState({ view: 'platform' }, '', '/');
-    }
-    setShowNetworkGovernance(false);
-  };
-
-  if (showNetworkGovernance) {
-    return <NetworkGovernanceWorkbench onExit={handleExitNetworkGovernance} />;
+    return (
+      <NetworkGovernanceWorkbench onExit={closeOrLeaveNetworkGovernance} />
+    );
   }
 
   return (
@@ -84,7 +66,7 @@ export default function App() {
         <AegisToastProvider>
           <ThreatEngineProvider>
             <IncidentProvider>
-              <AppShell onOpenNetworkGovernance={handleOpenNetworkGovernance} />
+              <AppShell />
             </IncidentProvider>
           </ThreatEngineProvider>
         </AegisToastProvider>
@@ -93,12 +75,7 @@ export default function App() {
   );
 }
 
-function AppShell({
-  onOpenNetworkGovernance,
-}: {
-  onOpenNetworkGovernance: () => void;
-}) {
-  const { vulnIntelLayoutMode } = useRiskDiscovery();
+function AppShell() {
   const prefersReducedMotion = useReducedMotion();
   const [activePrimaryId, setActivePrimaryId] = useState<PrimaryMenuId>('assets');
   const [lastDrawerPrimaryId, setLastDrawerPrimaryId] = useState<PrimaryMenuId>('assets');
@@ -349,17 +326,13 @@ function AppShell({
             theme={theme}
             onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
             onOpenSettings={() => setSettingsOpen(true)}
-            onOpenNetworkGovernance={onOpenNetworkGovernance}
             onLogout={() => setIsLoggedOut(true)}
             userName="林致远"
           />
 
           {/* Core Content Viewport scrolling smoothly underneath the frosted capsule */}
           {(() => {
-            const isViewportLockedPage =
-              activePrimaryId === 'risk' &&
-              (secondarySelectionByPrimary.risk || 'vuln-intel') === 'vuln-intel' &&
-              vulnIntelLayoutMode === 'legacy';
+            const isViewportLockedPage = false;
             const isWorkbenchPage = activePrimaryId === 'workbench';
             const isIncidentPage = activePrimaryId === 'incident';
             const assetsSubId = secondarySelectionByPrimary.assets || 'asset-list';
