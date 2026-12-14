@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
-  Ban,
-  Bell,
+  BellRing,
+  ShieldBan,
   Check,
   CheckCircle2,
   CircleCheck,
@@ -279,14 +279,14 @@ const DEPLOYED_RULE_ACTION_META: Record<
   ALERT: {
     label: '告警',
     desc: '已命中关键漏洞检测规则，检测到利用特征时实时产生告警事件并留存取证日志。',
-    icon: Bell,
+    icon: BellRing,
     shell:
       'bg-[#FFF7E6] text-[#D46B08] border-[#FFD591]/80 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-400/25',
   },
   BLOCK: {
     label: '阻断',
     desc: '已启用关键漏洞阻断规则（虚拟补丁），检测到攻击载荷时直接拦截连接，防止漏洞在修复前被利用。',
-    icon: Ban,
+    icon: ShieldBan,
     shell:
       'bg-[#FFF1F0] text-[#CF1322] border-[#FFA39E]/80 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-400/25',
   },
@@ -376,12 +376,20 @@ interface VulnDetailDrawerProps {
   vuln: VulnerabilityRecord | null;
   intelList: VulnIntelRecord[];
   onClose: () => void;
-  onChangeStatus: (id: string, nextStatus: VulnStatusValue) => void;
-  onInvestigate: (vuln: VulnerabilityRecord) => void;
-  onDelete: (vuln: VulnerabilityRecord) => void;
-  onAddAttachments: (vulnId: string, attachments: VulnAttachment[]) => void;
-  onRemoveAttachment: (vulnId: string, attachmentId: string) => void;
+  onChangeStatus?: (id: string, nextStatus: VulnStatusValue) => void;
+  onInvestigate?: (vuln: VulnerabilityRecord) => void;
+  onDelete?: (vuln: VulnerabilityRecord) => void;
+  onAddAttachments?: (vulnId: string, attachments: VulnAttachment[]) => void;
+  onRemoveAttachment?: (vulnId: string, attachmentId: string) => void;
   onNotify: (tone: 'success' | 'error' | 'info' | 'warning', title: string, description?: string) => void;
+  /** 可选顶部返回或上下文导航条（如从高危端口详情钻取到关联漏洞时展示返回入口） */
+  topBanner?: React.ReactNode;
+  /** 可选补充上下文区块（如弱口令账号/口令明文、复测结论或关联端口跳转） */
+  extraSection?: React.ReactNode;
+  /** 可选自定义底部操作栏；提供时替换漏洞列表默认底部操作栏 */
+  customFooter?: React.ReactNode;
+  /** 可选无规则原因说明（在未下发规则的关键漏洞防护规则卡片中展示具体原因） */
+  noRuleReason?: { tag: string; detail: string };
 }
 
 export function VulnDetailDrawer({
@@ -394,6 +402,10 @@ export function VulnDetailDrawer({
   onAddAttachments,
   onRemoveAttachment,
   onNotify,
+  topBanner,
+  extraSection,
+  customFooter,
+  noRuleReason,
 }: VulnDetailDrawerProps) {
   const prefersReducedMotion = useReducedMotion();
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -445,7 +457,7 @@ export function VulnDetailDrawer({
   };
 
   const handleUploadAttachments = async (files: FileList | null) => {
-    if (!vuln || !files || files.length === 0) return;
+    if (!vuln || !files || files.length === 0 || !onAddAttachments) return;
     const { accepted, rejectedNames } = await readVulnAttachmentFiles(files);
     if (accepted.length > 0) {
       onAddAttachments(vuln.id, accepted);
@@ -628,6 +640,12 @@ export function VulnDetailDrawer({
                   </button>
                 </header>
 
+                {topBanner && (
+                  <div className="shrink-0 px-6 py-2.5 border-b border-slate-200/75 dark:border-white/[0.08] bg-slate-50/75 dark:bg-white/[0.025]">
+                    {topBanner}
+                  </div>
+                )}
+
                 {/* 2. 主体滚动区：高密度单层排布，无嵌套卡片堆叠与冗余留白 */}
                 <div className="flex-1 min-h-0 overflow-y-auto aegis-scroll px-6 py-5 space-y-5 text-[13px]">
                   {/* 核心研判 4 联概览条 */}
@@ -742,7 +760,13 @@ export function VulnDetailDrawer({
                             }`}
                           >
                             {hasRule ? (
-                              <ShieldCheck className="w-4 h-4" />
+                              vuln.deployedRuleAction === 'BLOCK' ? (
+                                <ShieldBan className="w-4 h-4" />
+                              ) : vuln.deployedRuleAction === 'ALERT' ? (
+                                <BellRing className="w-4 h-4" />
+                              ) : (
+                                <ShieldCheck className="w-4 h-4" />
+                              )
                             ) : (
                               <ShieldOff className="w-4 h-4" />
                             )}
@@ -759,12 +783,19 @@ export function VulnDetailDrawer({
                                     : 'text-rose-600 dark:text-rose-300'
                                 }`}
                               >
-                                · {hasRule ? '已有关键漏洞规则' : '暂无关键漏洞规则'}
+                                ·{' '}
+                                {hasRule
+                                  ? '已有关键漏洞规则'
+                                  : noRuleReason
+                                  ? `暂无规则（${noRuleReason.tag}）`
+                                  : '暂无关键漏洞规则'}
                               </span>
                             </div>
                             <p className="mt-1 text-[12px] leading-relaxed text-slate-600 dark:text-slate-300">
                               {ruleMeta
                                 ? ruleMeta.desc
+                                : noRuleReason
+                                ? noRuleReason.detail
                                 : '当前关键漏洞尚未匹配或下发检测/阻断规则，建议尽快配置告警或阻断规则进行虚拟补丁防护，并安排补丁修复。'}
                             </p>
                           </div>
@@ -814,6 +845,8 @@ export function VulnDetailDrawer({
                       )}
                     </section>
                   )}
+
+                  {extraSection}
 
                   {/* 漏洞描述 */}
                   <section className="space-y-2">
@@ -934,45 +967,54 @@ export function VulnDetailDrawer({
                           {attachments.length}
                         </span>
                       </div>
-                      <div>
-                        <AegisButton
-                          variant="default"
-                          size="table"
-                          leftIcon={<Upload className="w-3.5 h-3.5" />}
-                          onClick={() => fileInputRef.current?.click()}
-                        >
-                          上传附件
-                        </AegisButton>
-                        <input
-                          ref={fileInputRef}
-                          type="file"
-                          multiple
-                          accept={ALLOWED_ATTACHMENT_ACCEPT}
-                          className="hidden"
-                          onChange={(e) => {
-                            void handleUploadAttachments(e.target.files);
-                            e.target.value = '';
-                          }}
-                        />
-                      </div>
+                      {onAddAttachments && (
+                        <div>
+                          <AegisButton
+                            variant="default"
+                            size="table"
+                            leftIcon={<Upload className="w-3.5 h-3.5" />}
+                            onClick={() => fileInputRef.current?.click()}
+                          >
+                            上传附件
+                          </AegisButton>
+                          <input
+                            ref={fileInputRef}
+                            type="file"
+                            multiple
+                            accept={ALLOWED_ATTACHMENT_ACCEPT}
+                            className="hidden"
+                            onChange={(e) => {
+                              void handleUploadAttachments(e.target.files);
+                              e.target.value = '';
+                            }}
+                          />
+                        </div>
+                      )}
                     </div>
 
                     {attachments.length === 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="w-full rounded-xl border border-dashed border-slate-200/95 hover:border-violet-300 dark:border-white/[0.12] dark:hover:border-violet-400/40 bg-slate-50/50 hover:bg-violet-50/40 dark:bg-white/[0.02] dark:hover:bg-violet-500/[0.06] px-3.5 py-3 flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400 transition-colors cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <Paperclip className="w-3.5 h-3.5 shrink-0 opacity-65" />
-                          <span className="truncate">
-                            暂无附件，点击上传 Word（.doc/.docx）、PDF、PNG、JPG 材料
+                      onAddAttachments ? (
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          className="w-full rounded-xl border border-dashed border-slate-200/95 hover:border-violet-300 dark:border-white/[0.12] dark:hover:border-violet-400/40 bg-slate-50/50 hover:bg-violet-50/40 dark:bg-white/[0.02] dark:hover:bg-violet-500/[0.06] px-3.5 py-3 flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400 transition-colors cursor-pointer"
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <Paperclip className="w-3.5 h-3.5 shrink-0 opacity-65" />
+                            <span className="truncate">
+                              暂无附件，点击上传 Word（.doc/.docx）、PDF、PNG、JPG 材料
+                            </span>
                           </span>
-                        </span>
-                        <span className="text-violet-600 dark:text-violet-300 font-medium shrink-0">
-                          选择文件
-                        </span>
-                      </button>
+                          <span className="text-violet-600 dark:text-violet-300 font-medium shrink-0">
+                            选择文件
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="w-full rounded-xl border border-dashed border-slate-200/80 dark:border-white/[0.10] bg-slate-50/40 dark:bg-white/[0.015] px-3.5 py-3 flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
+                          <Paperclip className="w-3.5 h-3.5 shrink-0 opacity-65" />
+                          <span>暂无附件材料</span>
+                        </div>
+                      )
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {attachments.map((att) => {
@@ -1030,14 +1072,16 @@ export function VulnDetailDrawer({
                                 >
                                   <Download className="w-3.5 h-3.5" />
                                 </button>
-                                <button
-                                  type="button"
-                                  title="删除附件"
-                                  onClick={() => onRemoveAttachment(vuln.id, att.id)}
-                                  className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:text-rose-300 dark:hover:bg-rose-500/15 transition-colors cursor-pointer"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
+                                {onRemoveAttachment && (
+                                  <button
+                                    type="button"
+                                    title="删除附件"
+                                    onClick={() => onRemoveAttachment(vuln.id, att.id)}
+                                    className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:text-rose-300 dark:hover:bg-rose-500/15 transition-colors cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
                               </div>
                             </div>
                           );
@@ -1074,56 +1118,68 @@ export function VulnDetailDrawer({
                   )}
                 </div>
 
-                {/* 3. 底部固定操作栏：左切换漏洞状态，右执行排查与删除 */}
-                <footer className="shrink-0 px-6 py-3.5 bg-slate-50/80 dark:bg-white/[0.025] border-t border-slate-200/80 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                      漏洞状态
-                    </span>
-                    <div className="inline-flex items-center rounded-lg p-0.5 bg-slate-200/65 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.08]">
-                      {VULN_STATUS_OPTIONS.map((opt) => {
-                        const active = normalizedStatus === opt.value;
-                        return (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            onClick={() => onChangeStatus(vuln.id, opt.value)}
-                            className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                              active
-                                ? opt.value === 'fixed'
-                                  ? 'bg-emerald-600 text-white shadow-xs'
-                                  : opt.value === 'ignored'
-                                    ? 'bg-slate-600 text-white shadow-xs'
-                                    : 'bg-rose-600 text-white shadow-xs'
-                                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                {/* 3. 底部固定操作栏：支持调用方按业务场景自定义，默认展示漏洞列表操作栏 */}
+                {customFooter !== undefined ? (
+                  <footer className="shrink-0 px-6 py-3.5 bg-slate-50/80 dark:bg-white/[0.025] border-t border-slate-200/80 dark:border-white/[0.08]">
+                    {customFooter}
+                  </footer>
+                ) : (
+                  <footer className="shrink-0 px-6 py-3.5 bg-slate-50/80 dark:bg-white/[0.025] border-t border-slate-200/80 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
+                    {onChangeStatus && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                          漏洞状态
+                        </span>
+                        <div className="inline-flex items-center rounded-lg p-0.5 bg-slate-200/65 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.08]">
+                          {VULN_STATUS_OPTIONS.map((opt) => {
+                            const active = normalizedStatus === opt.value;
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                onClick={() => onChangeStatus(vuln.id, opt.value)}
+                                className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                                  active
+                                    ? opt.value === 'fixed'
+                                      ? 'bg-emerald-600 text-white shadow-xs'
+                                      : opt.value === 'ignored'
+                                        ? 'bg-slate-600 text-white shadow-xs'
+                                        : 'bg-rose-600 text-white shadow-xs'
+                                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
 
-                  <div className="flex items-center gap-2 ml-auto shrink-0">
-                    <AegisButton
-                      variant="danger"
-                      size="table"
-                      leftIcon={<Trash2 className="w-3.5 h-3.5" />}
-                      onClick={() => onDelete(vuln)}
-                    >
-                      删除
-                    </AegisButton>
-                    <AegisButton
-                      variant="primary"
-                      size="table"
-                      leftIcon={<ScanSearch className="w-3.5 h-3.5" />}
-                      onClick={() => onInvestigate(vuln)}
-                    >
-                      漏洞排查
-                    </AegisButton>
-                  </div>
-                </footer>
+                    <div className="flex items-center gap-2 ml-auto shrink-0">
+                      {onDelete && (
+                        <AegisButton
+                          variant="danger"
+                          size="table"
+                          leftIcon={<Trash2 className="w-3.5 h-3.5" />}
+                          onClick={() => onDelete(vuln)}
+                        >
+                          删除
+                        </AegisButton>
+                      )}
+                      {onInvestigate && (
+                        <AegisButton
+                          variant="primary"
+                          size="table"
+                          leftIcon={<ScanSearch className="w-3.5 h-3.5" />}
+                          onClick={() => onInvestigate(vuln)}
+                        >
+                          漏洞排查
+                        </AegisButton>
+                      )}
+                    </div>
+                  </footer>
+                )}
 
                 {/* 图片附件灯箱预览 */}
                 {previewAttachment?.dataUrl && (

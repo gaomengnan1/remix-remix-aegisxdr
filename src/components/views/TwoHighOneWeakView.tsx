@@ -9,6 +9,7 @@ import {
   Download,
   Globe,
   KeyRound,
+  MessageSquarePlus,
   Network,
   Radar,
   Search,
@@ -21,6 +22,8 @@ import {
 
 import { useIncident, type IncidentRiskItem } from '../../context/IncidentContext';
 import { useRiskDiscovery } from '../../context/RiskDiscoveryContext';
+import { useThreatEngine } from '../../context/ThreatEngineContext';
+import type { VulnAttachment } from '../../types/aegis';
 import { resolveIncidentAsset, toIncidentPort, toIncidentVuln, toIncidentWeakPassword } from '../../data/incidentAssets';
 import {
   ALL_SEED_ASSETS,
@@ -33,7 +36,7 @@ import {
   type RuleMode,
   type VulnRuleType,
 } from '../../data/twoHighOneWeakAssets';
-import { PageHeader, VULN_LEVEL_META, VulnLevel, VulnLevelText } from '../common/SecurityPrimitives';
+import { PageHeader, VULN_LEVEL_META, VulnLevel } from '../common/SecurityPrimitives';
 import {
   AegisButton,
   AegisInput,
@@ -181,29 +184,114 @@ function PortExposureDiagram({
   );
 }
 
-function getPortVulnStatusMeta(status: IpVulnRisk['status']) {
-  switch (status) {
-    case 'converged':
-      return {
-        label: '已收敛',
-        className: 'bg-violet-500/10 text-violet-700 dark:text-violet-300',
-      };
-    case 'ignored':
-      return {
-        label: '忽略',
-        className: 'bg-slate-100 dark:bg-white/[0.08] text-slate-500 dark:text-slate-400',
-      };
-    case 'resolved':
-      return {
-        label: '已修复',
-        className: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-      };
-    default:
-      return {
-        label: '未修复',
-        className: 'bg-rose-500/10 text-rose-700 dark:text-rose-300',
-      };
-  }
+function escapeNoticeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function downloadTwoHighWeakPasswordNotice(asset: IpRiskAsset, weak: IpWeakPwdRisk) {
+  const issuedAt = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${issuedAt.getFullYear()}-${pad(issuedAt.getMonth() + 1)}-${pad(issuedAt.getDate())} ${pad(issuedAt.getHours())}:${pad(issuedAt.getMinutes())}`;
+  const docNo = `WP-${issuedAt.getFullYear()}${pad(issuedAt.getMonth() + 1)}${pad(issuedAt.getDate())}-${weak.id.toUpperCase()}`;
+  const credential = `${weak.account}：${weak.maskedSecret}`;
+  const adviceSteps = [
+    `立即停用或重置账号 ${weak.account}，禁止继续使用当前口令登录 ${asset.component}。`,
+    weak.remediation,
+    `收紧 ${weak.protocol} 访问源，仅保留必要管理网段，并关闭默认账户与匿名登录。`,
+    '改密完成后回到两高一弱列表点击「验证」，确认弱口令不再命中后关闭风险。',
+  ];
+  const stepsHtml = adviceSteps
+    .map(
+      (step, index) =>
+        `<li><span class="idx">${index + 1}</span><span>${escapeNoticeHtml(step)}</span></li>`,
+    )
+    .join('');
+
+  const html = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeNoticeHtml(docNo)} 弱口令整改通知单</title>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #eef2f7; color: #0f172a; font-family: "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif; }
+    .sheet { width: 820px; margin: 28px auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 18px; overflow: hidden; box-shadow: 0 18px 40px -24px rgba(15, 23, 42, 0.35); }
+    .mast { padding: 28px 36px 22px; background: linear-gradient(135deg, #4c1d95 0%, #6d28d9 58%, #7c3aed 100%); color: #fff; }
+    .eyebrow { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; opacity: 0.78; }
+    h1 { margin: 8px 0 0; font-size: 26px; font-weight: 650; letter-spacing: -0.02em; }
+    .mast-meta { margin-top: 16px; display: flex; gap: 18px; font-size: 12px; opacity: 0.9; }
+    .body { padding: 28px 36px 32px; }
+    .title { margin: 0 0 18px; font-size: 20px; line-height: 1.4; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; }
+    .cell { padding: 14px 16px; border-bottom: 1px solid #e2e8f0; }
+    .cell:nth-child(odd) { border-right: 1px solid #e2e8f0; }
+    .cell:nth-last-child(-n + 2) { border-bottom: 0; }
+    .k { display: block; font-size: 12px; color: #64748b; margin-bottom: 4px; }
+    .v { font-size: 15px; font-weight: 600; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.01em; }
+    .advice { margin-top: 18px; padding: 16px 18px 8px; border-radius: 14px; background: #f5f3ff; border: 1px solid #ddd6fe; }
+    .advice h2 { margin: 0 0 10px; font-size: 14px; color: #5b21b6; }
+    ol { list-style: none; margin: 0; padding: 0; }
+    li { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 10px; font-size: 13.5px; line-height: 1.55; }
+    .idx { flex: 0 0 20px; height: 20px; border-radius: 999px; background: #6d28d9; color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+    .sign { margin-top: 22px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+    .sign div { min-height: 72px; border: 1px dashed #cbd5e1; border-radius: 12px; padding: 10px 12px; font-size: 12px; color: #64748b; }
+    footer { margin-top: 18px; font-size: 11px; color: #94a3b8; line-height: 1.6; }
+    @media print { body { background: #fff; } .sheet { margin: 0; width: auto; border: 0; box-shadow: none; border-radius: 0; } }
+  </style>
+</head>
+<body>
+  <article class="sheet">
+    <header class="mast">
+      <div class="eyebrow">AegisXDR · Weak Credential Notice</div>
+      <h1>弱口令整改通知单</h1>
+      <div class="mast-meta">
+        <span>单据 ${escapeNoticeHtml(docNo)}</span>
+        <span>出具 ${escapeNoticeHtml(stamp)}</span>
+        <span>负责人 ${escapeNoticeHtml(asset.owner)}</span>
+      </div>
+    </header>
+    <div class="body">
+      <h2 class="title">${escapeNoticeHtml(weak.title)}</h2>
+      <div class="grid">
+        <div class="cell"><span class="k">风险名称</span><span class="v">${escapeNoticeHtml(weak.title)}</span></div>
+        <div class="cell"><span class="k">IP</span><span class="v mono">${escapeNoticeHtml(asset.ip)}</span></div>
+        <div class="cell"><span class="k">账号：密码</span><span class="v mono">${escapeNoticeHtml(credential)}</span></div>
+        <div class="cell"><span class="k">负责人</span><span class="v">${escapeNoticeHtml(asset.owner)}</span></div>
+        <div class="cell"><span class="k">主机 / 组件</span><span class="v">${escapeNoticeHtml(asset.hostname)} · ${escapeNoticeHtml(asset.component)}</span></div>
+        <div class="cell"><span class="k">协议</span><span class="v">${escapeNoticeHtml(weak.protocol)}</span></div>
+      </div>
+      <section class="advice">
+        <h2>修复建议</h2>
+        <ol>${stepsHtml}</ol>
+      </section>
+      <div class="sign">
+        <div>责任人签收<br />${escapeNoticeHtml(asset.owner)}</div>
+        <div>整改时限<br />出具后 3 个工作日</div>
+        <div>复核结论<br />改密后复测</div>
+      </div>
+      <footer>
+        口令已脱敏展示，完整凭证仅在受控环境核验。本单由两高一弱专项治理导出，请勿通过即时通讯明文转发。
+      </footer>
+    </div>
+  </article>
+</body>
+</html>`;
+
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${docNo}-弱口令整改通知单.html`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }
 
 function getAssetExternalEndpoint(asset: IpRiskAsset) {
@@ -381,13 +469,10 @@ function sortAssetVulns(vulns: IpVulnRisk[]): IpVulnRisk[] {
     const rankDiff = statusRank[b.status] - statusRank[a.status];
     if (rankDiff !== 0) return rankDiff;
 
-    const expDiff = (b.hasExp ? 1 : 0) - (a.hasExp ? 1 : 0);
-    if (expDiff !== 0) return expDiff;
-
     const levelDiff = VULN_LEVEL_META[b.severity].rank - VULN_LEVEL_META[a.severity].rank;
     if (levelDiff !== 0) return levelDiff;
 
-    return b.cvss - a.cvss;
+    return a.cve.localeCompare(b.cve);
   });
 }
 
@@ -396,8 +481,49 @@ type VulnRuleFilter = 'all' | 'no-rule' | 'has-rule' | 'block' | 'alert';
 
 export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => void } = {}) {
   const { createOrUpdateIpIncident, createSingleRiskIncident, setSelectedTicketId } = useIncident();
-  const { vulnRecords, assetVulns } = useRiskDiscovery();
+  const {
+    vulnRecords,
+    assetVulns,
+    intelList,
+    addVulnAttachments,
+    removeVulnAttachment,
+  } = useRiskDiscovery();
+  const { vendorFeedbacks, submitVendorFeedback } = useThreatEngine();
   const [assets, setAssets] = useState<IpRiskAsset[]>(ALL_SEED_ASSETS);
+  const [localAttachmentsById, setLocalAttachmentsById] = useState<
+    Record<string, VulnAttachment[]>
+  >({});
+
+  const handleAddDetailAttachments = (recordId: string, attachments: VulnAttachment[]) => {
+    if (vulnRecords.some((r) => r.id === recordId)) {
+      addVulnAttachments(recordId, attachments);
+      return;
+    }
+    setLocalAttachmentsById((prev) => ({
+      ...prev,
+      [recordId]: [...(prev[recordId] ?? []), ...attachments],
+    }));
+  };
+
+  const handleRemoveDetailAttachment = (recordId: string, attachmentId: string) => {
+    if (vulnRecords.some((r) => r.id === recordId)) {
+      removeVulnAttachment(recordId, attachmentId);
+      return;
+    }
+    setLocalAttachmentsById((prev) => ({
+      ...prev,
+      [recordId]: (prev[recordId] ?? []).filter((att) => att.id !== attachmentId),
+    }));
+  };
+  const [vendorFeedbackModal, setVendorFeedbackModal] = useState<{
+    assetId: string;
+    vulnId: string;
+    description: string;
+  } | null>(null);
+  const feedbackSubmittedCves = useMemo(
+    () => new Set(vendorFeedbacks.map((f) => f.cve)),
+    [vendorFeedbacks]
+  );
   const [policies, setPolicies] = useState<MicroSegPolicy[]>(SEED_MICRO_SEG_POLICIES);
   const policiesRef = useRef(policies);
   const [trackedAssetId, setTrackedAssetId] = useState<string>(ALL_SEED_ASSETS[0].id);
@@ -412,12 +538,11 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
 
   // 关键漏洞独立筛选与排序
   const [vulnRuleFilter, setVulnRuleFilter] = useState<VulnRuleFilter>('all');
-  const [vulnExpOnly, setVulnExpOnly] = useState(false);
-  const [vulnSortBy, setVulnSortBy] = useState<'cvss' | 'no-rule-first' | 'has-rule-first' | 'ip'>('cvss');
+  const [vulnSortBy, setVulnSortBy] = useState<'severity' | 'no-rule-first' | 'has-rule-first' | 'ip'>('severity');
 
   // 高危端口独立筛选与排序
   const [portTypeFilter, setPortTypeFilter] = useState<'all' | PortType>('all');
-  const [portExposureFilter, setPortExposureFilter] = useState<'all' | 'public' | 'lateral'>('all');
+  const [portExposureFilter, setPortExposureFilter] = useState<'all' | 'public'>('all');
   const [agentFilter, setAgentFilter] = useState<'all' | 'installed' | 'uninstalled'>('all');
   const [portSortBy, setPortSortBy] = useState<'linked-vulns' | 'public-first' | 'port'>('linked-vulns');
 
@@ -471,15 +596,6 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
   const [rulePickerMenu, setRulePickerMenu] = useState<{
     assetId: string;
     vulnId: string;
-    top: number;
-    left: number;
-    placement: 'bottom' | 'top';
-  } | null>(null);
-
-  // 高危端口关联漏洞 Popover 弹出框
-  const [portVulnPopover, setPortVulnPopover] = useState<{
-    assetId: string;
-    portId: string;
     top: number;
     left: number;
     placement: 'bottom' | 'top';
@@ -581,28 +697,6 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
       window.removeEventListener('scroll', handleScrollOrResize, true);
     };
   }, [rulePickerMenu]);
-
-  useEffect(() => {
-    if (!portVulnPopover) return;
-    const handlePointerDown = (e: PointerEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target?.closest('[data-port-vuln-popover="true"]')) return;
-      setPortVulnPopover(null);
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPortVulnPopover(null);
-    };
-    const handleResize = () => setPortVulnPopover(null);
-
-    document.addEventListener('pointerdown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('resize', handleResize);
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('resize', handleResize);
-    };
-  }, [portVulnPopover]);
 
   useEffect(() => {
     if (!verifyModal) return;
@@ -731,17 +825,22 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
       port: IpPortRisk;
       portInfo: ReturnType<typeof getPortDisplayMeta>;
       portVulns: IpVulnRisk[];
+      weakCount: number;
       publicEndpointCount: number;
     }> = [];
     assets.forEach((asset) => {
       asset.ports.forEach((port) => {
         const linkedSet = new Set(port.linkedVulnIds);
         const portVulns = sortAssetVulns(asset.vulns.filter((v) => linkedSet.has(v.id)));
+        const weakCount = asset.weakPasswords.filter(
+          (w) => w.status === 'open' && w.protocol === port.protocol
+        ).length;
         items.push({
           asset,
           port,
           portInfo: getPortDisplayMeta(port, asset),
           portVulns,
+          weakCount,
           publicEndpointCount: port.publicEndpoints?.length ?? 0,
         });
       });
@@ -821,7 +920,6 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
       if (dispositionFilter === 'resolved' ? vuln.status !== 'resolved' : vuln.status === 'resolved') {
         return false;
       }
-      if (vulnExpOnly && !vuln.hasExp) return false;
       if (q) {
         const hit =
           asset.ip.toLowerCase().includes(q) ||
@@ -836,7 +934,7 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
       }
       return true;
     });
-  }, [allKeyVulnItems, dispositionFilter, vulnExpOnly, search]);
+  }, [allKeyVulnItems, dispositionFilter, search]);
 
   const vulnRuleFilterCounts = useMemo(() => {
     let noRule = 0;
@@ -874,28 +972,29 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
       s === 'open' ? 3 : s === 'mitigated' ? 2 : s === 'converged' ? 1 : 0;
 
     return [...list].sort((a, b) => {
+      const levelDiff =
+        VULN_LEVEL_META[b.vuln.severity].rank - VULN_LEVEL_META[a.vuln.severity].rank;
       if (vulnSortBy === 'no-rule-first') {
         const diff =
           (a.ruleType === '暂无规则' ? 0 : 1) - (b.ruleType === '暂无规则' ? 0 : 1);
         if (diff !== 0) return diff;
-        return b.vuln.cvss - a.vuln.cvss;
+        if (levelDiff !== 0) return levelDiff;
+        return statusWeight(b.vuln.status) - statusWeight(a.vuln.status);
       }
       if (vulnSortBy === 'has-rule-first') {
         const diff =
           (a.ruleType !== '暂无规则' ? 0 : 1) - (b.ruleType !== '暂无规则' ? 0 : 1);
         if (diff !== 0) return diff;
-        return b.vuln.cvss - a.vuln.cvss;
+        if (levelDiff !== 0) return levelDiff;
+        return statusWeight(b.vuln.status) - statusWeight(a.vuln.status);
       }
       if (vulnSortBy === 'ip') {
         const ipDiff = a.asset.ip.localeCompare(b.asset.ip, undefined, { numeric: true });
         if (ipDiff !== 0) return ipDiff;
-        return b.vuln.cvss - a.vuln.cvss;
+        return levelDiff;
       }
-      const cvssDiff = b.vuln.cvss - a.vuln.cvss;
-      if (cvssDiff !== 0) return cvssDiff;
-      const expDiff = (b.vuln.hasExp ? 1 : 0) - (a.vuln.hasExp ? 1 : 0);
-      if (expDiff !== 0) return expDiff;
-      return statusWeight(b.vuln.status) - statusWeight(a.vuln.status);
+      // 默认按风险等级排序时保持原记录相对顺序稳定，避免在「全部规则」下点击下发规则后当前行跳走不见
+      return levelDiff;
     });
   }, [baseFilteredKeyVulns, vulnRuleFilter, vulnSortBy]);
 
@@ -908,7 +1007,6 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
       }
       if (portTypeFilter !== 'all' && port.portType !== portTypeFilter) return false;
       if (portExposureFilter === 'public' && publicEndpointCount === 0) return false;
-      if (portExposureFilter === 'lateral' && publicEndpointCount > 0) return false;
       if (agentFilter === 'installed' && !asset.agentInstalled) return false;
       if (agentFilter === 'uninstalled' && asset.agentInstalled) return false;
       if (q) {
@@ -1019,7 +1117,6 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
     search,
     dispositionFilter,
     vulnRuleFilter,
-    vulnExpOnly,
     vulnSortBy,
     portTypeFilter,
     portExposureFilter,
@@ -1033,7 +1130,6 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
     Boolean(search.trim()),
     dispositionFilter === 'resolved',
     activeTab === 'key-vuln' && vulnRuleFilter !== 'all',
-    activeTab === 'key-vuln' && vulnExpOnly,
     activeTab === 'high-port' && portTypeFilter !== 'all',
     activeTab === 'high-port' && portExposureFilter !== 'all',
     activeTab === 'high-port' && agentFilter !== 'all',
@@ -1047,7 +1143,6 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
     setSubnetFilter('all');
     setDispositionFilter('pending');
     setVulnRuleFilter('all');
-    setVulnExpOnly(false);
     setPortTypeFilter('all');
     setPortExposureFilter('all');
     setAgentFilter('all');
@@ -1407,6 +1502,16 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
     const targetAsset = assets.find((a) => a.id === assetId);
     const targetVuln = targetAsset?.vulns.find((v) => v.id === vulnId);
     if (!targetAsset || !targetVuln) return;
+    if (!targetVuln.pocId || targetVuln.hasRuleCapability === false) {
+      pushToast(
+        'warning',
+        '当前漏洞暂不支持下发规则',
+        !targetVuln.pocId
+          ? `${targetVuln.cve} 缺少可用 POC 与防护规则，请点击「厂商反馈」申请补充。`
+          : `${targetVuln.cve} 规则库暂无对应规则，请点击「厂商反馈」申请补充。`
+      );
+      return;
+    }
 
     const modeLabel = mode === 'block' ? '联动阻断规则' : '流量告警规则';
 
@@ -1484,11 +1589,79 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
     onOpenIncident?.();
   };
 
-  const handleNotifyWeakPwd = (assetId: string, weakId: string) => {
-    const targetAsset = assets.find((a) => a.id === assetId);
-    const targetWeak = targetAsset?.weakPasswords.find((w) => w.id === weakId);
-    if (!targetAsset || !targetWeak) return;
+  const handleCreateVulnTicket = (assetId: string, vulnId: string) => {
+    const asset = assets.find((item) => item.id === assetId);
+    const vuln = asset?.vulns.find((item) => item.id === vulnId);
+    if (!asset || !vuln) return;
 
+    const { ticket, isNew } = createSingleRiskIncident({
+      assetIp: asset.ip,
+      hostname: asset.hostname,
+      businessUnit: asset.businessUnit,
+      owner: asset.owner,
+      sourceModule: '两高一弱',
+      priority: 'critical',
+      riskItem: toIncidentVuln(vuln),
+    });
+    setSelectedTicketId(ticket.id);
+    setAssets((prev) =>
+      prev.map((a) =>
+        a.id === assetId
+          ? appendAuditLog(a, `已为关键漏洞 ${vuln.cve} 生成处置工单 ${ticket.id}`)
+          : a
+      )
+    );
+    pushToast(
+      'success',
+      isNew ? '已生成关键漏洞工单' : '该漏洞已有未完成工单',
+      `${ticket.id} · ${vuln.cve} · ${asset.ip}`
+    );
+  };
+
+  const handleCreatePortTicket = (assetId: string, portId: string) => {
+    const asset = assets.find((item) => item.id === assetId);
+    const port = asset?.ports.find((item) => item.id === portId);
+    if (!asset || !port) return;
+
+    const { ticket, isNew } = createSingleRiskIncident({
+      assetIp: asset.ip,
+      hostname: asset.hostname,
+      businessUnit: asset.businessUnit,
+      owner: asset.owner,
+      sourceModule: '两高一弱',
+      priority: port.publicEndpoints?.length ? 'critical' : 'high',
+      riskItem: toIncidentPort(asset, port),
+    });
+    setSelectedTicketId(ticket.id);
+    setAssets((prev) =>
+      prev.map((a) =>
+        a.id === assetId
+          ? appendAuditLog(a, `已为高危端口 :${port.port} 生成处置工单 ${ticket.id}`)
+          : a
+      )
+    );
+    pushToast(
+      'success',
+      isNew ? '已生成高危端口工单' : '该端口已有未完成工单',
+      `${ticket.id} · ${asset.ip}:${port.port}`
+    );
+  };
+
+  const handleCreateWeakPwdTicket = (assetId: string, weakId: string) => {
+    const asset = assets.find((item) => item.id === assetId);
+    const weak = asset?.weakPasswords.find((item) => item.id === weakId);
+    if (!asset || !weak) return;
+
+    const { ticket, isNew } = createSingleRiskIncident({
+      assetIp: asset.ip,
+      hostname: asset.hostname,
+      businessUnit: asset.businessUnit,
+      owner: asset.owner,
+      sourceModule: '两高一弱',
+      priority: 'high',
+      riskItem: toIncidentWeakPassword(asset, weak),
+    });
+    setSelectedTicketId(ticket.id);
     setAssets((prev) =>
       prev.map((a) => {
         if (a.id !== assetId) return a;
@@ -1500,16 +1673,31 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
         };
         return appendAuditLog(
           updated,
-          `已向 ${targetAsset.owner} 发送「${targetWeak.account}」弱口令限期改密通知`
+          `已为弱口令账号「${weak.account}」生成整改工单 ${ticket.id}`
         );
       })
     );
-
     pushToast(
-      'warning',
-      '已发送弱口令整改通知',
-      `已通知 ${targetAsset.owner} 尽快修改 ${targetAsset.ip} (${targetWeak.account}) 口令。`
+      'success',
+      isNew ? '已生成弱口令工单' : '该弱口令已有未完成工单',
+      `${ticket.id} · ${asset.ip} · ${weak.account}`
     );
+  };
+
+  const handleExportWeakPwd = (assetId: string, weakId: string) => {
+    const asset = assets.find((item) => item.id === assetId);
+    const weak = asset?.weakPasswords.find((item) => item.id === weakId);
+    if (!asset || !weak) return;
+
+    downloadTwoHighWeakPasswordNotice(asset, weak);
+    setAssets((prev) =>
+      prev.map((a) =>
+        a.id === assetId
+          ? appendAuditLog(a, `已导出账号「${weak.account}」弱口令整改通知单`)
+          : a
+      )
+    );
+    pushToast('success', '已导出整改通知单', `${weak.title} · ${asset.ip}`);
   };
 
   const handleVerifyWeakPwdOutcome = (assetId: string, weakId: string, outcome: 'fixed' | 'still-exists') => {
@@ -1699,9 +1887,64 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
   };
 
   const handleOpenVerifyModal = (assetId: string, riskId: string, kind: 'vuln' | 'weak-password' = 'vuln') => {
+    if (kind === 'vuln') {
+      const targetAsset = assets.find((a) => a.id === assetId);
+      const targetVuln = targetAsset?.vulns.find((v) => v.id === riskId);
+      if (targetVuln && !targetVuln.pocId) {
+        pushToast('warning', '暂无可用 POC', `${targetVuln.cve} 尚未匹配 POC，无法发起验证，可通过「厂商反馈」申请补充。`);
+        return;
+      }
+    }
     setRulePickerMenu(null);
-    setPortVulnPopover(null);
     setVerifyModal({ assetId, riskId, kind, result: 'pending' });
+  };
+
+  const handleOpenVendorFeedback = (assetId: string, vulnId: string) => {
+    const targetAsset = assets.find((a) => a.id === assetId);
+    const targetVuln = targetAsset?.vulns.find((v) => v.id === vulnId);
+    if (!targetAsset || !targetVuln) return;
+    const missingLabel = !targetVuln.pocId ? '可用 POC 及防护规则' : '检测/阻断防护规则';
+    setRulePickerMenu(null);
+    setVendorFeedbackModal({
+      assetId,
+      vulnId,
+      description: `在两高一弱治理中发现 ${targetAsset.ip}${targetVuln.linkedPort ? `:${targetVuln.linkedPort}` : ''}（${targetVuln.component}）存在 ${targetVuln.cve}，当前缺少${missingLabel}，申请厂商尽快补充支持。`,
+    });
+  };
+
+  const handleSubmitVendorFeedbackModal = () => {
+    if (!vendorFeedbackModal) return;
+    const targetAsset = assets.find((a) => a.id === vendorFeedbackModal.assetId);
+    const targetVuln = targetAsset?.vulns.find((v) => v.id === vendorFeedbackModal.vulnId);
+    if (!targetAsset || !targetVuln) return;
+    const desc = vendorFeedbackModal.description.trim();
+    if (!desc) return;
+
+    submitVendorFeedback({
+      type: 'missing_rule',
+      vulnName: targetVuln.title,
+      cve: targetVuln.cve,
+      scope: `${targetAsset.ip}${targetVuln.linkedPort ? `:${targetVuln.linkedPort}` : ''} · ${targetVuln.component}`,
+      description: desc,
+    });
+
+    setAssets((prev) =>
+      prev.map((a) =>
+        a.id === targetAsset.id
+          ? appendAuditLog(
+              a,
+              `已向厂商提交 ${targetVuln.cve} 缺失${!targetVuln.pocId ? 'POC与规则' : '规则'}反馈（同步至漏洞情报 → 厂商反馈）`
+            )
+          : a
+      )
+    );
+
+    setVendorFeedbackModal(null);
+    pushToast(
+      'success',
+      `已提交 ${targetVuln.cve} 厂商反馈`,
+      '反馈记录已同步至「风险发现 → 漏洞情报 → 厂商反馈」，可随时追踪补充进度。'
+    );
   };
 
   const togglePortExposurePopover = (
@@ -1721,35 +1964,6 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
       inFullscreen,
       trigger,
       ...getPortExposurePopoverPosition(trigger.getBoundingClientRect()),
-    });
-  };
-
-  const handleTogglePortVulnPopover = (
-    e: React.MouseEvent<HTMLButtonElement>,
-    assetId: string,
-    portId: string
-  ) => {
-    e.stopPropagation();
-    setRulePickerMenu(null);
-    if (
-      portVulnPopover &&
-      portVulnPopover.assetId === assetId &&
-      portVulnPopover.portId === portId
-    ) {
-      setPortVulnPopover(null);
-      return;
-    }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const popWidth = Math.min(440, window.innerWidth - 24);
-    const openUp = window.innerHeight - rect.bottom < 320 && rect.top > 320;
-    const left = Math.max(12, Math.min(window.innerWidth - popWidth - 12, rect.left));
-    const top = openUp ? rect.top - 8 : rect.bottom + 8;
-    setPortVulnPopover({
-      assetId,
-      portId,
-      top,
-      left,
-      placement: openUp ? 'top' : 'bottom',
     });
   };
 
@@ -2082,8 +2296,7 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
       headers = [
         '漏洞名称',
         'CVE编号',
-        'CVSS',
-        'EXP',
+        '风险等级',
         '资产IP',
         '主机名',
         '端口',
@@ -2095,8 +2308,7 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
       rows = filteredKeyVulns.map(({ asset, vuln, ruleType }) => [
         vuln.title,
         vuln.cve,
-        vuln.cvss.toFixed(1),
-        vuln.hasExp ? '存在EXP' : '否',
+        VULN_LEVEL_META[vuln.severity].label,
         asset.ip,
         asset.hostname,
         vuln.linkedPort ?? '通用组件',
@@ -2211,7 +2423,7 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
       .filter((v) => v.status === 'open')
       .forEach((v, idx) => {
         lines.push(
-          `[漏洞 ${idx + 1}] ${v.cve} (${VULN_LEVEL_META[v.severity].label}, CVSS ${v.cvss.toFixed(1)}) -> ${v.remediation}`
+          `[漏洞 ${idx + 1}] ${v.cve} (${VULN_LEVEL_META[v.severity].label}) -> ${v.remediation}`
         );
       });
     asset.weakPasswords
@@ -2369,9 +2581,6 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
               <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
                 {kpiStats.weakPwdOpen}
               </strong>
-              <span className="text-[11px] font-mono text-amber-600/90 dark:text-amber-400/90">
-                (未通知 {kpiStats.weakPwdUnnotified})
-              </span>
             </button>
 
             <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">|</span>
@@ -2417,8 +2626,6 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
         vulnRuleFilter={vulnRuleFilter}
         onVulnRuleFilterChange={setVulnRuleFilter}
         vulnRuleFilterCounts={vulnRuleFilterCounts}
-        vulnExpOnly={vulnExpOnly}
-        onToggleVulnExpOnly={() => setVulnExpOnly((prev) => !prev)}
         vulnSortBy={vulnSortBy}
         onVulnSortByChange={setVulnSortBy}
         paginatedKeyVulns={paginatedKeyVulns}
@@ -2426,6 +2633,9 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
         onToggleRulePicker={handleToggleRulePicker}
         onOpenVerifyModal={handleOpenVerifyModal}
         onUndoVulnAction={handleUndoVulnAction}
+        feedbackSubmittedCves={feedbackSubmittedCves}
+        onOpenVendorFeedback={handleOpenVendorFeedback}
+        onCreateVulnTicket={handleCreateVulnTicket}
         portTypeFilter={portTypeFilter}
         onPortTypeFilterChange={setPortTypeFilter}
         portExposureFilter={portExposureFilter}
@@ -2436,14 +2646,11 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
         onPortSortByChange={setPortSortBy}
         paginatedHighPorts={paginatedHighPorts}
         portExposurePopover={portExposurePopover}
-        portVulnPopover={portVulnPopover}
         onTogglePortExposurePopover={(trigger, assetId, portId) =>
           togglePortExposurePopover(trigger, assetId, portId, false)
         }
-        onTogglePortVulnPopover={handleTogglePortVulnPopover}
         onOpenMicroSegForSinglePort={openMicroSegForSinglePort}
-        onOpenMicroSegPolicies={openMicroSegPolicies}
-        onReopenPort={handleReopenPort}
+        onCreatePortTicket={handleCreatePortTicket}
         weakNotifyFilter={weakNotifyFilter}
         onWeakNotifyFilterChange={setWeakNotifyFilter}
         weakSortBy={weakSortBy}
@@ -2453,17 +2660,20 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
         onToggleRevealSecret={(weakId) =>
           setRevealedSecretIds((prev) => ({ ...prev, [weakId]: !prev[weakId] }))
         }
-        onNotifyWeakPwd={handleNotifyWeakPwd}
+        onCreateWeakPwdTicket={handleCreateWeakPwdTicket}
+        onExportWeakPwd={handleExportWeakPwd}
         onUndoWeakPwd={handleUndoWeakPwd}
         copiedIp={copiedIp}
         onCopyIp={handleCopyIp}
         onOpenDetail={setDetailTarget}
       />
 
-      {/* 单条风险详情抽屉：关键漏洞 / 高危端口（含全部关联漏洞）/ 弱口令 */}
+      {/* 单条风险详情抽屉：关键漏洞 / 端口关联漏洞 / 弱口令统一复用 VulnDetailDrawer，高危端口保持端口详情视图 */}
       <TwoHighOneWeakDetailDrawer
         target={detailTarget}
         asset={detailTarget ? assets.find((a) => a.id === detailTarget.assetId) : undefined}
+        intelList={intelList}
+        vulnRecords={vulnRecords}
         onClose={() => setDetailTarget(null)}
         onSelectTarget={setDetailTarget}
         copiedIp={copiedIp}
@@ -2475,13 +2685,17 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
         onDispatchVulnRule={handleVulnRuleDispatch}
         onUndoVulnAction={handleUndoVulnAction}
         onOpenVerifyModal={handleOpenVerifyModal}
+        feedbackSubmittedCves={feedbackSubmittedCves}
+        onOpenVendorFeedback={handleOpenVendorFeedback}
         onOpenMicroSegForSinglePort={openMicroSegForSinglePort}
-        onOpenMicroSegPolicies={openMicroSegPolicies}
-        onReopenPort={handleReopenPort}
-        onNotifyWeakPwd={handleNotifyWeakPwd}
+        onExportWeakPwd={handleExportWeakPwd}
         onUndoWeakPwd={handleUndoWeakPwd}
         onCreateRiskTicket={handleCreateRiskTicket}
         onCreateAssetTicket={handleCreateAssetTicket}
+        onNotify={pushToast}
+        localAttachmentsById={localAttachmentsById}
+        onAddAttachments={handleAddDetailAttachments}
+        onRemoveAttachment={handleRemoveDetailAttachment}
       />
 
       {/* 基于微隔离与 Neo4j 流量基线的暴露面收敛向导抽屉 */}
@@ -2582,13 +2796,13 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
                 }}
                 className={`w-full flex items-start justify-between gap-2 px-2.5 py-2 rounded-lg text-left transition-colors ${
                   pickerVuln.ruleAction === 'block'
-                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                    ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
                     : 'hover:bg-slate-100/85 dark:hover:bg-white/[0.06] text-slate-700 dark:text-slate-200'
                 }`}
               >
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-1.5 text-xs font-semibold">
-                    <ShieldBan className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <ShieldBan className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
                     <span>阻断</span>
                   </div>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -2596,7 +2810,7 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
                   </p>
                 </div>
                 {pickerVuln.ruleAction === 'block' && (
-                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                  <Check className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                 )}
               </button>
 
@@ -2741,86 +2955,108 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
           );
         })()}
 
-      {/* 高危端口关联漏洞详情 Popover 弹出框 */}
-      {portVulnPopover &&
+      {/* 厂商反馈弹框（提交后同步至风险发现 → 漏洞情报 → 厂商反馈） */}
+      {vendorFeedbackModal &&
         typeof document !== 'undefined' &&
         (() => {
-          const popAsset = assets.find((a) => a.id === portVulnPopover.assetId);
-          const popPort = popAsset?.ports.find((p) => p.id === portVulnPopover.portId);
-          if (!popAsset || !popPort) return null;
-
-          const popInfo = getPortDisplayMeta(popPort, popAsset);
-          const linkedSet = new Set(popPort.linkedVulnIds);
-          const popVulns = sortAssetVulns(
-            popAsset.vulns.filter((v) => linkedSet.has(v.id))
-          );
+          const fbAsset = assets.find((a) => a.id === vendorFeedbackModal.assetId);
+          const fbVuln = fbAsset?.vulns.find((v) => v.id === vendorFeedbackModal.vulnId);
+          if (!fbAsset || !fbVuln) return null;
+          const missingPoc = !fbVuln.pocId;
 
           return createPortal(
             <div
-              data-port-vuln-popover="true"
               role="dialog"
-              aria-label={`端口 :${popPort.port} 关联漏洞列表`}
-              style={{
-                top: portVulnPopover.top,
-                left: portVulnPopover.left,
-                transform:
-                  portVulnPopover.placement === 'top' ? 'translateY(-100%)' : undefined,
-              }}
-              className="fixed z-[1060] w-[440px] max-w-[calc(100vw-24px)] rounded-2xl bg-white/98 dark:bg-[#131C31]/98 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.12] shadow-[0_22px_54px_-14px_rgba(15,23,42,0.28)] overflow-hidden"
+              aria-modal="true"
+              aria-label={`提交 ${fbVuln.cve} 厂商反馈`}
+              className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-slate-950/35 backdrop-blur-xs"
+              onClick={() => setVendorFeedbackModal(null)}
             >
-              <div className="px-4 py-3 border-b border-slate-200/80 dark:border-white/[0.08] flex items-center justify-between gap-2 bg-slate-50/75 dark:bg-white/[0.02]">
-                <div className="min-w-0 flex items-center gap-2 text-xs">
-                  <span className="font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
-                    :{popPort.port}
-                  </span>
-                  <span className="text-slate-400 dark:text-slate-500">·</span>
-                  <span className="text-slate-600 dark:text-slate-300 truncate">
-                    {popInfo.service} {popInfo.version}
-                  </span>
-                  <span className="text-slate-400 dark:text-slate-500">·</span>
-                  <span className="font-mono text-[11px] font-semibold text-violet-700 dark:text-violet-300 tabular-nums shrink-0">
-                    共 {popVulns.length} 个漏洞
-                  </span>
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-[460px] rounded-2xl bg-white dark:bg-[#131C31] border border-slate-200/90 dark:border-white/[0.1] shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)] overflow-hidden"
+              >
+                <div className="px-5 py-4 border-b border-slate-200/80 dark:border-white/[0.08] flex items-start justify-between gap-3">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                      <MessageSquarePlus className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
+                      <span className="font-mono font-medium">{fbVuln.cve}</span>
+                      <span>·</span>
+                      <span>{missingPoc ? '缺少 POC 与防护规则' : '缺少防护规则'}</span>
+                    </div>
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white leading-snug">
+                      {fbVuln.title}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="关闭厂商反馈弹框"
+                    onClick={() => setVendorFeedbackModal(null)}
+                    className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/[0.08] transition-colors shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  aria-label="关闭漏洞详情"
-                  onClick={() => setPortVulnPopover(null)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-white/[0.08] transition-colors shrink-0"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
 
-              <div className="max-h-[300px] overflow-y-auto workspace-scroll divide-y divide-slate-200/70 dark:divide-white/[0.07]">
-                {popVulns.map((vuln) => {
-                  const statusMeta = getPortVulnStatusMeta(vuln.status);
-                  return (
-                    <div
-                      key={vuln.id}
-                      className="px-4 py-3 flex items-start justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-white/[0.02] transition-colors"
-                    >
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <p className="text-xs font-medium text-slate-900 dark:text-white leading-snug">
-                          {vuln.title}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                          <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                            {vuln.cve}
-                          </span>
-                          <span className="text-slate-300 dark:text-slate-600">·</span>
-                          <VulnLevelText level={vuln.severity} showIcon={false} />
-                        </div>
-                      </div>
-
-                      <span
-                        className={`shrink-0 inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium whitespace-nowrap ${statusMeta.className}`}
-                      >
-                        {statusMeta.label}
+                <div className="p-5 space-y-4">
+                  <div className="rounded-xl bg-slate-50/85 dark:bg-white/[0.03] border border-slate-200/75 dark:border-white/[0.08] px-3.5 py-2.5 text-xs text-slate-600 dark:text-slate-300 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-400 dark:text-slate-500">影响资产</span>
+                      <span className="font-mono text-slate-800 dark:text-slate-100">
+                        {fbAsset.ip}
+                        {fbVuln.linkedPort ? `:${fbVuln.linkedPort}` : ''} · {fbVuln.component}
                       </span>
                     </div>
-                  );
-                })}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-400 dark:text-slate-500">当前能力</span>
+                      <span>
+                        {missingPoc ? '暂无 POC · 暂无规则' : `POC ${fbVuln.pocId} · 规则库暂无规则`}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="vendor-feedback-desc"
+                      className="block text-xs font-medium text-slate-700 dark:text-slate-200"
+                    >
+                      反馈说明
+                    </label>
+                    <textarea
+                      id="vendor-feedback-desc"
+                      rows={4}
+                      value={vendorFeedbackModal.description}
+                      onChange={(e) =>
+                        setVendorFeedbackModal((prev) =>
+                          prev ? { ...prev, description: e.target.value } : null
+                        )
+                      }
+                      placeholder="请补充业务环境、受影响组件版本或急需规则/POC 的说明..."
+                      className="w-full rounded-xl border border-slate-200/90 dark:border-white/[0.1] bg-white dark:bg-slate-900/70 px-3 py-2.5 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-violet-500 resize-none leading-relaxed"
+                    />
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                      提交后将在「风险发现 → 漏洞情报 → 厂商反馈」生成跟踪记录，厂商补充规则后可一键导入。
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <AegisButton
+                      variant="outline"
+                      size="table"
+                      onClick={() => setVendorFeedbackModal(null)}
+                    >
+                      取消
+                    </AegisButton>
+                    <AegisButton
+                      variant="primary"
+                      size="table"
+                      disabled={!vendorFeedbackModal.description.trim()}
+                      onClick={handleSubmitVendorFeedbackModal}
+                    >
+                      提交厂商反馈
+                    </AegisButton>
+                  </div>
+                </div>
               </div>
             </div>,
             document.body

@@ -1,27 +1,35 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
+  ArrowLeft,
   BellRing,
-  Check,
-  Copy,
   Eye,
   EyeOff,
-  Flame,
-  Globe,
+  FileDown,
   KeyRound,
-  Network,
-  Server,
-  ShieldAlert,
+  MessageSquarePlus,
   ShieldBan,
   ShieldCheck,
   Undo2,
 } from 'lucide-react';
-import { VULN_LEVEL_META, VulnLevel, VulnLevelText } from '../common/SecurityPrimitives';
-import { AegisButton, AegisDrawer } from '../ui';
+import { VULN_LEVEL_META, VulnLevel } from '../common/SecurityPrimitives';
+import { AegisButton } from '../ui';
+import { VulnIntelRecord } from '../../data/vulnIntel';
+import {
+  DeployedRuleAction,
+  PriorityLevel,
+  RiskStatus,
+  SeverityLevel,
+  TimelineEvent,
+  VulnAttachment,
+  VulnerabilityRecord,
+} from '../../types/aegis';
 import type { Neo4jInboundPeer } from './MicroSegmentationDrawer';
 import type { PortTypeOption, VulnRuleLabel } from './TwoHighOneWeakListSection';
+import { PortDetailDrawer, type UnifiedPortDetailData } from './PortDetailDrawer';
+import { VulnDetailDrawer } from './VulnDetailDrawer';
 
 export type TwoHighOneWeakDetailTarget =
-  | { kind: 'vuln'; assetId: string; vulnId: string }
+  | { kind: 'vuln'; assetId: string; vulnId: string; fromPortId?: string }
   | { kind: 'port'; assetId: string; portId: string }
   | { kind: 'weak-pwd'; assetId: string; weakId: string };
 
@@ -30,12 +38,12 @@ export interface DetailDrawerVuln {
   cve: string;
   title: string;
   severity: VulnLevel;
-  cvss: number;
-  hasExp: boolean;
   component: string;
   linkedPort?: number;
   description: string;
   remediation: string;
+  pocId?: string;
+  hasRuleCapability?: boolean;
   ruleAction?: 'alert' | 'block';
   ruleType?: VulnRuleLabel;
   lifecycleState: string;
@@ -100,6 +108,8 @@ export interface DetailDrawerAsset {
 interface TwoHighOneWeakDetailDrawerProps {
   target: TwoHighOneWeakDetailTarget | null;
   asset: DetailDrawerAsset | undefined;
+  intelList: VulnIntelRecord[];
+  vulnRecords: VulnerabilityRecord[];
   onClose: () => void;
   onSelectTarget: (next: TwoHighOneWeakDetailTarget) => void;
   copiedIp: string | null;
@@ -113,13 +123,17 @@ interface TwoHighOneWeakDetailDrawerProps {
     riskId: string,
     kind?: 'vuln' | 'weak-password'
   ) => void;
+  feedbackSubmittedCves: Set<string>;
+  onOpenVendorFeedback: (assetId: string, vulnId: string) => void;
   onOpenMicroSegForSinglePort: (assetId: string, portId: string) => void;
-  onOpenMicroSegPolicies: (assetId: string) => void;
-  onReopenPort: (assetId: string, portId: string) => void;
   onCreateRiskTicket: (target: TwoHighOneWeakDetailTarget) => void;
   onCreateAssetTicket: (assetId: string) => void;
-  onNotifyWeakPwd: (assetId: string, weakId: string) => void;
+  onExportWeakPwd: (assetId: string, weakId: string) => void;
   onUndoWeakPwd: (assetId: string, weakId: string) => void;
+  onNotify: (tone: 'success' | 'error' | 'info' | 'warning', title: string, description?: string) => void;
+  localAttachmentsById?: Record<string, VulnAttachment[]>;
+  onAddAttachments?: (recordId: string, attachments: VulnAttachment[]) => void;
+  onRemoveAttachment?: (recordId: string, attachmentId: string) => void;
 }
 
 function getVulnRuleLabel(vuln: DetailDrawerVuln): VulnRuleLabel {
@@ -154,11 +168,9 @@ function sortVulns(vulns: DetailDrawerVuln[]): DetailDrawerVuln[] {
   return [...vulns].sort((a, b) => {
     const rankDiff = statusRank[b.status] - statusRank[a.status];
     if (rankDiff !== 0) return rankDiff;
-    const expDiff = (b.hasExp ? 1 : 0) - (a.hasExp ? 1 : 0);
-    if (expDiff !== 0) return expDiff;
     const levelDiff = VULN_LEVEL_META[b.severity].rank - VULN_LEVEL_META[a.severity].rank;
     if (levelDiff !== 0) return levelDiff;
-    return b.cvss - a.cvss;
+    return a.cve.localeCompare(b.cve);
   });
 }
 
@@ -167,22 +179,22 @@ function getVulnStatusLabel(status: DetailDrawerVuln['status']) {
     case 'converged':
       return {
         label: '暴露面已收敛',
-        className: 'text-violet-700 dark:text-violet-300',
+        className: 'text-slate-600 dark:text-slate-300',
       };
     case 'resolved':
       return {
         label: '已修复',
-        className: 'text-emerald-700 dark:text-emerald-300',
+        className: 'text-emerald-600 dark:text-emerald-400',
       };
     case 'mitigated':
       return {
         label: '已下发规则',
-        className: 'text-sky-700 dark:text-sky-300',
+        className: 'text-slate-600 dark:text-slate-300',
       };
     case 'ignored':
       return {
         label: '已忽略',
-        className: 'text-slate-500 dark:text-slate-400',
+        className: 'text-slate-400 dark:text-slate-500',
       };
     default:
       return {
@@ -192,9 +204,244 @@ function getVulnStatusLabel(status: DetailDrawerVuln['status']) {
   }
 }
 
+function mapVulnLevelToSeverityAndPriority(level: VulnLevel): {
+  severity: SeverityLevel;
+  priority: PriorityLevel;
+  defaultCvss: number;
+} {
+  switch (level) {
+    case 'key-vuln':
+      return { severity: 'critical', priority: 'urgent', defaultCvss: 9.4 };
+    case 'urgent':
+      return { severity: 'critical', priority: 'high', defaultCvss: 9.1 };
+    case 'high':
+      return { severity: 'high', priority: 'high', defaultCvss: 7.8 };
+    case 'medium':
+      return { severity: 'medium', priority: 'track', defaultCvss: 5.6 };
+    default:
+      return { severity: 'low', priority: 'track', defaultCvss: 3.7 };
+  }
+}
+
+function mapTwoHighVulnStatus(status: DetailDrawerVuln['status']): RiskStatus {
+  if (status === 'resolved') return 'fixed';
+  if (status === 'ignored') return 'ignored';
+  return 'unfixed';
+}
+
+function mapAssetLogsToTimeline(asset: DetailDrawerAsset): TimelineEvent[] {
+  return asset.logs.map((log) => ({
+    id: log.id,
+    timestamp: log.time,
+    actor: log.operator,
+    role: '风险治理',
+    action: log.action,
+    detail: '',
+    tone: 'neutral',
+  }));
+}
+
+function inferPortForWeakPwd(asset: DetailDrawerAsset, weak: DetailDrawerWeakPwd): string[] {
+  const protoUpper = weak.protocol.toUpperCase();
+  const matchedPort = asset.ports.find(
+    (p) =>
+      p.protocol.toUpperCase().includes(protoUpper) ||
+      (p.service && p.service.toUpperCase().includes(protoUpper))
+  );
+  if (matchedPort) return [String(matchedPort.port)];
+
+  const wellKnown: Record<string, string> = {
+    SSH: '22',
+    FTP: '21',
+    TELNET: '23',
+    HTTP: '80',
+    HTTPS: '443',
+    SMB: '445',
+    MYSQL: '3306',
+    RDP: '3389',
+    POSTGRES: '5432',
+    POSTGRESQL: '5432',
+    REDIS: '6379',
+    SENTINEL: '26379',
+    MONGODB: '27017',
+    ELASTICSEARCH: '9200',
+    TOMCAT: '8080',
+  };
+  for (const [key, port] of Object.entries(wellKnown)) {
+    if (protoUpper.includes(key)) return [port];
+  }
+  return asset.ports[0] ? [String(asset.ports[0].port)] : [];
+}
+
+function buildVulnRecordFromTwoHigh(
+  asset: DetailDrawerAsset,
+  vuln: DetailDrawerVuln,
+  originPort: DetailDrawerPort | undefined,
+  vulnRecords: VulnerabilityRecord[],
+  intelList: VulnIntelRecord[],
+  localAttachmentsById?: Record<string, VulnAttachment[]>
+): VulnerabilityRecord {
+  const targetCve = vuln.cve.trim().toUpperCase();
+  const exactRecord = vulnRecords.find(
+    (r) => r.assetIp === asset.ip && r.cveId.trim().toUpperCase() === targetCve
+  );
+  const templateRecord =
+    exactRecord ?? vulnRecords.find((r) => r.cveId.trim().toUpperCase() === targetCve);
+  const matchedIntel = intelList.find((item) => item.cveId.trim().toUpperCase() === targetCve);
+
+  const matchedPort =
+    (vuln.linkedPort ? asset.ports.find((p) => p.port === vuln.linkedPort) : undefined) ??
+    originPort;
+
+  const { severity, priority, defaultCvss } = mapVulnLevelToSeverityAndPriority(vuln.severity);
+  const deployedRuleAction: DeployedRuleAction | null =
+    vuln.ruleAction === 'block'
+      ? 'BLOCK'
+      : vuln.ruleAction === 'alert'
+        ? 'ALERT'
+        : null;
+
+  const recordId = exactRecord ? exactRecord.id : `thow-vuln-${asset.id}-${vuln.id}`;
+  const mergedAttachments = exactRecord
+    ? exactRecord.attachments ?? []
+    : localAttachmentsById?.[recordId] ?? [];
+
+  const ports = vuln.linkedPort
+    ? [String(vuln.linkedPort)]
+    : matchedPort
+      ? [String(matchedPort.port)]
+      : exactRecord?.ports ?? [];
+
+  const exposure: VulnerabilityRecord['exposure'] = matchedPort?.publicEndpoints?.length
+    ? '公网暴露'
+    : matchedPort
+      ? '边界网关'
+      : exactRecord?.exposure ?? '内网核心';
+
+  const assetTimeline = mapAssetLogsToTimeline(asset);
+  const timeline =
+    assetTimeline.length > 0 ? assetTimeline : exactRecord?.timeline ?? templateRecord?.timeline ?? [];
+
+  const tags = Array.from(
+    new Set([
+      ...(exactRecord?.tags ?? templateRecord?.tags ?? []),
+      ...(vuln.pocId ? [`POC: ${vuln.pocId}`] : []),
+    ])
+  );
+
+  return {
+    id: recordId,
+    cveId: vuln.cve,
+    cnvdId: exactRecord?.cnvdId ?? templateRecord?.cnvdId,
+    cnnvdId: exactRecord?.cnnvdId ?? templateRecord?.cnnvdId,
+    title: vuln.title,
+    severity,
+    cvss: exactRecord?.cvss ?? templateRecord?.cvss ?? defaultCvss,
+    cvssVector: exactRecord?.cvssVector ?? templateRecord?.cvssVector ?? '',
+    status: mapTwoHighVulnStatus(vuln.status),
+    priority,
+    assetName: asset.hostname,
+    assetIp: asset.ip,
+    os: exactRecord?.os ?? 'Linux',
+    ports,
+    protocol: matchedPort?.protocol || exactRecord?.protocol || asset.protocol,
+    vulnType: exactRecord?.vulnType ?? templateRecord?.vulnType,
+    tags: tags.length > 0 ? tags : undefined,
+    managed: asset.agentInstalled,
+    businessUnit: asset.businessUnit,
+    exposure,
+    owner: asset.owner,
+    slaRemainingHours: exactRecord?.slaRemainingHours ?? 24,
+    discoveredAt: exactRecord?.discoveredAt ?? asset.discoveredAt,
+    fixedAt:
+      vuln.status === 'resolved'
+        ? vuln.lastVerifyAt ?? exactRecord?.fixedAt ?? '已修复'
+        : exactRecord?.fixedAt,
+    cwe: exactRecord?.cwe ?? templateRecord?.cwe ?? 'CWE-000',
+    affectedPackage: vuln.component || exactRecord?.affectedPackage || asset.component,
+    fixedVersion: exactRecord?.fixedVersion ?? templateRecord?.fixedVersion ?? '建议升级至官方安全版本',
+    remediationCmd: exactRecord?.remediationCmd ?? templateRecord?.remediationCmd ?? '',
+    mitigation: vuln.remediation || exactRecord?.mitigation || matchedIntel?.remediation,
+    summary: vuln.description || exactRecord?.summary || matchedIntel?.description || '',
+    attachments: mergedAttachments,
+    timeline,
+    deployedRuleAction,
+    ruleId:
+      exactRecord?.ruleId ??
+      (deployedRuleAction
+        ? `KV-SIG-${vuln.cve.replace(/[^0-9A-Za-z]/g, '').slice(-8)}`
+        : undefined),
+    ruleName:
+      exactRecord?.ruleName ??
+      matchedIntel?.detectionRule ??
+      (deployedRuleAction ? `${vuln.cve} 关键漏洞虚拟补丁检测规则` : undefined),
+    ruleEngine: exactRecord?.ruleEngine ?? 'Aegis 流量深度检测 / 虚拟补丁引擎',
+    verified: vuln.lastVerifyResult === 'fixed',
+    exploitInWild: exactRecord?.exploitInWild ?? (vuln.severity === 'key-vuln'),
+    hasPublicPoc: Boolean(vuln.pocId),
+    sourceType: exactRecord?.sourceType ?? 'scan',
+    sourceLabel: exactRecord?.sourceLabel ?? '两高一弱专项治理 · 资产扫描',
+    sourceIntelId: exactRecord?.sourceIntelId ?? matchedIntel?.id,
+  };
+}
+
+function buildWeakPwdRecordFromTwoHigh(
+  asset: DetailDrawerAsset,
+  weak: DetailDrawerWeakPwd,
+  localAttachmentsById?: Record<string, VulnAttachment[]>
+): VulnerabilityRecord {
+  const recordId = `thow-weak-${asset.id}-${weak.id}`;
+  const protoSlug = weak.protocol.toUpperCase().replace(/[^A-Z0-9]/g, '') || 'AUTH';
+  const suffix = weak.id.replace(/[^0-9A-Za-z]/g, '').slice(-4).toUpperCase() || '0001';
+  const ports = inferPortForWeakPwd(asset, weak);
+  const hasPublicExposure = asset.ports.some(
+    (p) => p.status !== 'converged' && (p.publicEndpoints?.length ?? 0) > 0
+  );
+
+  return {
+    id: recordId,
+    cveId: `WEAK-${protoSlug}-${suffix}`,
+    title: weak.title,
+    severity: 'high',
+    cvss: 7.5,
+    cvssVector: '',
+    status: weak.status === 'resolved' ? 'fixed' : 'unfixed',
+    priority: 'high',
+    assetName: asset.hostname,
+    assetIp: asset.ip,
+    os: 'Linux',
+    ports,
+    protocol: weak.protocol,
+    vulnType: '弱口令',
+    tags: [weak.protocol, '弱口令治理'],
+    managed: asset.agentInstalled,
+    businessUnit: asset.businessUnit,
+    exposure: hasPublicExposure ? '公网暴露' : '内网核心',
+    owner: asset.owner,
+    slaRemainingHours: 48,
+    discoveredAt: asset.discoveredAt,
+    fixedAt: weak.status === 'resolved' ? '已验证关闭' : undefined,
+    cwe: 'CWE-521',
+    affectedPackage: `${asset.component} · 账号 ${weak.account}`,
+    fixedVersion: '强口令策略（≥12位含大小写/数字/符号）',
+    remediationCmd: '',
+    mitigation: weak.remediation,
+    summary: weak.description,
+    attachments: localAttachmentsById?.[recordId] ?? [],
+    timeline: mapAssetLogsToTimeline(asset),
+    deployedRuleAction: null,
+    exploitInWild: false,
+    hasPublicPoc: false,
+    sourceType: 'scan',
+    sourceLabel: '弱口令专项巡检',
+  };
+}
+
 export function TwoHighOneWeakDetailDrawer({
   target,
   asset,
+  intelList,
+  vulnRecords,
   onClose,
   onSelectTarget,
   copiedIp,
@@ -204,13 +451,17 @@ export function TwoHighOneWeakDetailDrawer({
   onDispatchVulnRule,
   onUndoVulnAction,
   onOpenVerifyModal,
+  feedbackSubmittedCves,
+  onOpenVendorFeedback,
   onOpenMicroSegForSinglePort,
-  onOpenMicroSegPolicies,
-  onReopenPort,
   onCreateRiskTicket,
   onCreateAssetTicket,
-  onNotifyWeakPwd,
+  onExportWeakPwd,
   onUndoWeakPwd,
+  onNotify,
+  localAttachmentsById,
+  onAddAttachments,
+  onRemoveAttachment,
 }: TwoHighOneWeakDetailDrawerProps) {
   const vuln =
     target?.kind === 'vuln'
@@ -225,116 +476,96 @@ export function TwoHighOneWeakDetailDrawer({
       ? asset?.weakPasswords.find((w) => w.id === target.weakId)
       : undefined;
 
-  const isOpen = Boolean(target && asset && (vuln || port || weak));
+  const isVulnFromPort = Boolean(target?.kind === 'vuln' && target.fromPortId);
+  const originPort =
+    target?.kind === 'vuln' && target.fromPortId
+      ? asset?.ports.find((p) => p.id === target.fromPortId)
+      : undefined;
 
-  let drawerTitle = '风险详情';
-  let drawerSubtitle = '';
-  let drawerFooter: React.ReactNode = null;
-  let drawerBody: React.ReactNode = null;
+  // 统一适配为 VulnDetailDrawer 使用的 VulnerabilityRecord（覆盖关键漏洞、端口关联漏洞、弱口令）
+  const unifiedVulnRecord = useMemo<VulnerabilityRecord | null>(() => {
+    if (!target || !asset) return null;
+    if (target.kind === 'vuln' && vuln) {
+      return buildVulnRecordFromTwoHigh(
+        asset,
+        vuln,
+        originPort,
+        vulnRecords,
+        intelList,
+        localAttachmentsById
+      );
+    }
+    if (target.kind === 'weak-pwd' && weak) {
+      return buildWeakPwdRecordFromTwoHigh(asset, weak, localAttachmentsById);
+    }
+    return null;
+  }, [target, asset, vuln, weak, originPort, vulnRecords, intelList, localAttachmentsById]);
+
+  // 1) 关键漏洞 / 端口关联漏洞 / 弱口令：统一复用 VulnDetailDrawer 的顶部、补充区块与底部操作栏
+  let unifiedTopBanner: React.ReactNode = undefined;
+  let unifiedExtraSection: React.ReactNode = undefined;
+  let unifiedCustomFooter: React.ReactNode = undefined;
+  let unifiedNoRuleReason: { tag: string; detail: string } | undefined = undefined;
 
   if (asset && vuln && target?.kind === 'vuln') {
     const ruleType = getVulnRuleLabel(vuln);
     const isResolved = vuln.status === 'resolved';
+    const hasPoc = Boolean(vuln.pocId);
+    const hasRuleCap = vuln.hasRuleCapability !== false;
+    const canDispatchRule = hasPoc && hasRuleCap;
+    const isFeedbackSubmitted = feedbackSubmittedCves.has(vuln.cve);
     const matchedPort = vuln.linkedPort
       ? asset.ports.find((p) => p.port === vuln.linkedPort)
-      : undefined;
+      : originPort;
 
-    drawerTitle = vuln.title;
-    drawerSubtitle = `${vuln.cve} · ${asset.ip}${vuln.linkedPort ? `:${vuln.linkedPort}` : ''} · ${asset.hostname}`;
+    if (ruleType === '暂无规则') {
+      unifiedNoRuleReason = !hasPoc
+        ? {
+            tag: '暂无可用 POC',
+            detail:
+              '当前漏洞缺少验证 POC，暂不支持自动下发检测/阻断规则或在线验证，可通过「厂商反馈」提交并在漏洞情报中跟踪补充进度。',
+          }
+        : !hasRuleCap
+        ? {
+            tag: '规则库暂无匹配规则',
+            detail:
+              '当前漏洞已具备 POC，但规则库暂未收录对应的防护规则，可通过「厂商反馈」申请规则补充。',
+          }
+        : {
+            tag: '待下发',
+            detail:
+              '当前漏洞已具备 POC 与规则库覆盖能力但尚未启用，可直接在下方或列表中下发「阻断」或「告警」规则进行虚拟补丁防护。',
+          };
+    }
 
-    drawerBody = (
-      <div className="space-y-6">
-        {/* 核心风险与防护状态 */}
-        <section className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/75 dark:border-white/[0.08]">
-            <div className="flex flex-wrap items-center gap-2.5 text-xs">
-              <VulnLevelText level={vuln.severity} />
-              <span className="text-slate-300 dark:text-slate-600">·</span>
-              <span className="font-mono font-semibold text-rose-600 dark:text-rose-400 tabular-nums">
-                CVSS {vuln.cvss.toFixed(1)}
-              </span>
-              {vuln.hasExp && (
-                <>
-                  <span className="text-slate-300 dark:text-slate-600">·</span>
-                  <span className="inline-flex items-center gap-1 font-medium text-rose-600 dark:text-rose-400">
-                    <Flame className="w-3.5 h-3.5" />
-                    存在公开 EXP
-                  </span>
-                </>
-              )}
-            </div>
-            <span
-              className={`text-xs font-semibold ${getVulnStatusLabel(vuln.status).className}`}
-            >
-              {vuln.lifecycleState}
+    if (isVulnFromPort && originPort) {
+      unifiedTopBanner = (
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              onSelectTarget({ kind: 'port', assetId: asset.id, portId: originPort.id })
+            }
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-violet-600 dark:text-violet-400 hover:text-violet-700 dark:hover:text-violet-300 transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              返回 {asset.ip}:{originPort.port} 端口详情
             </span>
-          </div>
+          </button>
+          <span className="text-[11px] text-slate-400 dark:text-slate-500">
+            端口关联漏洞详情
+          </span>
+        </div>
+      );
+    }
 
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
-            <div>
-              <dt className="text-[11px] text-slate-400 dark:text-slate-500">CVE 编号</dt>
-              <dd className="mt-0.5 font-mono font-medium text-slate-900 dark:text-white">
-                {vuln.cve}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[11px] text-slate-400 dark:text-slate-500">防护规则状态</dt>
-              <dd
-                className={`mt-0.5 font-medium ${
-                  ruleType === '阻断'
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : ruleType === '告警'
-                    ? 'text-amber-600 dark:text-amber-400'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                {ruleType}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[11px] text-slate-400 dark:text-slate-500">所属资产 IP</dt>
-              <dd className="mt-0.5 flex items-center gap-1.5 font-mono font-medium text-slate-900 dark:text-white">
-                <span>
-                  {asset.ip}
-                  {vuln.linkedPort ? `:${vuln.linkedPort}` : ''}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onCopyIp(asset.ip)}
-                  title="复制 IP"
-                  className="p-0.5 rounded text-slate-400 hover:text-violet-600 dark:hover:text-violet-300"
-                >
-                  {copiedIp === asset.ip ? (
-                    <Check className="w-3 h-3 text-emerald-500" />
-                  ) : (
-                    <Copy className="w-3 h-3" />
-                  )}
-                </button>
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[11px] text-slate-400 dark:text-slate-500">受影响组件</dt>
-              <dd className="mt-0.5 font-mono text-slate-800 dark:text-slate-200">
-                {vuln.component}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[11px] text-slate-400 dark:text-slate-500">主机名 / 业务域</dt>
-              <dd className="mt-0.5 text-slate-800 dark:text-slate-200">
-                {asset.hostname} · {asset.businessUnit}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[11px] text-slate-400 dark:text-slate-500">资产责任人 / 发现时间</dt>
-              <dd className="mt-0.5 text-slate-800 dark:text-slate-200">
-                {asset.owner} · <span className="font-mono text-[11px] text-slate-500">{asset.discoveredAt}</span>
-              </dd>
-            </div>
-          </dl>
-
+    if (vuln.lastVerifyResult || matchedPort) {
+      unifiedExtraSection = (
+        <div className="space-y-3">
           {vuln.lastVerifyResult && (
             <div
-              className={`rounded-xl border px-3 py-2 text-xs ${
+              className={`rounded-xl border px-3.5 py-2.5 text-xs ${
                 vuln.lastVerifyResult === 'fixed'
                   ? 'bg-emerald-500/[0.07] border-emerald-200/80 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
                   : 'bg-amber-500/[0.07] border-amber-200/80 dark:border-amber-500/30 text-amber-700 dark:text-amber-300'
@@ -346,61 +577,41 @@ export function TwoHighOneWeakDetailDrawer({
                 : '漏洞仍然存在，继续保留待治理状态。'}
             </div>
           )}
-        </section>
 
-        {/* 漏洞详情描述 */}
-        <section className="space-y-2 pt-4 border-t border-slate-200/75 dark:border-white/[0.08]">
-          <h3 className="text-xs font-semibold text-slate-900 dark:text-white">漏洞详情与成因</h3>
-          <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-            {vuln.description}
-          </p>
-        </section>
-
-        {/* 修复建议 */}
-        <section className="space-y-2 pt-4 border-t border-slate-200/75 dark:border-white/[0.08]">
-          <h3 className="text-xs font-semibold text-slate-900 dark:text-white">处置与修复建议</h3>
-          <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-            {vuln.remediation}
-          </p>
-        </section>
-
-        {/* 关联端口上下文 */}
-        {matchedPort && (
-          <section className="space-y-2.5 pt-4 border-t border-slate-200/75 dark:border-white/[0.08]">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold text-slate-900 dark:text-white">
-                关联高危端口
-              </h3>
-              <button
-                type="button"
-                onClick={() =>
-                  onSelectTarget({ kind: 'port', assetId: asset.id, portId: matchedPort.id })
-                }
-                className="text-[11px] font-medium text-violet-600 dark:text-violet-400 hover:underline underline-offset-2"
-              >
-                查看端口详情
-              </button>
-            </div>
-            <div className="rounded-xl bg-slate-50/80 dark:bg-white/[0.03] border border-slate-200/75 dark:border-white/[0.08] p-3 space-y-1.5 text-xs">
+          {matchedPort && (
+            <section className="rounded-xl bg-slate-50/80 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.08] px-4 py-3 space-y-1.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono font-semibold text-slate-900 dark:text-white">
-                  {asset.ip}:{matchedPort.port} · {matchedPort.portType}
-                </span>
-                <span
-                  className={`text-[11px] font-medium ${
-                    matchedPort.status === 'converged'
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : matchedPort.publicEndpoints?.length
-                      ? 'text-rose-600 dark:text-rose-400'
-                      : 'text-amber-600 dark:text-amber-400'
-                  }`}
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                    关联高危端口
+                  </span>
+                  <span className="font-mono font-semibold text-slate-900 dark:text-white">
+                    {asset.ip}:{matchedPort.port} · {matchedPort.protocol}
+                  </span>
+                  {(matchedPort.status === 'converged' || Boolean(matchedPort.publicEndpoints?.length)) && (
+                    <span
+                      className={`text-[11px] font-medium ${
+                        matchedPort.status === 'converged'
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-rose-600 dark:text-rose-400'
+                      }`}
+                    >
+                      ·{' '}
+                      {matchedPort.status === 'converged'
+                        ? '已收敛'
+                        : `互联网暴露（${matchedPort.publicEndpoints?.length ?? 0} 个公网入口）`}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onSelectTarget({ kind: 'port', assetId: asset.id, portId: matchedPort.id })
+                  }
+                  className="text-[11.5px] font-medium text-violet-600 dark:text-violet-400 hover:underline underline-offset-2 shrink-0 cursor-pointer"
                 >
-                  {matchedPort.status === 'converged'
-                    ? '已收敛'
-                    : matchedPort.publicEndpoints?.length
-                    ? `互联网暴露（${matchedPort.publicEndpoints.length} 个公网入口）`
-                    : '无公网 · 横向风险'}
-                </span>
+                  {isVulnFromPort ? '返回端口详情' : '查看端口详情'}
+                </button>
               </div>
               {matchedPort.publicEndpoints && matchedPort.publicEndpoints.length > 0 && (
                 <p className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
@@ -410,578 +621,335 @@ export function TwoHighOneWeakDetailDrawer({
                     : ''}
                 </p>
               )}
-            </div>
-          </section>
-        )}
+            </section>
+          )}
+        </div>
+      );
+    }
 
-        {/* 最近审计日志 */}
-        {asset.logs.length > 0 && (
-          <section className="space-y-2.5 pt-4 border-t border-slate-200/75 dark:border-white/[0.08]">
-            <h3 className="text-xs font-semibold text-slate-900 dark:text-white">最近处置记录</h3>
-            <ul className="space-y-2">
-              {asset.logs.slice(0, 5).map((log) => (
-                <li
-                  key={log.id}
-                  className="flex items-start gap-2.5 text-[11.5px] text-slate-600 dark:text-slate-300"
+    unifiedCustomFooter =
+      isVulnFromPort && originPort ? (
+        <div className="flex items-center justify-between gap-2 w-full">
+          <AegisButton
+            variant="outline"
+            size="table"
+            leftIcon={<ArrowLeft className="w-3.5 h-3.5" />}
+            onClick={() =>
+              onSelectTarget({ kind: 'port', assetId: asset.id, portId: originPort.id })
+            }
+          >
+            返回端口详情
+          </AegisButton>
+          <AegisButton variant="default" size="table" onClick={onClose}>
+            关闭
+          </AegisButton>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+          <div className="flex flex-wrap gap-2">
+            <AegisButton variant="outline" size="table" onClick={() => onCreateAssetTicket(asset.id)}>
+              生成整机工单
+            </AegisButton>
+            {vuln.severity === 'key-vuln' && (
+              <AegisButton variant="outline" size="table" onClick={() => onCreateRiskTicket(target)}>
+                生成单项工单
+              </AegisButton>
+            )}
+          </div>
+
+          {!isResolved ? (
+            <div className="flex flex-wrap items-center justify-end gap-2 ml-auto">
+              {canDispatchRule ? (
+                <>
+                  <AegisButton
+                    variant="outline"
+                    size="table"
+                    leftIcon={<ShieldBan className="w-3.5 h-3.5" />}
+                    onClick={() => onDispatchVulnRule(asset.id, vuln.id, 'block')}
+                  >
+                    {ruleType === '阻断' ? '已启用阻断规则' : '下发阻断规则'}
+                  </AegisButton>
+                  <AegisButton
+                    variant="outline"
+                    size="table"
+                    leftIcon={<BellRing className="w-3.5 h-3.5" />}
+                    onClick={() => onDispatchVulnRule(asset.id, vuln.id, 'alert')}
+                  >
+                    {ruleType === '告警' ? '已启用告警规则' : '下发告警规则'}
+                  </AegisButton>
+                </>
+              ) : (
+                <AegisButton
+                  variant={hasPoc ? 'outline' : 'primary'}
+                  size="table"
+                  leftIcon={<MessageSquarePlus className="w-3.5 h-3.5" />}
+                  onClick={() => onOpenVendorFeedback(asset.id, vuln.id)}
                 >
-                  <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500 shrink-0 tabular-nums">
-                    {log.time}
-                  </span>
-                  <span className="leading-relaxed">
-                    <strong className="font-medium text-slate-800 dark:text-slate-100">
-                      {log.operator}
-                    </strong>{' '}
-                    {log.action}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
+                  {isFeedbackSubmitted ? '已提交厂商反馈' : '厂商反馈'}
+                </AegisButton>
+              )}
+              {hasPoc ? (
+                <AegisButton
+                  variant="primary"
+                  size="table"
+                  leftIcon={<ShieldCheck className="w-3.5 h-3.5" />}
+                  onClick={() => onOpenVerifyModal(asset.id, vuln.id, 'vuln')}
+                >
+                  验证
+                </AegisButton>
+              ) : (
+                <span title="暂无可用 POC，暂不支持验证" className="inline-flex cursor-not-allowed">
+                  <AegisButton
+                    variant="outline"
+                    size="table"
+                    disabled
+                    leftIcon={<ShieldCheck className="w-3.5 h-3.5" />}
+                  >
+                    验证
+                  </AegisButton>
+                </span>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center justify-end gap-2 ml-auto">
+              <AegisButton
+                variant="outline"
+                size="table"
+                leftIcon={<Undo2 className="w-3.5 h-3.5" />}
+                onClick={() => onUndoVulnAction(asset.id, vuln.id)}
+              >
+                撤回处置状态
+              </AegisButton>
+              <AegisButton variant="default" size="table" onClick={onClose}>
+                关闭
+              </AegisButton>
+            </div>
+          )}
+        </div>
+      );
+  } else if (asset && weak && target?.kind === 'weak-pwd') {
+    const isResolved = weak.status === 'resolved';
+    const isRevealed = Boolean(revealedSecretIds[weak.id]);
+
+    unifiedExtraSection = (
+      <section className="rounded-xl border border-slate-200/85 dark:border-white/[0.08] bg-slate-50/80 dark:bg-white/[0.03] px-4 py-3.5 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-slate-900 dark:text-white font-display">
+            <KeyRound className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+            <span>命中弱口令凭证</span>
+          </div>
+          {isResolved && (
+            <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+              已验证关闭
+            </span>
+          )}
+        </div>
+
+        <dl className="grid grid-cols-1 sm:grid-cols-3 gap-x-5 gap-y-2 text-xs pt-2 border-t border-slate-200/75 dark:border-white/[0.07]">
+          <div className="min-w-0">
+            <dt className="text-[11px] text-slate-400 dark:text-slate-500">认证协议</dt>
+            <dd className="mt-0.5 font-mono font-medium text-slate-900 dark:text-white truncate">
+              {weak.protocol}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-[11px] text-slate-400 dark:text-slate-500">风险账号</dt>
+            <dd className="mt-0.5 font-mono font-semibold text-slate-900 dark:text-white truncate">
+              {weak.account}
+            </dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-[11px] text-slate-400 dark:text-slate-500">命中口令</dt>
+            <dd className="mt-0.5 inline-flex items-center gap-1.5 font-mono text-slate-900 dark:text-white">
+              <span>{isRevealed ? weak.rawSecret : weak.maskedSecret}</span>
+              <button
+                type="button"
+                onClick={() => onToggleRevealSecret(weak.id)}
+                aria-label={isRevealed ? '隐藏口令明文' : '查看口令明文'}
+                className="p-0.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+              >
+                {isRevealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              </button>
+            </dd>
+          </div>
+        </dl>
+      </section>
+    );
+
+    unifiedCustomFooter = (
+      <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+        <div className="flex flex-wrap gap-2">
+          <AegisButton variant="outline" size="table" onClick={() => onCreateAssetTicket(asset.id)}>
+            生成整机工单
+          </AegisButton>
+          <AegisButton variant="outline" size="table" onClick={() => onCreateRiskTicket(target)}>
+            生成单项工单
+          </AegisButton>
+        </div>
+
+        {!isResolved ? (
+          <div className="flex items-center justify-end gap-2 ml-auto">
+            <AegisButton
+              variant="outline"
+              size="table"
+              leftIcon={<FileDown className="w-3.5 h-3.5" />}
+              onClick={() => onExportWeakPwd(asset.id, weak.id)}
+            >
+              导出
+            </AegisButton>
+            <AegisButton
+              variant="primary"
+              size="table"
+              leftIcon={<ShieldCheck className="w-3.5 h-3.5" />}
+              onClick={() => onOpenVerifyModal(asset.id, weak.id, 'weak-password')}
+            >
+              验证
+            </AegisButton>
+          </div>
+        ) : (
+          <div className="flex items-center justify-end gap-2 ml-auto">
+            <AegisButton
+              variant="outline"
+              size="table"
+              leftIcon={<Undo2 className="w-3.5 h-3.5" />}
+              onClick={() => onUndoWeakPwd(asset.id, weak.id)}
+            >
+              撤回关闭状态
+            </AegisButton>
+            <AegisButton variant="default" size="table" onClick={onClose}>
+              关闭
+            </AegisButton>
+          </div>
         )}
       </div>
     );
+  }
 
-    drawerFooter = !isResolved ? (
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <AegisButton
-          variant={ruleType === '阻断' ? 'primary' : 'outline'}
-          size="table"
-          leftIcon={<ShieldBan className="w-3.5 h-3.5" />}
-          onClick={() => onDispatchVulnRule(asset.id, vuln.id, 'block')}
-        >
-          {ruleType === '阻断' ? '已启用阻断规则' : '下发阻断规则'}
-        </AegisButton>
-        <AegisButton
-          variant={ruleType === '告警' ? 'primary' : 'outline'}
-          size="table"
-          leftIcon={<BellRing className="w-3.5 h-3.5" />}
-          onClick={() => onDispatchVulnRule(asset.id, vuln.id, 'alert')}
-        >
-          {ruleType === '告警' ? '已启用告警规则' : '下发告警规则'}
-        </AegisButton>
-        <AegisButton
-          variant="primary"
-          size="table"
-          leftIcon={<ShieldCheck className="w-3.5 h-3.5" />}
-          onClick={() => onOpenVerifyModal(asset.id, vuln.id, 'vuln')}
-        >
-          验证
-        </AegisButton>
-      </div>
-    ) : (
-      <div className="flex items-center justify-end gap-2">
-        <AegisButton
-          variant="outline"
-          size="table"
-          leftIcon={<Undo2 className="w-3.5 h-3.5" />}
-          onClick={() => onUndoVulnAction(asset.id, vuln.id)}
-        >
-          撤回处置状态
-        </AegisButton>
-        <AegisButton variant="default" size="table" onClick={onClose}>
-          关闭
-        </AegisButton>
-      </div>
-    );
-  } else if (asset && port && target?.kind === 'port') {
+  // 2) 高危端口详情抽屉：与攻击面共用同一个 PortDetailDrawer 组件，仅底部操作栏差异化
+  const isPortDrawerOpen = Boolean(target?.kind === 'port' && asset && port);
+  let unifiedPortData: UnifiedPortDetailData | null = null;
+  let portDrawerFooter: React.ReactNode = null;
+
+  if (asset && port && target?.kind === 'port') {
     const portInfo = getPortMeta(port, asset);
     const isConverged = port.status === 'converged';
     const linkedSet = new Set(port.linkedVulnIds);
     const portVulns = sortVulns(asset.vulns.filter((v) => linkedSet.has(v.id)));
     const publicEndpoints = port.publicEndpoints ?? [];
 
-    const severityCounts = portVulns.reduce(
-      (acc, v) => {
-        if (v.severity === 'key-vuln') acc.critical += 1;
-        else if (v.severity === 'urgent' || v.severity === 'high') acc.high += 1;
-        else if (v.severity === 'medium') acc.medium += 1;
-        else acc.low += 1;
-        return acc;
-      },
-      { critical: 0, high: 0, medium: 0, low: 0 }
-    );
+    unifiedPortData = {
+      ip: asset.ip,
+      port: port.port,
+      service: portInfo.service,
+      protocol: portInfo.protocol,
+      version: portInfo.version,
+      hostname: asset.hostname,
+      businessUnit: asset.businessUnit,
+      owner: asset.owner,
+      highRiskPort: true,
+      exposed: publicEndpoints.length > 0,
+      exposureLabel: port.exposureLabel,
+      publicEndpoints,
+      agentInstalled: asset.agentInstalled,
+      agentVersion: asset.agentVersion,
+      isConverged,
+      convergenceMethod: port.convergenceMethod,
+      whitelistCidrs: port.whitelistCidrs,
+      reason: port.reason,
+      remediation: port.remediation,
+      vulns: portVulns.map((itemVuln) => {
+        const vStatus = getVulnStatusLabel(itemVuln.status);
+        return {
+          id: itemVuln.id,
+          cve: itemVuln.cve,
+          title: itemVuln.title,
+          severity: itemVuln.severity,
+          component: itemVuln.component,
+          ruleLabel: getVulnRuleLabel(itemVuln),
+          statusLabel: vStatus.label,
+          statusClassName: vStatus.className,
+          description: itemVuln.description,
+          remediation: itemVuln.remediation,
+        };
+      }),
+      inboundPeers: port.inboundTrafficPeers.map((peer) => ({
+        id: peer.id,
+        sourceIp: peer.sourceIp,
+        sourceLabel: peer.sourceLabel,
+        hits24h: peer.hits24h,
+        lastSeen: peer.lastSeen,
+      })),
+    };
 
-    drawerTitle = `${asset.ip}:${port.port} 高危端口详情`;
-    drawerSubtitle = `${portInfo.service} · ${portInfo.protocol} · ${port.portType} · ${asset.hostname}`;
-
-    drawerBody = (
-      <div className="space-y-6">
-        {/* 端口与暴露面基础信息 */}
-        <section className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/75 dark:border-white/[0.08]">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <Network className="w-3.5 h-3.5 text-violet-500" />
-              <span className="font-mono font-semibold text-slate-900 dark:text-white">
-                {asset.ip}:{port.port}
-              </span>
-              <button
-                type="button"
-                onClick={() => onCopyIp(asset.ip)}
-                title="复制资产 IP"
-                className="p-0.5 rounded text-slate-400 hover:text-violet-600 dark:hover:text-violet-300"
-              >
-                {copiedIp === asset.ip ? (
-                  <Check className="w-3 h-3 text-emerald-500" />
-                ) : (
-                  <Copy className="w-3 h-3" />
-                )}
-              </button>
-              <span className="text-slate-300 dark:text-slate-600">·</span>
-              <span className="text-slate-600 dark:text-slate-300">{port.portType}</span>
-            </div>
-            <span
-              className={`text-xs font-semibold ${
-                isConverged
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : publicEndpoints.length > 0
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : 'text-amber-600 dark:text-amber-400'
-              }`}
+    portDrawerFooter = (
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2">
+          <AegisButton variant="outline" size="table" onClick={() => onCreateAssetTicket(asset.id)}>
+            生成整机工单
+          </AegisButton>
+          <AegisButton variant="outline" size="table" onClick={() => onCreateRiskTicket(target)}>
+            生成单项工单
+          </AegisButton>
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {!isConverged ? (
+            <AegisButton
+              variant="primary"
+              size="table"
+              leftIcon={<ShieldBan className="w-3.5 h-3.5" />}
+              onClick={() => {
+                onClose();
+                onOpenMicroSegForSinglePort(asset.id, port.id);
+              }}
             >
-              {isConverged
-                ? `已收敛（${port.convergenceMethod === 'agent-microseg' ? 'Agent 微隔离' : '旁路策略'}）`
-                : publicEndpoints.length > 0
-                ? '互联网暴露'
-                : '无公网 · 横向风险'}
-            </span>
-          </div>
-
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
-            <div>
-              <dt className="text-[11px] text-slate-400 dark:text-slate-500">服务 / 协议 / 版本</dt>
-              <dd className="mt-0.5 font-mono text-slate-900 dark:text-white">
-                {portInfo.service} · {portInfo.protocol}
-                {portInfo.version && portInfo.version !== '—' ? ` · ${portInfo.version}` : ''}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[11px] text-slate-400 dark:text-slate-500">Agent 状态</dt>
-              <dd
-                className={`mt-0.5 font-medium ${
-                  asset.agentInstalled
-                    ? 'text-teal-700 dark:text-teal-300'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                {asset.agentInstalled ? `已在线（${asset.agentVersion ?? 'AegisAgent'}）` : '未安装 Agent'}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[11px] text-slate-400 dark:text-slate-500">主机名 / 业务域</dt>
-              <dd className="mt-0.5 text-slate-800 dark:text-slate-200">
-                {asset.hostname} · {asset.businessUnit}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[11px] text-slate-400 dark:text-slate-500">资产责任人</dt>
-              <dd className="mt-0.5 text-slate-800 dark:text-slate-200">{asset.owner}</dd>
-            </div>
-          </dl>
-
-          {/* 公网暴露入口明细 */}
-          {publicEndpoints.length > 0 && (
-            <div className="rounded-xl bg-rose-500/[0.05] dark:bg-rose-500/[0.08] border border-rose-200/80 dark:border-rose-500/25 p-3 space-y-2">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-rose-700 dark:text-rose-300">
-                  <Globe className="w-3.5 h-3.5 shrink-0" />
-                  <span>公网映射入口（{publicEndpoints.length} 条）</span>
-                </span>
-                <span className="text-[11px] text-rose-600/80 dark:text-rose-300/80">
-                  {port.exposureLabel}
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11.5px] text-slate-800 dark:text-slate-200">
-                {publicEndpoints.map((ep) => (
-                  <span key={ep} className="tabular-nums">
-                    {ep} → {asset.ip}:{port.port}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {isConverged && (
-            <div className="rounded-xl bg-emerald-500/[0.06] border border-emerald-200/80 dark:border-emerald-500/30 p-3 text-xs text-emerald-800 dark:text-emerald-200 space-y-1">
-              <p className="font-semibold">微隔离白名单策略已生效</p>
-              <p className="font-mono text-[11px] opacity-90">
-                放行源：{port.whitelistCidrs?.length ? port.whitelistCidrs.join('、') : '仅放行基线业务源'}；其余来源默认拦截。
-              </p>
-            </div>
-          )}
-        </section>
-
-        {/* 端口下所有关联漏洞详情 */}
-        <section className="space-y-3 pt-4 border-t border-slate-200/75 dark:border-white/[0.08]">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
-              <ShieldAlert className="w-3.5 h-3.5 text-rose-500" />
-              <span>该端口下全部关联漏洞（{portVulns.length}）</span>
-            </h3>
-            {portVulns.length > 0 && (
-              <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                关键 <strong className="text-rose-600 dark:text-rose-400">{severityCounts.critical}</strong> · 高{' '}
-                <strong className="text-amber-600 dark:text-amber-400">{severityCounts.high}</strong> · 中{' '}
-                <strong className="text-violet-600 dark:text-violet-300">{severityCounts.medium}</strong> · 低{' '}
-                <strong>{severityCounts.low}</strong>
-              </span>
-            )}
-          </div>
-
-          {portVulns.length === 0 ? (
-            <p className="text-xs text-slate-400 dark:text-slate-500 py-3">
-              该端口暂未检测到关联漏洞，建议按最小权限原则收敛访问暴露面。
-            </p>
+              收敛
+            </AegisButton>
           ) : (
-            <div className="divide-y divide-slate-200/75 dark:divide-white/[0.08] rounded-xl border border-slate-200/80 dark:border-white/[0.08] overflow-hidden">
-              {portVulns.map((itemVuln) => {
-                const vRule = getVulnRuleLabel(itemVuln);
-                const vStatus = getVulnStatusLabel(itemVuln.status);
-                return (
-                  <div
-                    key={itemVuln.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() =>
-                      onSelectTarget({
-                        kind: 'vuln',
-                        assetId: asset.id,
-                        vulnId: itemVuln.id,
-                      })
-                    }
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onSelectTarget({
-                          kind: 'vuln',
-                          assetId: asset.id,
-                          vulnId: itemVuln.id,
-                        });
-                      }
-                    }}
-                    className="p-3.5 bg-white/70 dark:bg-white/[0.02] hover:bg-slate-50/90 dark:hover:bg-white/[0.05] transition-colors cursor-pointer space-y-1.5"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <VulnLevelText level={itemVuln.severity} />
-                          <span className="font-semibold text-slate-900 dark:text-white leading-snug">
-                            {itemVuln.title}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                          <span>{itemVuln.cve}</span>
-                          <span>·</span>
-                          <span className="text-rose-600 dark:text-rose-400 font-semibold">
-                            CVSS {itemVuln.cvss.toFixed(1)}
-                          </span>
-                          {itemVuln.hasExp && (
-                            <>
-                              <span>·</span>
-                              <span className="text-rose-600 dark:text-rose-400 font-semibold">
-                                含 EXP
-                              </span>
-                            </>
-                          )}
-                          <span>·</span>
-                          <span>规则：{vRule}</span>
-                        </div>
-                      </div>
-                      <span className={`text-[11px] font-medium shrink-0 ${vStatus.className}`}>
-                        {vStatus.label}
-                      </span>
-                    </div>
-                    <p className="text-[11.5px] text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2">
-                      {itemVuln.description}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
+            <AegisButton variant="default" size="table" onClick={onClose}>
+              关闭
+            </AegisButton>
           )}
-        </section>
-
-        {/* Neo4j 入向访问基线 */}
-        {port.inboundTrafficPeers.length > 0 && (
-          <section className="space-y-2.5 pt-4 border-t border-slate-200/75 dark:border-white/[0.08]">
-            <h3 className="text-xs font-semibold text-slate-900 dark:text-white">
-              观测到的入向访问源（{port.inboundTrafficPeers.length}）
-            </h3>
-            <div className="divide-y divide-slate-200/70 dark:divide-white/[0.07] rounded-xl border border-slate-200/75 dark:border-white/[0.08] overflow-hidden">
-              {port.inboundTrafficPeers.map((peer) => (
-                <div
-                  key={peer.id}
-                  className="px-3 py-2.5 flex items-center justify-between gap-2 text-xs bg-slate-50/50 dark:bg-white/[0.015]"
-                >
-                  <div className="min-w-0">
-                    <p className="font-mono font-medium text-slate-800 dark:text-slate-100 truncate">
-                      {peer.sourceIp}{' '}
-                      <span className="font-sans text-slate-500 dark:text-slate-400 font-normal">
-                        · {peer.sourceLabel}
-                      </span>
-                    </p>
-                    <p className="text-[11px] text-slate-400 dark:text-slate-500">
-                      近24小时 {peer.hits24h.toLocaleString()} 次 · 最近活跃 {peer.lastSeen}
-                    </p>
-                  </div>
-                  <span
-                    className={`text-[11px] font-medium shrink-0 ${
-                      peer.recommendedAllow
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : 'text-rose-600 dark:text-rose-400'
-                    }`}
-                  >
-                    {peer.recommendedAllow ? '建议放行白名单' : '建议阻断'}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* 风险说明与收敛建议 */}
-        <section className="space-y-2 pt-4 border-t border-slate-200/75 dark:border-white/[0.08]">
-          <h3 className="text-xs font-semibold text-slate-900 dark:text-white">暴露原因与收敛建议</h3>
-          <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-            {port.reason}
-          </p>
-          <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-            建议：{port.remediation}
-          </p>
-        </section>
-      </div>
-    );
-
-    drawerFooter = (
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {asset.agentInstalled && (
-          <AegisButton
-            variant="outline"
-            size="table"
-            onClick={() => {
-              onClose();
-              onOpenMicroSegPolicies(asset.id);
-            }}
-          >
-            策略台账
-          </AegisButton>
-        )}
-        {!isConverged ? (
-          <AegisButton
-            variant="primary"
-            size="table"
-            leftIcon={<ShieldBan className="w-3.5 h-3.5" />}
-            onClick={() => {
-              onClose();
-              onOpenMicroSegForSinglePort(asset.id, port.id);
-            }}
-          >
-            微隔离收敛
-          </AegisButton>
-        ) : (
-          <AegisButton
-            variant="outline"
-            size="table"
-            leftIcon={<Undo2 className="w-3.5 h-3.5" />}
-            onClick={() => onReopenPort(asset.id, port.id)}
-          >
-            撤销收敛
-          </AegisButton>
-        )}
-      </div>
-    );
-  } else if (asset && weak && target?.kind === 'weak-pwd') {
-    const isResolved = weak.status === 'resolved';
-    const isRevealed = Boolean(revealedSecretIds[weak.id]);
-
-    drawerTitle = weak.title;
-    drawerSubtitle = `${asset.ip} · 账号 ${weak.account} (${weak.protocol}) · ${asset.hostname}`;
-
-    drawerBody = (
-      <div className="space-y-6">
-        {/* 凭证与资产基础信息 */}
-        <section className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/75 dark:border-white/[0.08]">
-            <div className="flex items-center gap-2 text-xs font-semibold text-amber-600 dark:text-amber-400">
-              <KeyRound className="w-3.5 h-3.5" />
-              <span>弱口令风险 · {weak.protocol}</span>
-            </div>
-            <span
-              className={`text-xs font-semibold ${
-                isResolved
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : weak.notified
-                  ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-rose-600 dark:text-rose-400'
-              }`}
-            >
-              {isResolved ? '已验证关闭' : weak.notified ? '已通知改密' : '待通知改密'}
-            </span>
-          </div>
-
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
-            <div>
-              <dt className="text-[11px] text-slate-400 dark:text-slate-500">所属资产 IP</dt>
-              <dd className="mt-0.5 flex items-center gap-1.5 font-mono font-medium text-slate-900 dark:text-white">
-                <Server className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <span>{asset.ip}</span>
-                <button
-                  type="button"
-                  onClick={() => onCopyIp(asset.ip)}
-                  title="复制资产 IP"
-                  className="p-0.5 rounded text-slate-400 hover:text-violet-600 dark:hover:text-violet-300"
-                >
-                  {copiedIp === asset.ip ? (
-                    <Check className="w-3 h-3 text-emerald-500" />
-                  ) : (
-                    <Copy className="w-3 h-3" />
-                  )}
-                </button>
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[11px] text-slate-400 dark:text-slate-500">认证协议</dt>
-              <dd className="mt-0.5 font-mono text-slate-900 dark:text-white">{weak.protocol}</dd>
-            </div>
-            <div>
-              <dt className="text-[11px] text-slate-400 dark:text-slate-500">风险账号</dt>
-              <dd className="mt-0.5 font-mono font-semibold text-slate-900 dark:text-white">
-                {weak.account}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[11px] text-slate-400 dark:text-slate-500">命中口令</dt>
-              <dd className="mt-0.5 inline-flex items-center gap-1.5 font-mono text-slate-900 dark:text-white">
-                <span>{isRevealed ? weak.rawSecret : weak.maskedSecret}</span>
-                <button
-                  type="button"
-                  onClick={() => onToggleRevealSecret(weak.id)}
-                  aria-label={isRevealed ? '隐藏口令明文' : '查看口令明文'}
-                  className="p-0.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                >
-                  {isRevealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                </button>
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[11px] text-slate-400 dark:text-slate-500">主机名 / 业务域</dt>
-              <dd className="mt-0.5 text-slate-800 dark:text-slate-200">
-                {asset.hostname} · {asset.businessUnit}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[11px] text-slate-400 dark:text-slate-500">责任人 / 发现时间</dt>
-              <dd className="mt-0.5 text-slate-800 dark:text-slate-200">
-                {asset.owner} · <span className="font-mono text-[11px] text-slate-500">{asset.discoveredAt}</span>
-              </dd>
-            </div>
-          </dl>
-        </section>
-
-        {/* 风险说明 */}
-        <section className="space-y-2 pt-4 border-t border-slate-200/75 dark:border-white/[0.08]">
-          <h3 className="text-xs font-semibold text-slate-900 dark:text-white">风险说明</h3>
-          <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-            {weak.description}
-          </p>
-        </section>
-
-        {/* 整改建议 */}
-        <section className="space-y-2 pt-4 border-t border-slate-200/75 dark:border-white/[0.08]">
-          <h3 className="text-xs font-semibold text-slate-900 dark:text-white">整改与加固建议</h3>
-          <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-            {weak.remediation}
-          </p>
-        </section>
-
-        {/* 最近审计日志 */}
-        {asset.logs.length > 0 && (
-          <section className="space-y-2.5 pt-4 border-t border-slate-200/75 dark:border-white/[0.08]">
-            <h3 className="text-xs font-semibold text-slate-900 dark:text-white">最近处置记录</h3>
-            <ul className="space-y-2">
-              {asset.logs.slice(0, 5).map((log) => (
-                <li
-                  key={log.id}
-                  className="flex items-start gap-2.5 text-[11.5px] text-slate-600 dark:text-slate-300"
-                >
-                  <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500 shrink-0 tabular-nums">
-                    {log.time}
-                  </span>
-                  <span className="leading-relaxed">
-                    <strong className="font-medium text-slate-800 dark:text-slate-100">
-                      {log.operator}
-                    </strong>{' '}
-                    {log.action}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-      </div>
-    );
-
-    drawerFooter = !isResolved ? (
-      <div className="flex items-center justify-end gap-2">
-        <AegisButton
-          variant={weak.notified ? 'outline' : 'primary'}
-          size="table"
-          leftIcon={<BellRing className="w-3.5 h-3.5" />}
-          onClick={() => onNotifyWeakPwd(asset.id, weak.id)}
-        >
-          {weak.notified ? '再次提醒' : '通知改密'}
-        </AegisButton>
-        <AegisButton
-          variant="primary"
-          size="table"
-          leftIcon={<ShieldCheck className="w-3.5 h-3.5" />}
-          onClick={() => onOpenVerifyModal(asset.id, weak.id, 'weak-password')}
-        >
-          验证
-        </AegisButton>
-      </div>
-    ) : (
-      <div className="flex items-center justify-end gap-2">
-        <AegisButton
-          variant="outline"
-          size="table"
-          leftIcon={<Undo2 className="w-3.5 h-3.5" />}
-          onClick={() => onUndoWeakPwd(asset.id, weak.id)}
-        >
-          撤回关闭状态
-        </AegisButton>
-        <AegisButton variant="default" size="table" onClick={onClose}>
-          关闭
-        </AegisButton>
+        </div>
       </div>
     );
   }
 
   return (
-    <AegisDrawer
-      open={isOpen}
-      onClose={onClose}
-      size="lg"
-      title={drawerTitle}
-      subtitle={drawerSubtitle}
-      footer={
-        target && asset && isOpen ? (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-2">
-              <AegisButton variant="outline" size="table" onClick={() => onCreateAssetTicket(asset.id)}>
-                生成整机工单
-              </AegisButton>
-              {(!vuln || vuln.severity === 'key-vuln') && (
-                <AegisButton variant="outline" size="table" onClick={() => onCreateRiskTicket(target)}>
-                  生成单项工单
-                </AegisButton>
-              )}
-            </div>
-            {drawerFooter}
-          </div>
-        ) : drawerFooter
-      }
-    >
-      {drawerBody}
-    </AegisDrawer>
+    <>
+      {/* 统一漏洞 / 弱口令详情抽屉（与漏洞列表复用同一组件，仅底部操作按场景差异化） */}
+      <VulnDetailDrawer
+        vuln={unifiedVulnRecord}
+        intelList={intelList}
+        onClose={onClose}
+        onNotify={onNotify}
+        onAddAttachments={onAddAttachments}
+        onRemoveAttachment={onRemoveAttachment}
+        topBanner={unifiedTopBanner}
+        extraSection={unifiedExtraSection}
+        customFooter={unifiedCustomFooter}
+        noRuleReason={unifiedNoRuleReason}
+      />
+
+      {/* 统一 IP+端口详情抽屉（与攻击面复用同一 PortDetailDrawer 组件） */}
+      <PortDetailDrawer
+        open={isPortDrawerOpen}
+        data={unifiedPortData}
+        onClose={onClose}
+        copiedIp={copiedIp}
+        onCopyIp={onCopyIp}
+        onSelectVuln={
+          asset && port
+            ? (selectedVuln) =>
+                onSelectTarget({
+                  kind: 'vuln',
+                  assetId: asset.id,
+                  vulnId: selectedVuln.id,
+                  fromPortId: port.id,
+                })
+            : undefined
+        }
+        footer={portDrawerFooter}
+      />
+    </>
   );
 }

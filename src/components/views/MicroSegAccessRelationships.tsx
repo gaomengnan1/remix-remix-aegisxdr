@@ -14,6 +14,7 @@ interface MicroSegAccessRelationshipsProps {
   viewMode?: '3d' | 'table';
   onViewModeChange?: (mode: '3d' | 'table') => void;
   showHeaderToolbar?: boolean;
+  fillHeight?: boolean;
 }
 
 interface AnchorPoint {
@@ -236,6 +237,7 @@ export function MicroSegAccessRelationships({
   viewMode: controlledViewMode,
   onViewModeChange,
   showHeaderToolbar = true,
+  fillHeight = false,
 }: MicroSegAccessRelationshipsProps) {
   const uid = useId().replace(/:/g, '');
   const prefersReducedMotion = Boolean(useReducedMotion());
@@ -404,10 +406,14 @@ export function MicroSegAccessRelationships({
   let visibleAnimatedCount = 0;
 
   return (
-    <div className="space-y-2.5" role="group" aria-label={`到 ${destination} 的访问关系`}>
+    <div
+      className={fillHeight ? 'flex flex-1 min-h-0 flex-col gap-2.5' : 'space-y-2.5'}
+      role="group"
+      aria-label={`到 ${destination} 的访问关系`}
+    >
       {/* 可选独立工具栏：2.5D 立体视图 / 表格视图 + 快捷筛选 */}
       {showHeaderToolbar && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200/90 bg-slate-100/75 p-0.5 dark:border-white/10 dark:bg-white/[0.04]">
             <button
               type="button"
@@ -467,7 +473,7 @@ export function MicroSegAccessRelationships({
 
       {/* 大规模源 IP 检索与基线分层筛选条（源 IP > 5 时展示，支持快速按 IP/节点搜索与分层批量勾选） */}
       {isManyPeers && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-2.5 py-1.5 dark:border-white/[0.08] dark:bg-white/[0.025]">
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/80 px-2.5 py-1.5 dark:border-white/[0.08] dark:bg-white/[0.025]">
           <div className="flex flex-wrap items-center gap-1 text-[11px]">
             {(
               [
@@ -537,7 +543,11 @@ export function MicroSegAccessRelationships({
 
       {/* 视图 A：高级 2.5D 立体空间拓扑图 */}
       {is3D ? (
-        <div className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-gradient-to-br from-slate-50 via-white to-violet-50/40 p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] dark:border-white/12 dark:from-[#070B16] dark:via-[#0D1426] dark:to-[#131B33] dark:shadow-none">
+        <div
+          className={`relative overflow-hidden rounded-2xl border border-slate-200/90 bg-gradient-to-br from-slate-50 via-white to-violet-50/40 p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] dark:border-white/12 dark:from-[#070B16] dark:via-[#0D1426] dark:to-[#131B33] dark:shadow-none ${
+            fillHeight ? 'flex flex-1 min-h-0 flex-col' : ''
+          }`}
+        >
           {/* 30° 等轴测空间网格背景 SVG */}
           <svg className="pointer-events-none absolute inset-0 size-full opacity-55 dark:opacity-35" aria-hidden="true">
             <defs>
@@ -561,7 +571,11 @@ export function MicroSegAccessRelationships({
 
           <div
             ref={stageRef}
-            className="relative grid min-h-[248px] items-center gap-5 sm:grid-cols-[minmax(0,1.45fr)_minmax(204px,0.88fr)] sm:gap-12"
+            className={`relative grid gap-5 sm:grid-cols-[minmax(0,1.45fr)_minmax(204px,0.88fr)] sm:gap-12 ${
+              fillHeight
+                ? 'flex-1 min-h-0 sm:grid-rows-[minmax(0,1fr)] items-stretch'
+                : 'min-h-[248px] items-center'
+            }`}
           >
             {/* SVG 多层光束导管 + 2.5D 玻璃防火墙隔离棱镜（随左侧滚动实时同步并裁剪） */}
             {geometry && geometry.target.x > 180 && (
@@ -776,12 +790,20 @@ export function MicroSegAccessRelationships({
             )}
 
             {/* 左侧：独立源 IP 节点清单（源 IP 较多时自动收紧行高并启用受控滚动视口） */}
-            <div className="relative z-10 min-w-0">
+            <div
+              className={
+                fillHeight
+                  ? 'relative z-10 flex h-full min-h-0 min-w-0 flex-col justify-center'
+                  : 'relative z-10 min-w-0'
+              }
+            >
               <div
                 ref={listRef}
                 onScroll={scheduleMeasure}
                 className={
-                  isManyPeers
+                  fillHeight
+                    ? 'min-h-0 overflow-y-auto workspace-scroll space-y-1.5 pr-1'
+                    : isManyPeers
                     ? 'max-h-[304px] overflow-y-auto workspace-scroll space-y-1.5 pr-1'
                     : 'space-y-2'
                 }
@@ -893,7 +915,7 @@ export function MicroSegAccessRelationships({
               <div
                 ref={defaultDenyAnchorRef}
                 aria-label="默认 all 黑名单兜底规则（不可删除）"
-                className="mt-2 flex items-start gap-2.5 rounded-xl border border-rose-200/90 bg-rose-50/70 px-3 py-2.5 dark:border-rose-500/30 dark:bg-rose-500/[0.08]"
+                className="shrink-0 mt-2 flex items-start gap-2.5 rounded-xl border border-rose-200/90 bg-rose-50/70 px-3 py-2.5 dark:border-rose-500/30 dark:bg-rose-500/[0.08]"
               >
                 <span
                   aria-hidden="true"
@@ -925,7 +947,7 @@ export function MicroSegAccessRelationships({
             {/* 右侧：2.5D 等轴测目标资产空间平台 */}
             <div
               ref={targetAnchorRef}
-              className="relative z-10 flex flex-col items-center justify-center rounded-2xl border border-slate-200/85 bg-white/90 px-4 py-4 text-center shadow-[0_14px_36px_-16px_rgba(15,23,42,0.2)] backdrop-blur-md dark:border-white/12 dark:bg-slate-900/90"
+              className="relative z-10 self-center flex flex-col items-center justify-center rounded-2xl border border-slate-200/85 bg-white/90 px-4 py-4 text-center shadow-[0_14px_36px_-16px_rgba(15,23,42,0.2)] backdrop-blur-md dark:border-white/12 dark:bg-slate-900/90"
             >
               <TargetServerIsoDiorama
                 shielded={selectedCount > 0 || peers.length === 0}
@@ -962,7 +984,11 @@ export function MicroSegAccessRelationships({
         </div>
       ) : (
         /* 视图 B：高密度交互式表格视图（吸顶表头 + 受控滚动，从容承载数十上百个独立源 IP） */
-        <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white dark:border-white/10 dark:bg-white/[0.02]">
+        <div
+          className={`overflow-hidden rounded-2xl border border-slate-200/90 bg-white dark:border-white/10 dark:bg-white/[0.02] ${
+            fillHeight ? 'flex flex-1 min-h-0 flex-col' : ''
+          }`}
+        >
           {peers.length === 0 ? (
             <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
               暂无观测到的入站来源 IP，可直接下发兜底拒绝策略或前往策略列表手动添加白名单。
@@ -982,7 +1008,13 @@ export function MicroSegAccessRelationships({
               </button>
             </div>
           ) : (
-            <div className="max-h-[308px] overflow-auto workspace-scroll">
+            <div
+              className={
+                fillHeight
+                  ? 'flex-1 min-h-0 overflow-auto workspace-scroll'
+                  : 'max-h-[308px] overflow-auto workspace-scroll'
+              }
+            >
               <table className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-xs">
                 <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-sm text-[11px] text-slate-500 dark:bg-slate-900/95 dark:text-slate-400">
                   <tr>

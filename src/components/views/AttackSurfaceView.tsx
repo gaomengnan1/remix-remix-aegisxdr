@@ -3,6 +3,7 @@ import {
   Check,
   CheckCircle2,
   ChevronRight,
+  ClipboardPlus,
   Copy,
   Globe,
   Network,
@@ -10,9 +11,10 @@ import {
   Search,
   ShieldAlert,
   ShieldBan,
-  Undo2,
+  ShieldCheck,
   X,
 } from 'lucide-react';
+import { useIncident } from '../../context/IncidentContext';
 import { isAgentInstalled } from '../../data/assetAccessGraph';
 import { AegisButton, AegisInput, AegisPagination, AegisSelect } from '../ui';
 import { PageHeader } from '../common/SecurityPrimitives';
@@ -45,7 +47,7 @@ type SortOption = 'vuln-count' | 'key-vuln' | 'exposed' | 'port';
 const SORT_OPTIONS = [
   { value: 'vuln-count', label: '按漏洞数量优先' },
   { value: 'key-vuln', label: '按关键漏洞优先' },
-  { value: 'exposed', label: '按公网暴露优先' },
+  { value: 'exposed', label: '按互联网暴露优先' },
   { value: 'port', label: '按端口号升序' },
 ];
 
@@ -56,7 +58,7 @@ const AGENT_FILTER_OPTIONS = [
 ];
 
 const FOCUS_FILTER_LABEL: Record<Exclude<SurfaceFocusFilter, 'all'>, string> = {
-  exposed: '仅看公网暴露',
+  exposed: '仅看互联网暴露',
   'high-port': '仅看高危端口',
   'key-vuln': '仅看含关键漏洞',
   'weak-pwd': '仅看含弱口令',
@@ -135,6 +137,7 @@ function buildSeedPolicies(items: AttackSurfaceItem[]): MicroSegPolicy[] {
 
 export function AttackSurfaceView() {
   const { pushToast } = useAegisToast();
+  const { createAttackSurfaceIncident, setSelectedTicketId } = useIncident();
   const [items, setItems] = useState<AttackSurfaceItem[]>(() => buildInitialAttackSurfaceItems());
   const [policies, setPolicies] = useState<MicroSegPolicy[]>(() =>
     buildSeedPolicies(buildInitialAttackSurfaceItems())
@@ -284,27 +287,27 @@ export function AttackSurfaceView() {
     });
 
     return [...matched].sort((a, b) => {
-      const aVulns = a.vulns.length;
-      const bVulns = b.vulns.length;
+      const aTotal = a.vulns.length + a.weakPasswords.length;
+      const bTotal = b.vulns.length + b.weakPasswords.length;
       const aKey = getKeyVulnCount(a);
       const bKey = getKeyVulnCount(b);
 
       if (sortBy === 'key-vuln') {
         if (bKey !== aKey) return bKey - aKey;
-        if (bVulns !== aVulns) return bVulns - aVulns;
+        if (bTotal !== aTotal) return bTotal - aTotal;
         return b.weakPasswords.length - a.weakPasswords.length;
       }
       if (sortBy === 'exposed') {
         const expDiff = (b.exposed ? 1 : 0) - (a.exposed ? 1 : 0);
         if (expDiff !== 0) return expDiff;
-        if (bVulns !== aVulns) return bVulns - aVulns;
+        if (bTotal !== aTotal) return bTotal - aTotal;
         return bKey - aKey;
       }
       if (sortBy === 'port') {
         return a.port - b.port;
       }
-      // 默认排序：漏洞数量最多在前，漏洞数量相同则关键漏洞数量多的在前
-      if (bVulns !== aVulns) return bVulns - aVulns;
+      // 默认排序：漏洞总数最多在前，相同则关键漏洞数量多的在前
+      if (bTotal !== aTotal) return bTotal - aTotal;
       if (bKey !== aKey) return bKey - aKey;
       if (b.weakPasswords.length !== a.weakPasswords.length) {
         return b.weakPasswords.length - a.weakPasswords.length;
@@ -355,27 +358,11 @@ export function AttackSurfaceView() {
     }, 1500);
   };
 
-  // --- 微隔离收敛与策略台账（与两高一弱专项治理保持完全一致） ---
+  // --- 微隔离收敛（与两高一弱专项治理保持完全一致） ---
   const openMicroSegForItem = (item: AttackSurfaceItem) => {
     setMicroSegState({
       open: true,
       itemId: item.id,
-    });
-  };
-
-  const openMicroSegPoliciesForItem = (item: AttackSurfaceItem) => {
-    if (!isAgentInstalled(item.agentStatus)) {
-      pushToast({
-        tone: 'warning',
-        title: '未安装 Agent 暂不支持查看策略台账',
-        description: '可先通过「微隔离收敛」引导安装 Agent，或使用旁路策略进行收敛。',
-      });
-      return;
-    }
-    setMicroSegState({
-      open: true,
-      itemId: item.id,
-      startView: 'policies',
     });
   };
 
@@ -535,30 +522,39 @@ export function AttackSurfaceView() {
     };
   };
 
-  const handleReopenConverge = (targetItem: AttackSurfaceItem) => {
-    setItems((prev) =>
-      prev.map((item) =>
-        item.id === targetItem.id
-          ? {
-              ...item,
-              status: 'pending',
-              convergenceMethod: undefined,
-              convergedAt: undefined,
-              whitelistCidrs: undefined,
-              deployedRuleCount: undefined,
-              vulns: item.vulns.map((v) =>
-                v.lifecycleState === '暴露面已收敛'
-                  ? { ...v, lifecycleState: v.ruleLabel === '暂无规则' ? '未处置' : '已下发规则' }
-                  : v
-              ),
-            }
-          : item
-      )
-    );
+  const handleCreateTicket = (item: AttackSurfaceItem) => {
+    const { ticket, isNew, addedItems } = createAttackSurfaceIncident({
+      assetIp: item.ip,
+      hostname: item.hostname,
+      businessUnit: item.businessUnit,
+      owner: item.owner,
+      sourceModule: '攻击面',
+      priority: item.exposed || getKeyVulnCount(item) > 0 ? 'critical' : 'high',
+      port: {
+        id: item.id,
+        port: item.port,
+        protocol: item.protocol,
+        service: item.service,
+        version: item.version !== '—' ? item.version : undefined,
+        fingerprint: item.service,
+        portType: item.highRiskPort ? '高危端口' : '常规端口',
+        exposureLabel: item.exposed ? item.exposureLabel : '',
+        liveness: 'unknown',
+        linkedVulnCves: item.vulns.map((v) => v.cve),
+        reason: item.reason,
+        remediation: item.remediation,
+        status: item.status === 'converged' ? 'converged' : 'open',
+      },
+    });
+    setSelectedTicketId(ticket.id);
     pushToast({
-      tone: 'info',
-      title: `已撤销 ${targetItem.ip}:${targetItem.port} 收敛状态`,
-      description: '该攻击面端口已恢复至「待收敛」列表继续监控。',
+      tone: 'success',
+      title: isNew
+        ? '已生成攻击面工单'
+        : addedItems > 0
+        ? `已同步补录 ${addedItems} 项关联风险`
+        : '该端口已有未完成工单',
+      description: `${ticket.id} · ${item.ip}:${item.port}（负责人：${item.owner}）`,
     });
   };
 
@@ -803,9 +799,10 @@ export function AttackSurfaceView() {
                 <div className="divide-y divide-slate-200/70 dark:divide-white/[0.07] border-b border-slate-200/70 dark:border-white/[0.06]">
                   {pagedItems.map((item) => {
               const isConverged = item.status === 'converged';
-              const keyVulnCount = getKeyVulnCount(item);
               const vulnCount = item.vulns.length;
+              const keyVulnCount = getKeyVulnCount(item);
               const weakCount = item.weakPasswords.length;
+              const totalCount = vulnCount + weakCount;
               const installed = isAgentInstalled(item.agentStatus);
 
               return (
@@ -824,10 +821,11 @@ export function AttackSurfaceView() {
                     isConverged ? 'bg-slate-50/35 dark:bg-white/[0.01]' : ''
                   }`}
                 >
-                  {/* 左区：核心标识 IP:Port + 单一主状态 + 干净无框元数据 */}
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-                      <span className="inline-flex items-center gap-1 font-mono text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white tabular-nums group-hover:text-violet-700 dark:group-hover:text-violet-300 transition-colors">
+                  {/* 左区：统一 2 行结构（已收敛不展示 Agent 与白名单第三行） */}
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    {/* 第一行：IP:Port + 互联网暴露 / 已收敛 + Agent 状态（未收敛时展示） */}
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                      <span className="inline-flex items-center gap-1 font-mono text-[14px] font-semibold tracking-tight text-slate-900 dark:text-white tabular-nums group-hover:text-violet-700 dark:group-hover:text-violet-300 transition-colors">
                         <span>
                           {item.ip}:{item.port}
                         </span>
@@ -841,188 +839,146 @@ export function AttackSurfaceView() {
                           className="p-0.5 rounded text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 transition-colors"
                         >
                           {copiedIp === item.ip ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-500" />
+                            <Check className="w-3 h-3 text-emerald-500" />
                           ) : (
-                            <Copy className="w-3.5 h-3.5" />
+                            <Copy className="w-3 h-3" />
                           )}
                         </button>
                       </span>
 
                       {isConverged ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/12 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
-                          <CheckCircle2 className="w-3 h-3 shrink-0" />
-                          <span>
-                            已收敛 · {item.convergenceMethod === 'bypass-policy' ? '旁路策略' : 'Agent 微隔离'}
+                        <>
+                          <span className="text-slate-300 dark:text-slate-600">·</span>
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              已收敛（
+                              {item.convergenceMethod === 'bypass-policy' ? '旁路策略' : 'Agent 微隔离'}）
+                            </span>
                           </span>
-                        </span>
-                      ) : item.exposed ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/10 text-[11px] font-medium text-rose-700 dark:text-rose-300">
-                          <Globe className="w-3 h-3 shrink-0" />
-                          <span>{item.exposureLabel}</span>
-                        </span>
+                        </>
                       ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/[0.07] text-[11px] font-medium text-slate-600 dark:text-slate-300">
-                          {item.exposureLabel}
-                        </span>
-                      )}
+                        <>
+                          {item.exposed && (
+                            <>
+                              <span className="text-slate-300 dark:text-slate-600">·</span>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-200/90 dark:border-white/[0.1] bg-white dark:bg-slate-900/70 text-[11px] font-medium text-rose-600 dark:text-rose-400 whitespace-nowrap">
+                                <Globe className="w-3 h-3 shrink-0" />
+                                <span>互联网暴露</span>
+                                {item.publicEndpoints.length > 1 && (
+                                  <span className="font-mono text-[10px] opacity-80">
+                                    ×{item.publicEndpoints.length}
+                                  </span>
+                                )}
+                              </span>
+                            </>
+                          )}
 
+                          <span className="text-slate-300 dark:text-slate-600">·</span>
+
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-medium whitespace-nowrap ${
+                              installed
+                                ? 'bg-emerald-500/[0.07] border-emerald-200/80 dark:border-emerald-500/25 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-slate-100/90 dark:bg-white/[0.05] border-slate-200/90 dark:border-white/[0.1] text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            {installed ? (
+                              <ShieldCheck className="w-3 h-3 shrink-0" />
+                            ) : (
+                              <span className="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500 shrink-0" />
+                            )}
+                            <span>{installed ? '已安装 Agent' : '未安装 Agent'}</span>
+                          </span>
+                        </>
+                      )}
+                    </div>
+
+                    {/* 第二行：服务/版本 · [高危端口] · 协议 · 漏洞总数（含关键漏洞/弱口令） · 负责人 */}
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+                      <span className="font-medium text-slate-700 dark:text-slate-200">
+                        {item.version && item.version !== '—' && item.version !== item.service
+                          ? item.version.toLowerCase().includes(item.service.toLowerCase())
+                            ? item.version
+                            : `${item.service} ${item.version}`
+                          : item.service}
+                      </span>
                       {item.highRiskPort && (
-                        <span className="text-[11.5px] font-medium text-rose-600 dark:text-rose-400">
-                          高危端口
+                        <span className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded bg-amber-500/[0.08] dark:bg-amber-400/[0.1] text-amber-700 dark:text-amber-300 text-[11px] font-medium whitespace-nowrap">
+                          <span className="w-1 h-1 rounded-full bg-amber-500 shrink-0" />
+                          <span>高危端口</span>
                         </span>
                       )}
-                    </div>
-
-                    {/* 次级信息：纯文本 · 分隔 */}
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      <span className="font-mono font-medium text-slate-700 dark:text-slate-200">
-                        {item.service}
-                      </span>
                       <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-                      <span className="truncate max-w-[170px]" title={item.hostname}>
-                        {item.hostname}
-                      </span>
+                      <span className="font-mono text-[11.5px]">协议：{item.protocol}</span>
+                      {totalCount > 0 && (
+                        <>
+                          <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
+                          <span className="inline-flex items-center gap-1 tabular-nums whitespace-nowrap">
+                            <ShieldAlert className="w-3.5 h-3.5 text-rose-500/85 shrink-0" />
+                            <span className="font-medium text-slate-700 dark:text-slate-200">
+                              {totalCount} 个漏洞
+                            </span>
+                            {(keyVulnCount > 0 || weakCount > 0) && (
+                              <span className="text-[11.5px] text-slate-400 dark:text-slate-500">
+                                （
+                                {keyVulnCount > 0 && (
+                                  <span className="text-rose-600 dark:text-rose-400 font-medium">
+                                    关键漏洞 {keyVulnCount}
+                                  </span>
+                                )}
+                                {keyVulnCount > 0 && weakCount > 0 && (
+                                  <span className="mx-1 text-slate-300 dark:text-slate-600">·</span>
+                                )}
+                                {weakCount > 0 && (
+                                  <span className="text-amber-600 dark:text-amber-400 font-medium">
+                                    弱口令 {weakCount}
+                                  </span>
+                                )}
+                                ）
+                              </span>
+                            )}
+                          </span>
+                        </>
+                      )}
                       <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-                      <span>{item.owner}</span>
-                      <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                            item.agentStatus === '在线'
-                              ? 'bg-emerald-500'
-                              : item.agentStatus === '离线'
-                              ? 'bg-amber-500'
-                              : 'bg-slate-300 dark:bg-slate-600'
-                          }`}
-                        />
-                        <span>
-                          {item.agentStatus === '在线'
-                            ? 'Agent 在线'
-                            : item.agentStatus === '离线'
-                            ? 'Agent 离线'
-                            : '未装 Agent'}
-                        </span>
-                      </span>
-                    </div>
-
-                    {isConverged && (
-                      <p className="text-[11.5px] text-emerald-700/90 dark:text-emerald-300/85 truncate">
-                        放行白名单：
-                        {item.whitelistCidrs?.length
-                          ? item.whitelistCidrs.slice(0, 3).join('、')
-                          : '仅基线业务源'}
-                        {item.convergedAt ? ` · 收敛于 ${item.convergedAt}` : ''}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* 中区：突出对齐的核心风险指标（漏洞 / 关键漏洞 / 弱口令） */}
-                  <div className="grid grid-cols-3 divide-x divide-slate-200/80 dark:divide-white/[0.08] rounded-xl bg-slate-50/80 dark:bg-white/[0.025] border border-slate-200/70 dark:border-white/[0.06] py-1.5 shrink-0 w-full sm:w-[276px]">
-                    <div className="px-3 text-center">
-                      <div
-                        className={`font-mono text-base font-semibold leading-tight tabular-nums ${
-                          vulnCount > 0
-                            ? 'text-slate-900 dark:text-white'
-                            : 'text-slate-300 dark:text-slate-600'
-                        }`}
-                      >
-                        {vulnCount}
-                      </div>
-                      <div className="mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
-                        漏洞
-                      </div>
-                    </div>
-
-                    <div className="px-3 text-center">
-                      <div
-                        className={`font-mono text-base font-semibold leading-tight tabular-nums ${
-                          keyVulnCount > 0
-                            ? 'text-rose-600 dark:text-rose-400'
-                            : 'text-slate-300 dark:text-slate-600'
-                        }`}
-                      >
-                        {keyVulnCount}
-                      </div>
-                      <div
-                        className={`mt-0.5 text-[10.5px] ${
-                          keyVulnCount > 0
-                            ? 'text-rose-600/85 dark:text-rose-400/85 font-medium'
-                            : 'text-slate-400 dark:text-slate-500'
-                        }`}
-                      >
-                        关键漏洞
-                      </div>
-                    </div>
-
-                    <div className="px-3 text-center">
-                      <div
-                        className={`font-mono text-base font-semibold leading-tight tabular-nums ${
-                          weakCount > 0
-                            ? 'text-amber-600 dark:text-amber-400'
-                            : 'text-slate-300 dark:text-slate-600'
-                        }`}
-                      >
-                        {weakCount}
-                      </div>
-                      <div
-                        className={`mt-0.5 text-[10.5px] ${
-                          weakCount > 0
-                            ? 'text-amber-600/90 dark:text-amber-400/90 font-medium'
-                            : 'text-slate-400 dark:text-slate-500'
-                        }`}
-                      >
-                        弱口令
-                      </div>
+                      <span>负责人：{item.owner}</span>
                     </div>
                   </div>
 
-                  {/* 右区：与两高一弱完全一致的微隔离收敛操作 */}
+                  {/* 右区：待收敛（收敛 + 生成工单 + 详情）；已收敛（生成工单 + 详情） */}
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="flex items-center justify-end gap-2 shrink-0 lg:w-[216px]"
+                    className="flex flex-wrap items-center justify-end gap-2 shrink-0 self-start lg:self-center"
                   >
-                    {!isConverged ? (
-                      <>
-                        <AegisButton
-                          variant="primary"
-                          size="table"
-                          leftIcon={<ShieldBan className="w-3.5 h-3.5" />}
-                          onClick={() => openMicroSegForItem(item)}
-                        >
-                          微隔离收敛
-                        </AegisButton>
-                        <button
-                          type="button"
-                          onClick={() => setDetailItemId(item.id)}
-                          className="inline-flex items-center gap-0.5 h-[30px] px-2 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-500/8 transition-colors whitespace-nowrap"
-                        >
-                          <span>详情</span>
-                          <ChevronRight className="w-3.5 h-3.5" />
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <AegisButton
-                          variant="outline"
-                          size="table"
-                          onClick={() =>
-                            installed
-                              ? openMicroSegPoliciesForItem(item)
-                              : openMicroSegForItem(item)
-                          }
-                        >
-                          {installed ? '策略台账' : '调整策略'}
-                        </AegisButton>
-                        <AegisButton
-                          variant="ghost"
-                          size="table"
-                          leftIcon={<Undo2 className="w-3.5 h-3.5" />}
-                          onClick={() => handleReopenConverge(item)}
-                        >
-                          撤销
-                        </AegisButton>
-                      </>
+                    {!isConverged && (
+                      <AegisButton
+                        variant="primary"
+                        size="table"
+                        leftIcon={<ShieldBan className="w-3.5 h-3.5" />}
+                        onClick={() => openMicroSegForItem(item)}
+                      >
+                        收敛
+                      </AegisButton>
                     )}
+
+                    <AegisButton
+                      variant="outline"
+                      size="table"
+                      leftIcon={<ClipboardPlus className="w-3.5 h-3.5" />}
+                      onClick={() => handleCreateTicket(item)}
+                    >
+                      生成工单
+                    </AegisButton>
+
+                    <button
+                      type="button"
+                      onClick={() => setDetailItemId(item.id)}
+                      className="inline-flex items-center gap-0.5 h-[30px] px-2 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-500/8 transition-colors whitespace-nowrap"
+                    >
+                      <span>详情</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
               );
@@ -1057,8 +1013,7 @@ export function AttackSurfaceView() {
         copiedIp={copiedIp}
         onCopyIp={handleCopyIp}
         onOpenMicroSeg={(item) => openMicroSegForItem(item)}
-        onOpenMicroSegPolicies={(item) => openMicroSegPoliciesForItem(item)}
-        onReopenConverge={(item) => handleReopenConverge(item)}
+        onCreateTicket={handleCreateTicket}
       />
 
       {/* 与两高一弱专项治理完全一致的微隔离收敛抽屉（同时支持已装 Agent 与未装 Agent 安装引导/旁路收敛） */}

@@ -44,6 +44,8 @@ export interface IpVulnRisk {
   linkedPort?: number;
   description: string;
   remediation: string;
+  pocId?: string;
+  hasRuleCapability?: boolean;
   ruleAction?: RuleMode;
   ruleType?: VulnRuleType;
   ticketCreated?: boolean;
@@ -298,6 +300,8 @@ const INITIAL_IP_ASSETS: IpRiskAsset[] = [
         linkedPort: 6379,
         description: 'Lua 引擎暴露 package 全局库，攻击者可通过 EVAL 脚本执行宿主机任意命令。',
         remediation: '优先下发检测/阻断规则并升级至 Redis >= 7.0.15，同时收敛 6379 暴露面',
+        pocId: 'POC-2022-0543',
+        hasRuleCapability: true,
         lifecycleState: '未处置',
         status: 'open',
       },
@@ -312,6 +316,8 @@ const INITIAL_IP_ASSETS: IpRiskAsset[] = [
         linkedPort: 6379,
         description: '特制 Lua 脚本调用 bit 库参数可导致栈溢出并触发任意指令执行。',
         remediation: '下发 Lua 命令入向阻断策略并排期升级至 Redis 7.2.6+',
+        pocId: 'POC-2024-31449',
+        hasRuleCapability: true,
         ruleAction: 'block',
         ruleType: '阻断',
         lifecycleState: '已下发规则',
@@ -328,6 +334,8 @@ const INITIAL_IP_ASSETS: IpRiskAsset[] = [
         linkedPort: 6379,
         description: '执行特制 HINCRBYFLOAT 参数可触发堆内存越界写入与权限提升风险。',
         remediation: '升级 Redis 至 >= 6.2.12 并禁用公网映射入口',
+        pocId: 'POC-2023-28856',
+        hasRuleCapability: true,
         ruleAction: 'alert',
         ruleType: '告警',
         lifecycleState: '已下发规则',
@@ -518,7 +526,9 @@ const INITIAL_IP_ASSETS: IpRiskAsset[] = [
         component: 'Windows Server 2019',
         linkedPort: 3389,
         description: 'RDL 服务在解码许可请求数据包时存在缓冲区溢出，可无需认证远程代码执行。',
-        remediation: '立即安装微软安全更新补丁，并在边缘防火墙拦截外部 3389 入向流量',
+        remediation: '当前暂无可用 POC 与防护规则，建议提交厂商反馈并尽快安装微软安全更新补丁',
+        pocId: undefined,
+        hasRuleCapability: false,
         lifecycleState: '未处置',
         status: 'open',
       },
@@ -533,6 +543,8 @@ const INITIAL_IP_ASSETS: IpRiskAsset[] = [
         linkedPort: 445,
         description: '处理特制压缩 SMBv3 数据包时发生内存越界写入，可致蠕虫级远程代码执行。',
         remediation: '立即收敛 445 暴露面并安装 KB4551762 累计更新',
+        pocId: 'POC-2020-0796',
+        hasRuleCapability: true,
         ruleAction: 'block',
         ruleType: '阻断',
         lifecycleState: '已下发规则',
@@ -663,7 +675,9 @@ const INITIAL_IP_ASSETS: IpRiskAsset[] = [
         component: 'Docker Engine 20.10.9',
         linkedPort: 2375,
         description: 'runc 启动容器时未关闭宿主机文件描述符，恶意镜像可读写宿主机根目录。',
-        remediation: '升级 runc >= 1.1.12，同时通过微隔离阻断外部对构建节点的入向访问',
+        remediation: '升级 runc >= 1.1.12，当前规则库暂无匹配检测规则，可向厂商反馈补充',
+        pocId: 'POC-2024-21626',
+        hasRuleCapability: false,
         lifecycleState: '未处置',
         status: 'open',
       },
@@ -746,6 +760,8 @@ const INITIAL_IP_ASSETS: IpRiskAsset[] = [
         linkedPort: 9200,
         description: '老旧日志集群依赖的 Log4j2 组件未打补丁，外部恶意请求可触发远程加载执行。',
         remediation: '升级集群至 Elasticsearch >= 7.17.16 并下发边界 IPS 阻断规则',
+        pocId: 'POC-2021-44228',
+        hasRuleCapability: true,
         ruleAction: 'alert',
         ruleType: '告警',
         lifecycleState: '已下发规则',
@@ -1148,13 +1164,23 @@ function buildScaleIpAssets(base: IpRiskAsset[], extraCount = 233): IpRiskAsset[
       const sev1: VulnLevel =
         isDirectPublic && profile.severity === 'high' ? 'urgent' : profile.severity;
       const isKeyVulnFixed = sev1 === 'key-vuln' && idx % 9 === 0;
+      // 后端默认自动匹配下发规则（约 82% 已下发，仅少数暂无规则，并细分为：可下发 / 有POC无规则 / 无POC无规则）
+      const keyBucket1 = seq % 16;
+      const pocId1 =
+        sev1 === 'key-vuln'
+          ? keyBucket1 === 15
+            ? undefined
+            : `POC-${profile.cve.replace('CVE-', '')}`
+          : undefined;
+      const hasRuleCap1 =
+        sev1 === 'key-vuln' ? keyBucket1 !== 14 && keyBucket1 !== 15 : undefined;
       const seedRule1: RuleMode | undefined =
-        sev1 === 'key-vuln' && !isKeyVulnFixed
-          ? seq % 5 === 0
+        sev1 === 'key-vuln' && !isKeyVulnFixed && pocId1 && hasRuleCap1
+          ? keyBucket1 === 13
+            ? undefined
+            : keyBucket1 % 3 === 0
             ? 'block'
-            : seq % 5 === 2
-            ? 'alert'
-            : undefined
+            : 'alert'
           : undefined;
       vulns.push({
         id: vId1,
@@ -1167,6 +1193,8 @@ function buildScaleIpAssets(base: IpRiskAsset[], extraCount = 233): IpRiskAsset[
         linkedPort: profile.port,
         description: `${profile.service} 当前版本存在已知安全缺陷，建议联动阻断并利用微隔离收敛端口暴露面。`,
         remediation: `收敛 :${profile.port} 暴露面并升级 ${profile.service.split(' ')[0]} 至最新安全基线版本`,
+        pocId: pocId1,
+        hasRuleCapability: hasRuleCap1,
         ruleAction: seedRule1,
         ruleType: seedRule1 === 'block' ? '阻断' : seedRule1 === 'alert' ? '告警' : undefined,
         lifecycleState: isKeyVulnFixed
@@ -1263,13 +1291,16 @@ function buildScaleIpAssets(base: IpRiskAsset[], extraCount = 233): IpRiskAsset[
       if (hasVuln) {
         const auxVulnId = `v-gen-${seq}-aux`;
         auxVulnIds.push(auxVulnId);
+        const auxBucket = (seq + 3) % 15;
+        const auxPocId = auxPort === 22 && auxBucket !== 14 ? 'POC-2024-6387' : undefined;
+        const auxHasRuleCap = auxPort === 22 ? auxBucket !== 13 && auxBucket !== 14 : undefined;
         const auxSeedRule: RuleMode | undefined =
-          !isConvergedAsset && auxPort === 22
-            ? (seq + 1) % 4 === 0
+          !isConvergedAsset && auxPort === 22 && auxPocId && auxHasRuleCap
+            ? auxBucket === 12
+              ? undefined
+              : auxBucket % 3 === 0
               ? 'block'
-              : (seq + 1) % 4 === 2
-              ? 'alert'
-              : undefined
+              : 'alert'
             : undefined;
         vulns.push(
           auxPort === 22
@@ -1285,6 +1316,8 @@ function buildScaleIpAssets(base: IpRiskAsset[], extraCount = 233): IpRiskAsset[
                 description:
                   'sshd 信号处理器存在条件竞争漏洞；虽无公网直连入口，但在同机跳板或内网横向可达情况下仍可触发远程代码执行。',
                 remediation: '升级 OpenSSH 至安全版本，并通过微隔离限制仅运维堡垒机访问 :22',
+                pocId: auxPocId,
+                hasRuleCapability: auxHasRuleCap,
                 ruleAction: auxSeedRule,
                 ruleType:
                   auxSeedRule === 'block' ? '阻断' : auxSeedRule === 'alert' ? '告警' : undefined,

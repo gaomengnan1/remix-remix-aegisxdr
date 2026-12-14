@@ -699,12 +699,26 @@ function ConvergenceWorkflow({
             </header>
 
             {/* 左侧抽屉内容区 */}
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain workspace-scroll p-5 text-[13px]">
-              <div className={isAgentOnboarding ? 'mx-auto w-full max-w-[960px] space-y-4' : 'space-y-4'}>
+            <div
+              className={`flex-1 min-h-0 flex flex-col p-4 text-[13px] ${
+                isAgentOnboarding || showInstall
+                  ? 'overflow-y-auto overscroll-contain workspace-scroll'
+                  : 'overflow-hidden'
+              }`}
+            >
+              <div
+                className={
+                  isAgentOnboarding
+                    ? 'mx-auto w-full max-w-[960px] space-y-4'
+                    : showInstall
+                    ? 'space-y-3.5'
+                    : 'flex flex-1 min-h-0 flex-col gap-3'
+                }
+              >
               {/* 1. Agent 状态检测与收敛模式选择 */}
               <section
                 aria-label="Agent 状态与收敛方式"
-                className="space-y-3 rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3.5 dark:border-white/10 dark:bg-white/[0.025]"
+                className="shrink-0 space-y-2.5 rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3 dark:border-white/10 dark:bg-white/[0.025]"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2.5">
@@ -775,7 +789,7 @@ function ConvergenceWorkflow({
                         setShowInstall(true);
                       }
                     }}
-                    className={`group flex items-start gap-2.5 rounded-xl border p-3 text-left transition-all ${
+                    className={`group flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition-all ${
                       method === 'agent-microseg'
                         ? 'border-violet-500 bg-white ring-1 ring-violet-500/30 shadow-xs dark:border-violet-400 dark:bg-slate-900/95'
                         : agentAvailable
@@ -833,7 +847,7 @@ function ConvergenceWorkflow({
                       setSelectedMethod('bypass-policy');
                       setShowInstall(false);
                     }}
-                    className={`group flex items-start gap-2.5 rounded-xl border p-3 text-left transition-all ${
+                    className={`group flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition-all ${
                       method === 'bypass-policy'
                         ? 'border-violet-500 bg-white ring-1 ring-violet-500/30 shadow-xs dark:border-violet-400 dark:bg-slate-900/95'
                         : 'border-slate-200/90 bg-white/75 hover:border-violet-300 dark:border-white/10 dark:bg-white/[0.03] dark:hover:border-white/25'
@@ -933,7 +947,7 @@ function ConvergenceWorkflow({
                 )}
               </AnimatePresence>
 
-              {/* 3. 访问关系区（仅在 Agent 已安装或已切换旁路策略后显示） */}
+              {/* 3. 访问关系区（仅在 Agent 已安装或已切换旁路策略后显示，自适应撑满剩余抽屉高度） */}
               {!isAgentOnboarding && (
               <motion.section
                 initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
@@ -943,9 +957,9 @@ function ConvergenceWorkflow({
                   delay: prefersReducedMotion ? 0 : 0.14,
                   ease: [0.22, 1, 0.36, 1],
                 }}
-                className="space-y-3"
+                className={showInstall ? 'space-y-3' : 'flex flex-1 min-h-0 flex-col gap-2.5'}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="shrink-0 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                     <h3 className="text-sm font-semibold text-slate-900 dark:text-white">访问关系</h3>
                     <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
@@ -1001,7 +1015,7 @@ function ConvergenceWorkflow({
 
                 {/* 多端口快速聚焦导航 */}
                 {ports.length > 1 && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 dark:border-white/10 dark:bg-white/[0.02]">
+                  <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 dark:border-white/10 dark:bg-white/[0.02]">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="mr-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
                         端口聚焦：
@@ -1051,7 +1065,15 @@ function ConvergenceWorkflow({
                 )}
 
                 {/* 全量端口分区列表 */}
-                <div className="space-y-4">
+                <div
+                  className={
+                    showInstall
+                      ? 'space-y-4'
+                      : ports.length === 1
+                      ? 'flex flex-1 min-h-0 flex-col'
+                      : 'flex-1 min-h-0 overflow-y-auto overscroll-contain workspace-scroll space-y-3 pr-0.5'
+                  }
+                >
                   {ports.map(({ asset, port }) => {
                     const isFocused = safeFocusedPortId === port.id;
                     const isCollapsed = Boolean(collapsedPortIds[port.id]);
@@ -1063,6 +1085,7 @@ function ConvergenceWorkflow({
                       (rule) => rule.assetId === asset.assetId && rule.portId === port.id
                     ).length;
                     const blockedInPort = Math.max(0, port.peers.length - portSelectedIds.length);
+                    const fillSinglePort = !showInstall && ports.length === 1 && !isCollapsed;
 
                     return (
                       <section
@@ -1073,6 +1096,8 @@ function ConvergenceWorkflow({
                         onClick={() => setFocusedPortId(port.id)}
                         aria-label={`${asset.ip}:${port.port} 端口访问关系区域`}
                         className={`scroll-mt-3 rounded-2xl border transition-all duration-200 ${
+                          fillSinglePort ? 'flex flex-1 min-h-0 flex-col overflow-hidden' : ''
+                        } ${
                           isFocused && ports.length > 1
                             ? 'border-violet-400/90 bg-white shadow-[0_10px_28px_-14px_rgba(124,58,237,0.3)] ring-1 ring-violet-500/20 dark:border-violet-400/60 dark:bg-slate-900/90'
                             : 'border-slate-200/90 bg-white/85 dark:border-white/10 dark:bg-white/[0.02]'
@@ -1080,7 +1105,7 @@ function ConvergenceWorkflow({
                       >
                         {/* 端口分区页眉 */}
                         <div
-                          className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 ${
+                          className={`shrink-0 flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 ${
                             isCollapsed ? '' : 'border-b border-slate-200/80 dark:border-white/[0.08]'
                           } ${
                             isFocused && ports.length > 1
@@ -1192,7 +1217,7 @@ function ConvergenceWorkflow({
                         </div>
 
                         {!isCollapsed && (
-                          <div className="p-3">
+                          <div className={fillSinglePort ? 'flex flex-1 min-h-0 flex-col p-3' : 'p-3'}>
                             <MicroSegAccessRelationships
                               peers={port.peers}
                               destination={`${asset.ip}:${port.port}`}
@@ -1202,6 +1227,7 @@ function ConvergenceWorkflow({
                               viewMode={accessViewMode}
                               onViewModeChange={setAccessViewMode}
                               showHeaderToolbar={false}
+                              fillHeight={fillSinglePort}
                               onToggle={(peerId, checked) =>
                                 setSelectedByPort((previous) => {
                                   const ids = previous[port.id] ?? [];
@@ -1229,7 +1255,7 @@ function ConvergenceWorkflow({
 
                 {/* 未选择执行方式提示 */}
                 {!method && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-200">
+                  <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-200">
                     <span>请先完成上方 Agent 安装上线，或选择「旁路策略」以激活白名单下发。</span>
                     <AegisButton
                       variant="outline"

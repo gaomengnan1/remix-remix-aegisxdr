@@ -1,17 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  Copy,
+  ArrowLeft,
+  ClipboardPlus,
   Eye,
   EyeOff,
-  Globe,
   KeyRound,
-  Network,
-  ShieldAlert,
   ShieldBan,
-  Undo2,
 } from 'lucide-react';
 import {
   getPortConvergeTarget,
@@ -19,8 +13,18 @@ import {
   type AgentInstallStatus,
 } from '../../data/assetAccessGraph';
 import { ATTACK_SURFACE_ROWS } from '../../data/workbenchData';
-import { VULN_LEVEL_META, VulnLevel, VulnLevelText } from '../common/SecurityPrimitives';
-import { AegisButton, AegisDrawer } from '../ui';
+import { useRiskDiscovery } from '../../context/RiskDiscoveryContext';
+import {
+  DeployedRuleAction,
+  PriorityLevel,
+  SeverityLevel,
+  VulnerabilityRecord,
+} from '../../types/aegis';
+import { VulnLevel } from '../common/SecurityPrimitives';
+import { useAegisToast } from '../aegis/AegisToast';
+import { AegisButton } from '../ui';
+import { PortDetailDrawer, type UnifiedPortDetailData } from './PortDetailDrawer';
+import { VulnDetailDrawer } from './VulnDetailDrawer';
 
 export interface AttackSurfaceVuln {
   id: string;
@@ -633,26 +637,34 @@ export function buildInitialAttackSurfaceItems(): AttackSurfaceItem[] {
   return [...pendingItems, ...PRE_CONVERGED_ITEMS];
 }
 
-function sortAttackSurfaceVulns(vulns: AttackSurfaceVuln[]): AttackSurfaceVuln[] {
-  return [...vulns].sort((a, b) => {
-    const expDiff = (b.hasExp ? 1 : 0) - (a.hasExp ? 1 : 0);
-    if (expDiff !== 0) return expDiff;
-    const levelDiff = VULN_LEVEL_META[b.severity].rank - VULN_LEVEL_META[a.severity].rank;
-    if (levelDiff !== 0) return levelDiff;
-    return b.cvss - a.cvss;
-  });
-}
-
 function getVulnLifecycleClass(state: AttackSurfaceVuln['lifecycleState']) {
   switch (state) {
     case '已修复':
-      return 'text-emerald-700 dark:text-emerald-300';
+      return 'text-emerald-600 dark:text-emerald-400';
     case '暴露面已收敛':
-      return 'text-violet-700 dark:text-violet-300';
+      return 'text-slate-600 dark:text-slate-300';
     case '已下发规则':
-      return 'text-sky-700 dark:text-sky-300';
+      return 'text-slate-600 dark:text-slate-300';
     default:
       return 'text-rose-600 dark:text-rose-400';
+  }
+}
+
+function mapLevelToSeverityPriority(level: VulnLevel): {
+  severity: SeverityLevel;
+  priority: PriorityLevel;
+} {
+  switch (level) {
+    case 'key-vuln':
+      return { severity: 'critical', priority: 'urgent' };
+    case 'urgent':
+      return { severity: 'critical', priority: 'high' };
+    case 'high':
+      return { severity: 'high', priority: 'high' };
+    case 'medium':
+      return { severity: 'medium', priority: 'track' };
+    default:
+      return { severity: 'low', priority: 'track' };
   }
 }
 
@@ -662,8 +674,7 @@ interface AttackSurfaceDetailDrawerProps {
   copiedIp: string | null;
   onCopyIp: (ip: string) => void;
   onOpenMicroSeg: (item: AttackSurfaceItem) => void;
-  onOpenMicroSegPolicies: (item: AttackSurfaceItem) => void;
-  onReopenConverge: (item: AttackSurfaceItem) => void;
+  onCreateTicket?: (item: AttackSurfaceItem) => void;
 }
 
 export function AttackSurfaceDetailDrawer({
@@ -672,439 +683,334 @@ export function AttackSurfaceDetailDrawer({
   copiedIp,
   onCopyIp,
   onOpenMicroSeg,
-  onOpenMicroSegPolicies,
-  onReopenConverge,
+  onCreateTicket,
 }: AttackSurfaceDetailDrawerProps) {
-  const [expandedVulnId, setExpandedVulnId] = useState<string | null>(null);
+  const { intelList, vulnRecords } = useRiskDiscovery();
+  const { pushToast } = useAegisToast();
+  const [drilldown, setDrilldown] = useState<
+    | { kind: 'vuln'; vulnId: string }
+    | { kind: 'weak-pwd'; weakId: string }
+    | null
+  >(null);
   const [revealedWeakIds, setRevealedWeakIds] = useState<Record<string, boolean>>({});
 
-  if (!item) {
-    return (
-      <AegisDrawer open={false} onClose={onClose} title="攻击面端口详情" size="lg">
-        {null}
-      </AegisDrawer>
-    );
-  }
+  useEffect(() => {
+    setDrilldown(null);
+  }, [item?.id]);
 
-  const isConverged = item.status === 'converged';
-  const sortedVulns = sortAttackSurfaceVulns(item.vulns);
-  const severityCounts = sortedVulns.reduce(
-    (acc, v) => {
-      if (v.severity === 'key-vuln') acc.critical += 1;
-      else if (v.severity === 'urgent' || v.severity === 'high') acc.high += 1;
-      else if (v.severity === 'medium') acc.medium += 1;
-      else acc.low += 1;
-      return acc;
-    },
-    { critical: 0, high: 0, medium: 0, low: 0 }
-  );
+  const handleCloseAll = () => {
+    setDrilldown(null);
+    onClose();
+  };
 
-  const agentInstalled = item.agentStatus === '在线' || item.agentStatus === '离线';
+  const agentInstalled = item
+    ? item.agentStatus === '在线' || item.agentStatus === '离线'
+    : false;
+  const isConverged = item?.status === 'converged';
+
+  const unifiedPortData = useMemo<UnifiedPortDetailData | null>(() => {
+    if (!item) return null;
+    return {
+      ip: item.ip,
+      port: item.port,
+      service: item.service,
+      protocol: item.protocol,
+      version: item.version,
+      hostname: item.hostname,
+      businessUnit: item.businessUnit,
+      owner: item.owner,
+      lastSeen: item.lastSeen,
+      highRiskPort: item.highRiskPort,
+      exposed: item.exposed,
+      exposureLabel: item.exposed ? item.exposureLabel : undefined,
+      publicEndpoints: item.publicEndpoints,
+      agentInstalled,
+      agentVersion: item.agentVersion,
+      isConverged: item.status === 'converged',
+      convergenceMethod: item.convergenceMethod,
+      convergedAt: item.convergedAt,
+      whitelistCidrs: item.whitelistCidrs,
+      deployedRuleCount: item.deployedRuleCount,
+      reason: item.reason,
+      remediation: item.remediation,
+      vulns: item.vulns.map((v) => {
+        const displayLifecycle =
+          item.status === 'converged' && v.lifecycleState !== '已修复'
+            ? '暴露面已收敛'
+            : v.lifecycleState;
+        return {
+          id: v.id,
+          cve: v.cve,
+          title: v.title,
+          severity: v.severity,
+          component: v.component,
+          ruleLabel: v.ruleLabel,
+          statusLabel: displayLifecycle,
+          statusClassName: getVulnLifecycleClass(displayLifecycle),
+          description: v.description,
+          remediation: v.remediation,
+        };
+      }),
+      weakPasswords: item.weakPasswords,
+      inboundPeers: item.inboundPeers.map((peer) => ({
+        id: peer.id,
+        sourceIp: peer.sourceIp,
+        sourceLabel: peer.sourceLabel,
+        hits24h: peer.hits24h,
+        lastSeen: peer.lastSeen,
+      })),
+    };
+  }, [item, agentInstalled]);
+
+  // 当用户在端口详情中点击关联漏洞或弱口令时，切换至与漏洞列表统一的 VulnDetailDrawer
+  const selectedVulnRecord = useMemo<VulnerabilityRecord | null>(() => {
+    if (!item || !drilldown) return null;
+
+    if (drilldown.kind === 'vuln') {
+      const v = item.vulns.find((x) => x.id === drilldown.vulnId);
+      if (!v) return null;
+      const targetCve = v.cve.trim().toUpperCase();
+      const matchedRecord =
+        vulnRecords.find(
+          (r) => r.assetIp === item.ip && r.cveId.trim().toUpperCase() === targetCve
+        ) ?? vulnRecords.find((r) => r.cveId.trim().toUpperCase() === targetCve);
+      const matchedIntel = intelList.find((x) => x.cveId.trim().toUpperCase() === targetCve);
+      const { severity, priority } = mapLevelToSeverityPriority(v.severity);
+      const deployedRuleAction: DeployedRuleAction | null =
+        v.ruleLabel === '阻断' ? 'BLOCK' : v.ruleLabel === '告警' ? 'ALERT' : null;
+
+      return {
+        id: matchedRecord?.id ?? `as-vuln-${item.id}-${v.id}`,
+        cveId: v.cve,
+        cnvdId: matchedRecord?.cnvdId,
+        cnnvdId: matchedRecord?.cnnvdId,
+        title: v.title,
+        severity,
+        cvss: matchedRecord?.cvss ?? v.cvss,
+        cvssVector: matchedRecord?.cvssVector ?? '',
+        status: v.lifecycleState === '已修复' ? 'fixed' : 'unfixed',
+        priority,
+        assetName: item.hostname,
+        assetIp: item.ip,
+        os: matchedRecord?.os ?? 'Linux',
+        ports: [String(item.port)],
+        protocol: item.protocol,
+        vulnType: matchedRecord?.vulnType,
+        tags: matchedRecord?.tags,
+        managed: agentInstalled,
+        businessUnit: item.businessUnit,
+        exposure: item.exposed ? '公网暴露' : '内网核心',
+        owner: item.owner,
+        slaRemainingHours: matchedRecord?.slaRemainingHours ?? 24,
+        discoveredAt: matchedRecord?.discoveredAt ?? item.lastSeen,
+        fixedAt: v.lifecycleState === '已修复' ? '已修复' : matchedRecord?.fixedAt,
+        cwe: matchedRecord?.cwe ?? 'CWE-000',
+        affectedPackage: v.component,
+        fixedVersion: matchedRecord?.fixedVersion ?? '建议升级至官方安全版本',
+        remediationCmd: matchedRecord?.remediationCmd ?? '',
+        mitigation: v.remediation || matchedRecord?.mitigation || matchedIntel?.remediation,
+        summary: v.description || matchedRecord?.summary || matchedIntel?.description || '',
+        attachments: matchedRecord?.attachments ?? [],
+        timeline: matchedRecord?.timeline ?? [],
+        deployedRuleAction,
+        ruleId: matchedRecord?.ruleId,
+        ruleName: matchedRecord?.ruleName ?? matchedIntel?.detectionRule,
+        ruleEngine: matchedRecord?.ruleEngine ?? 'Aegis 流量深度检测 / 虚拟补丁引擎',
+        exploitInWild: matchedRecord?.exploitInWild ?? (v.severity === 'key-vuln'),
+        hasPublicPoc: matchedRecord?.hasPublicPoc ?? v.hasExp,
+        sourceType: 'scan',
+        sourceLabel: '攻击面聚合 · 资产扫描',
+        sourceIntelId: matchedIntel?.id,
+      };
+    }
+
+    const weak = item.weakPasswords.find((x) => x.id === drilldown.weakId);
+    if (!weak) return null;
+    const protoSlug = weak.protocol.toUpperCase().replace(/[^A-Z0-9]/g, '') || 'AUTH';
+    const suffix = weak.id.replace(/[^0-9A-Za-z]/g, '').slice(-4).toUpperCase() || '0001';
+    return {
+      id: `as-weak-${item.id}-${weak.id}`,
+      cveId: `WEAK-${protoSlug}-${suffix}`,
+      title: weak.title,
+      severity: 'high',
+      cvss: 7.5,
+      cvssVector: '',
+      status: weak.status === 'resolved' ? 'fixed' : 'unfixed',
+      priority: 'high',
+      assetName: item.hostname,
+      assetIp: item.ip,
+      os: 'Linux',
+      ports: [String(item.port)],
+      protocol: weak.protocol,
+      vulnType: '弱口令',
+      tags: [weak.protocol, '弱口令治理'],
+      managed: agentInstalled,
+      businessUnit: item.businessUnit,
+      exposure: item.exposed ? '公网暴露' : '内网核心',
+      owner: item.owner,
+      slaRemainingHours: 48,
+      discoveredAt: item.lastSeen,
+      cwe: 'CWE-521',
+      affectedPackage: `${item.service} · 账号 ${weak.account}`,
+      fixedVersion: '强口令策略（≥12位含大小写/数字/符号）',
+      remediationCmd: '',
+      mitigation: weak.remediation,
+      summary: weak.description,
+      attachments: [],
+      timeline: [],
+      deployedRuleAction: null,
+      exploitInWild: false,
+      hasPublicPoc: false,
+      sourceType: 'scan',
+      sourceLabel: '攻击面聚合 · 弱口令巡检',
+    };
+  }, [item, drilldown, vulnRecords, intelList, agentInstalled]);
+
+  const activeWeakPwd =
+    item && drilldown?.kind === 'weak-pwd'
+      ? item.weakPasswords.find((w) => w.id === drilldown.weakId)
+      : undefined;
+
+  const portFooter = item ? (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      {onCreateTicket && (
+        <AegisButton
+          variant="outline"
+          size="table"
+          leftIcon={<ClipboardPlus className="w-3.5 h-3.5" />}
+          onClick={() => onCreateTicket(item)}
+        >
+          生成工单
+        </AegisButton>
+      )}
+      {!isConverged ? (
+        <AegisButton
+          variant="primary"
+          size="table"
+          leftIcon={<ShieldBan className="w-3.5 h-3.5" />}
+          onClick={() => {
+            handleCloseAll();
+            onOpenMicroSeg(item);
+          }}
+        >
+          收敛
+        </AegisButton>
+      ) : (
+        <AegisButton variant="default" size="table" onClick={handleCloseAll}>
+          关闭
+        </AegisButton>
+      )}
+    </div>
+  ) : null;
 
   return (
-    <AegisDrawer
-      open={Boolean(item)}
-      onClose={onClose}
-      title={`${item.ip}:${item.port} 攻击面端口详情`}
-      subtitle={`${item.service} · ${item.protocol} · ${item.portType} · ${item.hostname}`}
-      size="lg"
-      footer={
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          {agentInstalled && (
+    <>
+      {/* 统一 IP+端口详情抽屉（与两高一弱高危端口共用同一 PortDetailDrawer 组件） */}
+      <PortDetailDrawer
+        open={Boolean(item && !drilldown)}
+        data={unifiedPortData}
+        onClose={handleCloseAll}
+        copiedIp={copiedIp}
+        onCopyIp={onCopyIp}
+        onSelectVuln={(v) => setDrilldown({ kind: 'vuln', vulnId: v.id })}
+        onSelectWeakPwd={(w) => setDrilldown({ kind: 'weak-pwd', weakId: w.id })}
+        footer={portFooter}
+      />
+
+      {/* 统一漏洞 / 弱口令详情抽屉（与漏洞列表复用同一 VulnDetailDrawer 组件） */}
+      <VulnDetailDrawer
+        vuln={selectedVulnRecord}
+        intelList={intelList}
+        onClose={handleCloseAll}
+        onNotify={(tone, title, description) =>
+          pushToast({ tone: tone === 'error' ? 'warning' : tone, title, description })
+        }
+        topBanner={
+          item ? (
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setDrilldown(null)}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-violet-600 dark:text-violet-400 hover:text-violet-700 dark:hover:text-violet-300 transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  返回 {item.ip}:{item.port} 端口详情
+                </span>
+              </button>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                {drilldown?.kind === 'weak-pwd' ? '端口关联弱口令详情' : '端口关联漏洞详情'}
+              </span>
+            </div>
+          ) : undefined
+        }
+        extraSection={
+          activeWeakPwd ? (
+            <section className="rounded-xl border border-slate-200/85 dark:border-white/[0.08] bg-slate-50/80 dark:bg-white/[0.03] px-4 py-3.5 space-y-2.5">
+              <div className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-slate-900 dark:text-white font-display">
+                <KeyRound className="w-4 h-4 text-violet-600 dark:text-violet-400" />
+                <span>命中弱口令凭证</span>
+              </div>
+              <dl className="grid grid-cols-1 sm:grid-cols-3 gap-x-5 gap-y-2 text-xs pt-2 border-t border-slate-200/75 dark:border-white/[0.07]">
+                <div className="min-w-0">
+                  <dt className="text-[11px] text-slate-400 dark:text-slate-500">认证协议</dt>
+                  <dd className="mt-0.5 font-mono font-medium text-slate-900 dark:text-white truncate">
+                    {activeWeakPwd.protocol}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-[11px] text-slate-400 dark:text-slate-500">风险账号</dt>
+                  <dd className="mt-0.5 font-mono font-semibold text-slate-900 dark:text-white truncate">
+                    {activeWeakPwd.account}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-[11px] text-slate-400 dark:text-slate-500">命中口令</dt>
+                  <dd className="mt-0.5 inline-flex items-center gap-1.5 font-mono text-slate-900 dark:text-white">
+                    <span>
+                      {revealedWeakIds[activeWeakPwd.id]
+                        ? activeWeakPwd.rawSecret
+                        : activeWeakPwd.maskedSecret}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setRevealedWeakIds((prev) => ({
+                          ...prev,
+                          [activeWeakPwd.id]: !prev[activeWeakPwd.id],
+                        }))
+                      }
+                      aria-label={revealedWeakIds[activeWeakPwd.id] ? '隐藏口令明文' : '查看口令明文'}
+                      className="p-0.5 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      {revealedWeakIds[activeWeakPwd.id] ? (
+                        <EyeOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          ) : undefined
+        }
+        customFooter={
+          <div className="flex items-center justify-between gap-2 w-full">
             <AegisButton
               variant="outline"
               size="table"
-              onClick={() => {
-                onClose();
-                onOpenMicroSegPolicies(item);
-              }}
+              leftIcon={<ArrowLeft className="w-3.5 h-3.5" />}
+              onClick={() => setDrilldown(null)}
             >
-              策略台账
+              返回端口详情
             </AegisButton>
-          )}
-          {!isConverged ? (
-            <AegisButton
-              variant="primary"
-              size="table"
-              leftIcon={<ShieldBan className="w-3.5 h-3.5" />}
-              onClick={() => {
-                onClose();
-                onOpenMicroSeg(item);
-              }}
-            >
-              微隔离收敛
+            <AegisButton variant="default" size="table" onClick={handleCloseAll}>
+              关闭
             </AegisButton>
-          ) : (
-            <>
-              {!agentInstalled && (
-                <AegisButton
-                  variant="outline"
-                  size="table"
-                  onClick={() => {
-                    onClose();
-                    onOpenMicroSeg(item);
-                  }}
-                >
-                  调整收敛
-                </AegisButton>
-              )}
-              <AegisButton
-                variant="outline"
-                size="table"
-                leftIcon={<Undo2 className="w-3.5 h-3.5" />}
-                onClick={() => onReopenConverge(item)}
-              >
-                撤销收敛
-              </AegisButton>
-            </>
-          )}
-        </div>
-      }
-    >
-      <div className="space-y-6">
-        {/* 1. 端口与暴露面基础信息（样式对齐两高一弱高危端口详情） */}
-        <section className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/75 dark:border-white/[0.08]">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <Network className="w-3.5 h-3.5 text-violet-500" />
-              <span className="font-mono font-semibold text-slate-900 dark:text-white">
-                {item.ip}:{item.port}
-              </span>
-              <button
-                type="button"
-                onClick={() => onCopyIp(item.ip)}
-                title="复制资产 IP"
-                className="p-0.5 rounded text-slate-400 hover:text-violet-600 dark:hover:text-violet-300"
-              >
-                {copiedIp === item.ip ? (
-                  <Check className="w-3 h-3 text-emerald-500" />
-                ) : (
-                  <Copy className="w-3 h-3" />
-                )}
-              </button>
-              <span className="text-slate-300 dark:text-slate-600">·</span>
-              <span className="text-slate-600 dark:text-slate-300">{item.portType}</span>
-              {item.highRiskPort && (
-                <>
-                  <span className="text-slate-300 dark:text-slate-600">·</span>
-                  <span className="text-rose-600 dark:text-rose-400 font-medium">高危端口</span>
-                </>
-              )}
-            </div>
-            <span
-              className={`text-xs font-semibold ${
-                isConverged
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : item.exposed
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : 'text-amber-600 dark:text-amber-400'
-              }`}
-            >
-              {isConverged
-                ? `已收敛（${item.convergenceMethod === 'bypass-policy' ? '旁路策略' : 'Agent 微隔离'}）`
-                : item.exposureLabel}
-            </span>
           </div>
-
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-xs">
-            <div>
-              <dt className="text-[11px] text-slate-400 dark:text-slate-500">服务 / 协议 / 版本</dt>
-              <dd className="mt-0.5 font-mono text-slate-900 dark:text-white">
-                {item.service} · {item.protocol}
-                {item.version && item.version !== item.service ? ` · ${item.version}` : ''}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[11px] text-slate-400 dark:text-slate-500">Agent 状态</dt>
-              <dd
-                className={`mt-0.5 font-medium ${
-                  item.agentStatus === '在线'
-                    ? 'text-teal-700 dark:text-teal-300'
-                    : item.agentStatus === '离线'
-                    ? 'text-amber-600 dark:text-amber-400'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                {agentInstalled
-                  ? `${item.agentStatus}（${item.agentVersion ?? 'AegisAgent'}）`
-                  : '未安装 Agent'}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[11px] text-slate-400 dark:text-slate-500">主机名 / 业务域</dt>
-              <dd className="mt-0.5 text-slate-800 dark:text-slate-200">
-                {item.hostname} · {item.businessUnit}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[11px] text-slate-400 dark:text-slate-500">资产责任人 / 最近观测</dt>
-              <dd className="mt-0.5 text-slate-800 dark:text-slate-200">
-                {item.owner} · <span className="font-mono text-[11px] text-slate-500">{item.lastSeen}</span>
-              </dd>
-            </div>
-          </dl>
-
-          {/* 公网暴露入口明细 */}
-          {item.exposed && item.publicEndpoints.length > 0 && !isConverged && (
-            <div className="rounded-xl bg-rose-500/[0.05] dark:bg-rose-500/[0.08] border border-rose-200/80 dark:border-rose-500/25 p-3 space-y-2">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-rose-700 dark:text-rose-300">
-                  <Globe className="w-3.5 h-3.5 shrink-0" />
-                  <span>公网暴露入口（{item.publicEndpoints.length} 条）</span>
-                </span>
-                <span className="text-[11px] text-rose-600/80 dark:text-rose-300/80">
-                  {item.exposureLabel}
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11.5px] text-slate-800 dark:text-slate-200">
-                {item.publicEndpoints.map((ep) => (
-                  <span key={ep} className="tabular-nums">
-                    {ep} → {item.ip}:{item.port}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* 已收敛策略摘要卡片 */}
-          {isConverged && (
-            <div className="rounded-xl bg-emerald-500/[0.06] border border-emerald-200/80 dark:border-emerald-500/30 p-3 text-xs text-emerald-800 dark:text-emerald-200 space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-semibold">
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {item.convergenceMethod === 'bypass-policy'
-                      ? '旁路阻断与收敛策略已生效'
-                      : '微隔离白名单策略已生效'}
-                  </span>
-                </span>
-                {item.convergedAt && (
-                  <span className="font-mono text-[11px] opacity-80 tabular-nums">
-                    收敛于 {item.convergedAt}
-                  </span>
-                )}
-              </div>
-              <p className="font-mono text-[11px] opacity-90">
-                放行源：
-                {item.whitelistCidrs?.length
-                  ? item.whitelistCidrs.join('、')
-                  : '仅放行基线业务访问源'}
-                {item.deployedRuleCount ? `（共生效 ${item.deployedRuleCount} 条入站规则）` : ''}；其余来源默认拦截。
-              </p>
-            </div>
-          )}
-        </section>
-
-        {/* 2. 该端口下全部关联漏洞 */}
-        <section className="space-y-3 pt-4 border-t border-slate-200/75 dark:border-white/[0.08]">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
-              <ShieldAlert className="w-3.5 h-3.5 text-rose-500" />
-              <span>该端口下全部关联漏洞（{sortedVulns.length}）</span>
-            </h3>
-            {sortedVulns.length > 0 && (
-              <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                关键 <strong className="text-rose-600 dark:text-rose-400">{severityCounts.critical}</strong> · 高{' '}
-                <strong className="text-amber-600 dark:text-amber-400">{severityCounts.high}</strong> · 中{' '}
-                <strong className="text-violet-600 dark:text-violet-300">{severityCounts.medium}</strong> · 低{' '}
-                <strong>{severityCounts.low}</strong>
-              </span>
-            )}
-          </div>
-
-          {sortedVulns.length === 0 ? (
-            <p className="text-xs text-slate-400 dark:text-slate-500 py-2">
-              该端口暂未检测到关联漏洞，建议按最小权限原则持续收敛访问暴露面。
-            </p>
-          ) : (
-            <div className="divide-y divide-slate-200/75 dark:divide-white/[0.08] rounded-xl border border-slate-200/80 dark:border-white/[0.08] overflow-hidden">
-              {sortedVulns.map((v) => {
-                const isExpanded = expandedVulnId === v.id;
-                const displayLifecycle = isConverged && v.lifecycleState !== '已修复' ? '暴露面已收敛' : v.lifecycleState;
-                return (
-                  <div
-                    key={v.id}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => setExpandedVulnId(isExpanded ? null : v.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setExpandedVulnId(isExpanded ? null : v.id);
-                      }
-                    }}
-                    className="p-3.5 bg-white/70 dark:bg-white/[0.02] hover:bg-slate-50/90 dark:hover:bg-white/[0.05] transition-colors cursor-pointer space-y-1.5"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <VulnLevelText level={v.severity} />
-                          <span className="font-semibold text-slate-900 dark:text-white leading-snug">
-                            {v.title}
-                          </span>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                          <span>{v.cve}</span>
-                          <span>·</span>
-                          <span className="text-rose-600 dark:text-rose-400 font-semibold">
-                            CVSS {v.cvss.toFixed(1)}
-                          </span>
-                          {v.hasExp && (
-                            <>
-                              <span>·</span>
-                              <span className="text-rose-600 dark:text-rose-400 font-semibold">
-                                含 EXP
-                              </span>
-                            </>
-                          )}
-                          <span>·</span>
-                          <span>规则：{v.ruleLabel}</span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span className={`text-[11px] font-medium ${getVulnLifecycleClass(displayLifecycle)}`}>
-                          {displayLifecycle}
-                        </span>
-                        <ChevronDown
-                          className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
-                            isExpanded ? 'rotate-180' : ''
-                          }`}
-                        />
-                      </div>
-                    </div>
-                    <p
-                      className={`text-[11.5px] text-slate-500 dark:text-slate-400 leading-relaxed ${
-                        isExpanded ? '' : 'line-clamp-2'
-                      }`}
-                    >
-                      {v.description}
-                    </p>
-                    {isExpanded && (
-                      <div className="pt-2 mt-1.5 border-t border-slate-200/60 dark:border-white/[0.06] text-[11.5px] space-y-1">
-                        <p className="text-slate-500 dark:text-slate-400">
-                          <span className="font-medium text-slate-700 dark:text-slate-200">命中组件：</span>
-                          <span className="font-mono">{v.component}</span>
-                        </p>
-                        <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-                          <span className="font-medium text-slate-700 dark:text-slate-200">处置建议：</span>
-                          {v.remediation}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-
-        {/* 3. 该端口下关联弱口令 */}
-        {item.weakPasswords.length > 0 && (
-          <section className="space-y-3 pt-4 border-t border-slate-200/75 dark:border-white/[0.08]">
-            <h3 className="text-xs font-semibold text-slate-900 dark:text-white inline-flex items-center gap-1.5">
-              <KeyRound className="w-3.5 h-3.5 text-amber-500" />
-              <span>该端口下关联弱口令（{item.weakPasswords.length}）</span>
-            </h3>
-            <div className="divide-y divide-slate-200/75 dark:divide-white/[0.08] rounded-xl border border-slate-200/80 dark:border-white/[0.08] overflow-hidden">
-              {item.weakPasswords.map((weak) => {
-                const revealed = Boolean(revealedWeakIds[weak.id]);
-                return (
-                  <div
-                    key={weak.id}
-                    className="p-3.5 bg-amber-500/[0.03] dark:bg-amber-500/[0.05] space-y-1.5"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold text-slate-900 dark:text-white">{weak.title}</span>
-                      <span className="font-mono text-[11px] text-amber-700 dark:text-amber-300">
-                        {weak.protocol}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] font-mono text-slate-600 dark:text-slate-300">
-                      <span>
-                        账号 <strong className="text-slate-900 dark:text-white">{weak.account}</strong>
-                      </span>
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/90 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.08]">
-                        <span>{revealed ? weak.rawSecret : weak.maskedSecret}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setRevealedWeakIds((prev) => ({ ...prev, [weak.id]: !prev[weak.id] }))
-                          }
-                          aria-label={revealed ? '隐藏口令明文' : '查看口令明文'}
-                          className="p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                        >
-                          {revealed ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                        </button>
-                      </span>
-                    </div>
-                    <p className="text-[11.5px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                      {weak.description} 建议：{weak.remediation}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        {/* 4. 观测到的入向访问源 */}
-        {item.inboundPeers.length > 0 && (
-          <section className="space-y-2.5 pt-4 border-t border-slate-200/75 dark:border-white/[0.08]">
-            <h3 className="text-xs font-semibold text-slate-900 dark:text-white">
-              观测到的入向访问源（{item.inboundPeers.length}）
-            </h3>
-            <div className="divide-y divide-slate-200/70 dark:divide-white/[0.07] rounded-xl border border-slate-200/75 dark:border-white/[0.08] overflow-hidden">
-              {item.inboundPeers.map((peer) => {
-                const isAllowed = isConverged
-                  ? (item.whitelistCidrs ?? []).includes(peer.sourceIp)
-                  : peer.recommendedAllow;
-                return (
-                  <div
-                    key={peer.id}
-                    className="px-3 py-2.5 flex items-center justify-between gap-2 text-xs bg-slate-50/50 dark:bg-white/[0.015]"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-mono font-medium text-slate-800 dark:text-slate-100 truncate">
-                        {peer.sourceIp}{' '}
-                        <span className="font-sans text-slate-500 dark:text-slate-400 font-normal">
-                          · {peer.sourceLabel}
-                        </span>
-                      </p>
-                      <p className="text-[11px] text-slate-400 dark:text-slate-500">
-                        最近活跃 {peer.lastSeen}
-                      </p>
-                    </div>
-                    <span
-                      className={`text-[11px] font-medium shrink-0 ${
-                        isAllowed
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-rose-600 dark:text-rose-400'
-                      }`}
-                    >
-                      {isConverged
-                        ? isAllowed
-                          ? '已放行白名单'
-                          : '已默认拦截'
-                        : peer.recommendedAllow
-                        ? '建议放行白名单'
-                        : '建议阻断'}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        {/* 5. 暴露原因与收敛建议 */}
-        <section className="space-y-2 pt-4 border-t border-slate-200/75 dark:border-white/[0.08]">
-          <h3 className="text-xs font-semibold text-slate-900 dark:text-white">暴露原因与收敛建议</h3>
-          <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">{item.reason}</p>
-          <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-            建议：{item.remediation}
-          </p>
-        </section>
-      </div>
-    </AegisDrawer>
+        }
+      />
+    </>
   );
 }
