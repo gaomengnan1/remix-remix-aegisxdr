@@ -71,7 +71,7 @@ export default function App() {
 
 function AppShell() {
   const [, startNavTransition] = useTransition();
-  const [activePrimaryId, setActivePrimaryId] = useState<PrimaryMenuId>('assets');
+  const [activePrimaryId, setActivePrimaryId] = useState<PrimaryMenuId>('workbench');
   const [lastDrawerPrimaryId, setLastDrawerPrimaryId] = useState<PrimaryMenuId>('assets');
   const [secondarySelectionByPrimary, setSecondarySelectionByPrimary] = useState<
     Partial<Record<PrimaryMenuId, SecondaryMenuId>>
@@ -82,7 +82,7 @@ function AppShell() {
     objects: 'obj-asset-subnet',
     config: 'system-status',
   });
-  const [renderedPrimaryId, setRenderedPrimaryId] = useState<PrimaryMenuId>('assets');
+  const [renderedPrimaryId, setRenderedPrimaryId] = useState<PrimaryMenuId>('workbench');
   const [renderedSecondaryByPrimary, setRenderedSecondaryByPrimary] = useState<
     Partial<Record<PrimaryMenuId, SecondaryMenuId>>
   >({
@@ -415,7 +415,6 @@ function AppShell() {
                 isBlockLogsPage;
               const isFillHeightPage =
                 isViewportLockedPage ||
-                isWorkbenchPage ||
                 isIncidentPage ||
                 isAssetsLedgerPage ||
                 isNetworkTrafficPage ||
@@ -441,11 +440,11 @@ function AppShell() {
                                 isExposurePage ||
                                 isStrictLockedListPage
                               ? 'px-6 lg:px-10 pb-4 pt-[86px]'
-                              : isWorkbenchPage
-                                ? 'px-6 lg:px-10 pb-4 pt-[86px]'
-                                : 'px-6 lg:px-10 pb-5 pt-[86px]'
+                              : 'px-6 lg:px-10 pb-5 pt-[86px]'
                         }`
-                      : 'flex-1 min-h-0 overflow-y-auto workspace-scroll px-10 pb-10 pt-[90px]'
+                      : isWorkbenchPage
+                        ? 'flex-1 min-h-0 overflow-y-auto workspace-scroll flex flex-col px-6 lg:px-10 pb-5 pt-[86px]'
+                        : 'flex-1 min-h-0 overflow-y-auto workspace-scroll px-10 pb-10 pt-[90px]'
                   }
                 >
                   <div
@@ -457,7 +456,9 @@ function AppShell() {
                               ? 'overflow-hidden'
                               : 'lg:overflow-hidden'
                           }`
-                        : 'animate-page-settle w-full'
+                        : isWorkbenchPage
+                          ? 'animate-page-settle w-full flex-1 flex flex-col'
+                          : 'animate-page-settle w-full'
                     }
                   >
                     {renderPageContent()}

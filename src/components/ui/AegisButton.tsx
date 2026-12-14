@@ -52,23 +52,23 @@ const SIZE_CLASSES: Record<AegisButtonSize, string> = {
 
 const VARIANT_CLASSES: Record<AegisButtonVariant, string> = {
   primary:
-    'bg-gradient-to-b from-violet-500 via-violet-600 to-purple-700 hover:from-violet-500 hover:to-purple-600 text-white font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.34),0_6px_16px_-6px_rgba(124,58,237,0.5)] border border-violet-500/40',
+    'bg-gradient-to-b from-violet-500 to-violet-700 hover:from-violet-400 hover:to-violet-600 text-white font-medium border border-violet-500/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_4px_14px_-4px_rgba(124,58,237,0.48)]',
   aurora:
-    'bg-gradient-to-b from-violet-500 via-violet-600 to-purple-700 hover:from-violet-500 hover:to-purple-600 text-white font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.34),0_6px_16px_-6px_rgba(124,58,237,0.5)] border border-violet-500/40',
+    'bg-gradient-to-b from-violet-500 to-violet-700 hover:from-violet-400 hover:to-violet-600 text-white font-medium border border-violet-500/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_4px_14px_-4px_rgba(124,58,237,0.48)]',
   default:
-    'bg-white/90 dark:bg-white/[0.06] hover:bg-slate-50 dark:hover:bg-white/[0.11] text-slate-700 dark:text-slate-100 font-medium border border-slate-200/90 dark:border-white/12',
+    'bg-white/90 dark:bg-white/[0.06] hover:bg-slate-50 dark:hover:bg-white/[0.11] text-slate-700 dark:text-slate-100 font-medium border border-slate-200/90 dark:border-white/12 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-none',
   glass:
-    'bg-white/90 dark:bg-white/[0.06] hover:bg-slate-50 dark:hover:bg-white/[0.11] text-slate-700 dark:text-slate-100 font-medium border border-slate-200/90 dark:border-white/12',
+    'bg-white/75 dark:bg-white/[0.07] hover:bg-white dark:hover:bg-white/[0.12] backdrop-blur-xl text-slate-700 dark:text-slate-100 font-medium border border-white/90 dark:border-white/14 shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_4px_14px_-6px_rgba(15,23,42,0.1)] dark:shadow-none',
   subtle:
-    'bg-violet-500/12 dark:bg-violet-500/20 hover:bg-violet-500/20 dark:hover:bg-violet-500/30 text-violet-700 dark:text-violet-200 font-medium border border-violet-500/20 dark:border-violet-400/30',
+    'bg-violet-500/10 dark:bg-violet-500/20 hover:bg-violet-500/16 dark:hover:bg-violet-500/28 text-violet-700 dark:text-violet-200 font-medium border border-violet-500/20 dark:border-violet-400/25',
   outline:
-    'bg-transparent border border-slate-200 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:border-violet-400/70 dark:hover:border-violet-400/60 hover:text-violet-700 dark:hover:text-violet-300 hover:bg-violet-500/[0.05] font-medium',
+    'bg-transparent border border-slate-200/90 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:border-violet-400/70 dark:hover:border-violet-400/60 hover:text-violet-700 dark:hover:text-violet-300 hover:bg-violet-500/[0.04] font-medium',
   text:
-    'bg-transparent border border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-white/[0.08] font-medium',
+    'bg-transparent border border-transparent text-slate-600 dark:text-slate-300 hover:text-violet-700 dark:hover:text-white hover:bg-violet-500/[0.07] dark:hover:bg-white/[0.08] font-medium',
   ghost:
     'bg-transparent border border-transparent text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/80 dark:hover:bg-white/[0.08] font-medium',
   danger:
-    'bg-rose-600 hover:bg-rose-700 text-white font-medium border border-rose-500/40',
+    'bg-gradient-to-b from-rose-500 to-rose-600 hover:from-rose-400 hover:to-rose-500 text-white font-medium border border-rose-500/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_4px_12px_-4px_rgba(225,29,72,0.45)]',
 };
 
 export function AegisButton({
@@ -265,7 +265,7 @@ export function AegisSplitButton({
       <div
         className={`inline-flex h-8 items-center rounded-xl overflow-hidden border transition-opacity ${
           isPrimary
-            ? 'border-violet-500/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.34),0_6px_16px_-6px_rgba(124,58,237,0.48)]'
+            ? 'border-violet-500/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_4px_14px_-4px_rgba(124,58,237,0.48)]'
             : 'border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-slate-900/80'
         } ${disabled ? 'opacity-45 pointer-events-none' : ''}`}
       >
@@ -273,9 +273,9 @@ export function AegisSplitButton({
           type="button"
           disabled={disabled}
           onClick={onPrimaryClick}
-          className={`h-full inline-flex items-center gap-1.5 px-3 text-[13px] font-medium whitespace-nowrap transition-colors ${
+          className={`h-full inline-flex items-center gap-1.5 px-3 text-[13px] font-medium whitespace-nowrap transition-all ${
             isPrimary
-              ? 'bg-gradient-to-b from-violet-500 via-violet-600 to-purple-700 hover:from-violet-500 hover:to-purple-600 text-white'
+              ? 'bg-gradient-to-b from-violet-500 to-violet-700 hover:from-violet-400 hover:to-violet-600 text-white'
               : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.06]'
           }`}
         >
@@ -288,9 +288,9 @@ export function AegisSplitButton({
           aria-label="展开更多操作"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className={`h-full inline-flex items-center justify-center px-2 border-l transition-colors ${
+          className={`h-full inline-flex items-center justify-center px-2 border-l transition-all ${
             isPrimary
-              ? 'bg-violet-700 hover:bg-violet-800 border-white/20 text-white'
+              ? 'bg-gradient-to-b from-violet-500 to-violet-700 hover:from-violet-400 hover:to-violet-600 border-white/20 text-white'
               : 'border-slate-200/80 dark:border-slate-700/80 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/[0.06]'
           }`}
         >

@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
-  AlertCircle,
   AlertTriangle,
   BellRing,
   Check,
@@ -15,11 +14,10 @@ import {
   Database,
   Eye,
   FileDown,
-  FileWarning,
   Globe,
   KeyRound,
   Layers,
-  Link2,
+  ListChecks,
   Monitor,
   Play,
   ScanSearch,
@@ -29,7 +27,6 @@ import {
   ShieldBan,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
   Square,
   Telescope,
   UserCheck,
@@ -57,8 +54,6 @@ import {
   PolicyBlockLog,
   WEAK_PASSWORDS,
   WeakPasswordRow,
-  WORKBENCH_TAB_SERIES,
-  type WorkbenchTrafficRange,
 } from '../../data/workbenchData';
 import {
   ExploitAlertRecord,
@@ -70,7 +65,7 @@ import { PrimaryMenuId, SecondaryMenuId } from '../../types/navigation';
 import { requestThreatAlertFromBlock } from '../../utils/threatAlertIntent';
 import { useRiskDiscovery } from '../../context/RiskDiscoveryContext';
 import { ScanScheduleMode, ScanTabType, ScanTaskRecord } from '../../types/aegis';
-import { VulnLevel, VulnLevelText } from '../common/SecurityPrimitives';
+import { VulnLevel } from '../common/SecurityPrimitives';
 import {
   AegisButton,
   AegisDrawer,
@@ -110,26 +105,11 @@ import {
 import { SourceEgressAnalyzeModal } from './workbench/SourceEgressAnalyzeModal';
 import { VulnRuleDeployModal } from './workbench/VulnRuleDeployModal';
 import {
-  WorkbenchAnalyticsRail,
-  type RailBottomSpec,
-  type RailBreakdownItem,
-  type RailChartSpec,
-  type RailDistributionSegment,
-  type WorkbenchAnalyticsRailProps,
-} from './workbench/WorkbenchAnalyticsRail';
-import {
-  computeVisualBarWidths,
-  KpiProgressBar,
-  type KpiProgressSegment,
-} from './workbench/KpiProgressBar';
-import {
   AgentStatusCell,
   AssetEndpointCell,
   CveCodeCell,
   DiscoveryKindCell,
   ExposureBoundaryCell,
-  NotifyStatusCell,
-  PasswordStrengthMeter,
   RuleActionCell,
   VulnFixStatusCell,
   ThreatActionResultCell,
@@ -389,12 +369,7 @@ interface SpotlightModel {
 }
 
 function getInitialTablePageSize(): number {
-  if (typeof window === 'undefined') return 6;
-  const h = window.innerHeight;
-  if (h >= 980) return 6;
-  if (h >= 840) return 5;
-  if (h >= 730) return 4;
-  return 3;
+  return 4;
 }
 
 function parseDateTimeSafe(dateStr: string): number {
@@ -408,14 +383,14 @@ function calcDaysSince(dateStr: string): number {
   return Math.floor(diffMs / 86_400_000);
 }
 
-const HERO_GLASS_SHELL =
-  'relative overflow-hidden rounded-[22px] bg-white/66 dark:bg-slate-900/70 backdrop-blur-2xl backdrop-saturate-150 border border-white/95 dark:border-white/[0.12] ring-1 ring-slate-900/[0.04] dark:ring-white/[0.06] shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.95),inset_0_-1px_1px_rgba(148,163,184,0.14),0_18px_38px_-16px_rgba(15,23,42,0.13),0_6px_14px_-6px_rgba(124,58,237,0.08)] dark:shadow-[inset_0_1px_1px_rgba(255,255,255,0.12),inset_0_-1px_1px_rgba(0,0,0,0.45),0_20px_42px_-16px_rgba(0,0,0,0.72),0_6px_18px_-6px_rgba(124,58,237,0.18)]';
+const OVERVIEW_SHELL =
+  'relative overflow-hidden rounded-2xl bg-white/88 dark:bg-[#151C2C]/90 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_6px_24px_-12px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_12px_28px_-12px_rgba(0,0,0,0.55)]';
 
-const PANEL_GLASS_SHELL =
-  'relative overflow-hidden rounded-[22px] bg-white/75 dark:bg-[#172136]/80 backdrop-blur-2xl backdrop-saturate-150 border border-white/95 dark:border-white/[0.10] ring-1 ring-slate-900/[0.04] dark:ring-white/[0.05] shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.95),inset_0_-1px_1px_rgba(148,163,184,0.12),0_14px_30px_-16px_rgba(15,23,42,0.12),0_4px_12px_-4px_rgba(124,58,237,0.06)] dark:shadow-[inset_0_1px_1px_rgba(255,255,255,0.10),inset_0_-1px_1px_rgba(0,0,0,0.45),0_16px_34px_-14px_rgba(0,0,0,0.68)]';
+const FOCUS_TODO_SHELL =
+  'relative overflow-hidden rounded-2xl bg-white/95 dark:bg-[#171F30] border border-violet-300/80 dark:border-violet-400/30 ring-1 ring-violet-500/12 dark:ring-violet-400/15 shadow-[0_12px_32px_-14px_rgba(124,58,237,0.18),0_4px_14px_-6px_rgba(15,23,42,0.07)] dark:shadow-[0_16px_36px_-12px_rgba(0,0,0,0.65)]';
 
-const KPI_GLASS_TILE =
-  'min-w-0 overflow-hidden rounded-2xl bg-white/82 hover:bg-white/95 dark:bg-slate-950/50 dark:hover:bg-slate-900/78 backdrop-blur-xl border border-white/95 dark:border-white/[0.09] dark:hover:border-white/[0.16] ring-1 ring-slate-900/[0.04] dark:ring-white/[0.04] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.98),inset_0_-1px_0_rgba(148,163,184,0.10),0_8px_20px_-8px_rgba(15,23,42,0.09),0_2px_6px_-2px_rgba(15,23,42,0.04)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.09),inset_0_-1px_0_rgba(0,0,0,0.40),0_8px_20px_-8px_rgba(0,0,0,0.55)] hover:-translate-y-[1px] transition-all px-3 xl:px-3.5 py-2 xl:py-2.5';
+const QUEUE_PANEL_SHELL =
+  'relative overflow-hidden rounded-2xl bg-white/86 dark:bg-[#141A26]/88 backdrop-blur-xl border border-slate-200/80 dark:border-white/[0.08] shadow-[0_4px_18px_-8px_rgba(15,23,42,0.06)] dark:shadow-none';
 
 type ThreatStatusTone = 'pending' | 'done' | 'ignored';
 
@@ -587,42 +562,10 @@ export function WorkbenchView({
   const [riskFilter, setRiskFilter] = useState<RiskTierFilter>('all');
   const [quickFilterOnly, setQuickFilterOnly] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const [tablePageSize, setTablePageSize] = useState<number>(getInitialTablePageSize);
-  const tableSlotRef = useRef<HTMLDivElement>(null);
+  const [tablePageSize] = useState<number>(getInitialTablePageSize);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [copiedBlockIpKey, setCopiedBlockIpKey] = useState<string | null>(null);
   const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
-  const [analyticsRange, setAnalyticsRange] = useState<WorkbenchTrafficRange>('7d');
-
-  useEffect(() => {
-    const el = tableSlotRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-
-    const updateFitRows = (availableHeight: number) => {
-      if (availableHeight <= 0) return;
-      if (window.innerWidth < 1024) {
-        React.startTransition(() => {
-          setTablePageSize((prev) => (prev === 5 ? prev : 5));
-        });
-        return;
-      }
-      // 表头 40px + 外框上下边框 2px；单行 48px，策略阻断日志双行 64px
-      const rowHeight = activeQueue === 'policy-blocks' ? 64 : 48;
-      const fit = Math.max(2, Math.min(8, Math.floor((availableHeight - 42) / rowHeight)));
-      React.startTransition(() => {
-        setTablePageSize((prev) => (prev === fit ? prev : fit));
-      });
-    };
-
-    updateFitRows(el.clientHeight);
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        updateFitRows(entry.contentRect.height);
-      }
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [activeQueue]);
 
   const [handledWeak, setHandledWeak] = useState<string[]>([]);
   const [deployedVulnRules, setDeployedVulnRules] = useState<Record<string, 'alert' | 'reject'>>({});
@@ -1351,6 +1294,9 @@ export function WorkbenchView({
     icon: React.ComponentType<{ className?: string }>;
     quickFilterLabel: string;
   }[] = useMemo(() => {
+    const blockLogsOnly = POLICY_BLOCK_LOGS.filter((r) => r.action === '阻断');
+    const pendingVulns = openVulnAll.filter((r) => r.status === '未处置');
+
     const tiles: {
       id: QueueId;
       label: string;
@@ -1374,7 +1320,7 @@ export function WorkbenchView({
         label: '策略阻断日志',
         hint: '策略名称、阻断原因、攻击源 IP、受访目的、执行动作与触发时间',
         searchPlaceholder: '搜索策略 / IP / 原因...',
-        count: POLICY_BLOCK_LOGS.filter((r) => r.action === '阻断').length,
+        count: blockLogsOnly.length,
         icon: BellRing,
         quickFilterLabel: '仅看未加白',
       },
@@ -1396,7 +1342,7 @@ export function WorkbenchView({
         label: '关键漏洞',
         hint: 'CVE、漏洞名称、风险等级、风险状态、所属资产、组件与规则类型',
         searchPlaceholder: '搜索 CVE / 漏洞 / 组件 / IP...',
-        count: openVulnAll.filter((r) => r.status === '未处置').length,
+        count: pendingVulns.length,
         icon: ShieldAlert,
         quickFilterLabel: '仅看未处置',
       },
@@ -1433,7 +1379,7 @@ export function WorkbenchView({
     learningPhase,
     threatStats.pendingTotal,
     discoveryItems.length,
-    openVulnAll.length,
+    openVulnAll,
     openPortAll.length,
     weakAll.length,
     surfaceAll.length,
@@ -1600,16 +1546,10 @@ export function WorkbenchView({
         const row = filteredThreatAlerts[focusedIndex];
         if (!row) return null;
         const isExploit = row.kind === 'exploit';
-        const statusToneCls =
-          row.statusTone === 'pending'
-            ? 'text-amber-600 dark:text-amber-400'
-            : row.statusTone === 'done'
-              ? 'text-emerald-600 dark:text-emerald-400'
-              : 'text-slate-400 dark:text-slate-500';
         const actionToneCls =
           row.blockResult === '阻断失败'
             ? 'text-rose-600 dark:text-rose-400'
-            : row.ruleAction === 'BLOCK'
+            : row.blockResult === '阻断成功'
               ? 'text-emerald-600 dark:text-emerald-400'
               : 'text-amber-600 dark:text-amber-400';
 
@@ -1625,18 +1565,30 @@ export function WorkbenchView({
           title: row.name,
           summary: summaryText,
           severityNode: (
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+            <span className="inline-flex items-center gap-1.5 text-xs">
               <span
                 className={
                   isExploit
-                    ? 'text-violet-600 dark:text-violet-400'
-                    : 'text-sky-600 dark:text-sky-400'
+                    ? 'font-semibold text-violet-700 dark:text-violet-300'
+                    : 'font-semibold text-sky-600 dark:text-sky-400'
                 }
               >
                 {isExploit ? '漏洞利用' : '扫描探测'}
               </span>
-              <span className="text-slate-300 dark:text-slate-600">·</span>
-              <span className={statusToneCls}>{row.statusLabel}</span>
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                ·
+              </span>
+              <span
+                className={`font-semibold ${
+                  row.statusTone === 'pending'
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : row.statusTone === 'done'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {row.statusLabel}
+              </span>
             </span>
           ),
           specs: [
@@ -1647,24 +1599,21 @@ export function WorkbenchView({
                 ? `Agent 在线 · ${row.srcMeta.host}`
                 : '未安装 Agent（建议旁路封禁）',
               mono: true,
-              toneClass: row.srcMeta.hasAgent
-                ? 'text-emerald-700 dark:text-emerald-300'
-                : undefined,
-              icon: <Monitor className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <Monitor className="w-3.5 h-3.5 text-violet-500" />,
             },
             {
               label: '受害目的',
               value: row.primaryDst,
               subValue: row.dstSubtext,
               mono: true,
-              icon: <Globe className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <Globe className="w-3.5 h-3.5 text-sky-500" />,
             },
             {
               label: '动作 / 结果',
               value: `${row.actionText} · ${row.blockResult}`,
               subValue: `累计命中 ${row.hitCount} 次`,
               toneClass: actionToneCls,
-              icon: <ShieldAlert className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <ShieldAlert className="w-3.5 h-3.5 text-amber-500" />,
             },
             {
               label: '最近发生',
@@ -1733,14 +1682,14 @@ export function WorkbenchView({
           title: row.policyName,
           summary: row.reason,
           severityNode: (
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-700 dark:text-violet-400">
-              <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-violet-500" />
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-violet-700 dark:text-violet-300">
+              <ShieldBan className="w-3.5 h-3.5 shrink-0" />
               阻断
             </span>
           ),
           statusBadge: whitelisted ? (
-            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-emerald-500/30 bg-emerald-500/[0.08] text-[10.5px] font-medium text-emerald-700 dark:text-emerald-300 leading-none">
-              <Check className="w-2.5 h-2.5 shrink-0" />
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 text-[11px] font-medium">
+              <CheckCircle2 className="w-3 h-3" />
               <span>已加入白名单</span>
             </span>
           ) : undefined,
@@ -1750,21 +1699,20 @@ export function WorkbenchView({
               value: row.srcIp,
               subValue: whitelisted ? '已加入白名单' : '策略命中源',
               mono: true,
-              toneClass: whitelisted ? 'text-emerald-700 dark:text-emerald-300' : undefined,
-              icon: <Monitor className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <Monitor className="w-3.5 h-3.5 text-violet-500" />,
             },
             {
               label: '受访目的',
               value: `${row.dstIp}:${row.dstPort}`,
               subValue: `目的端口 ${row.dstPort}`,
               mono: true,
-              icon: <Globe className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <Globe className="w-3.5 h-3.5 text-sky-500" />,
             },
             {
               label: '执行动作',
               value: '阻断',
               toneClass: 'text-violet-700 dark:text-violet-300',
-              icon: <ShieldAlert className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <ShieldBan className="w-3.5 h-3.5 text-violet-500" />,
             },
             {
               label: '触发时间',
@@ -1800,8 +1748,9 @@ export function WorkbenchView({
             title: `${rel.srcIp} → ${rel.dstIp}:${rel.dstPort}`,
             summary: '学习期结束后在学习范围内新出现的访问关系，当前标为未确认，需人工确认是否纳入正常基线。',
             severityNode: (
-              <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-                未确认访问
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/12 border border-amber-500/25 text-amber-700 dark:text-amber-300 text-[11px] font-semibold">
+                <AlertTriangle className="w-3 h-3 shrink-0" />
+                <span>未确认访问</span>
               </span>
             ),
             specs: [
@@ -1809,19 +1758,19 @@ export function WorkbenchView({
                 label: '源 IP',
                 value: rel.srcIp,
                 mono: true,
-                icon: <Monitor className="w-3.5 h-3.5 text-slate-400" />,
+                icon: <Monitor className="w-3.5 h-3.5 text-violet-500" />,
               },
               {
                 label: '目的地址',
                 value: `${rel.dstIp}:${rel.dstPort}`,
                 subValue: `${rel.protocol}${rel.appProtocol ? ` · ${rel.appProtocol}` : ''}`,
                 mono: true,
-                icon: <Globe className="w-3.5 h-3.5 text-slate-400" />,
+                icon: <Globe className="w-3.5 h-3.5 text-sky-500" />,
               },
               {
                 label: '范围命中',
                 value: rel.scopeHint,
-                icon: <Layers className="w-3.5 h-3.5 text-slate-400" />,
+                icon: <Layers className="w-3.5 h-3.5 text-amber-500" />,
               },
               {
                 label: '首次发现',
@@ -1859,7 +1808,13 @@ export function WorkbenchView({
             title: row.name,
             summary: '自动测绘发现新主机，建议分析访问关系后确认入库纳管并补齐 Agent 覆盖。',
             severityNode: (
-              <span className="text-xs font-semibold text-violet-700 dark:text-violet-300">
+              <span
+                className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-semibold ${
+                  row.criticality === '核心'
+                    ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/25'
+                    : 'bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/20'
+                }`}
+              >
                 {row.criticality}资产
               </span>
             ),
@@ -1869,13 +1824,13 @@ export function WorkbenchView({
                 value: row.ip,
                 subValue: `开放 ${row.openPorts} 端口 · ${row.owner}`,
                 mono: true,
-                icon: <Monitor className="w-3.5 h-3.5 text-slate-400" />,
+                icon: <Monitor className="w-3.5 h-3.5 text-violet-500" />,
               },
               {
                 label: '安全域（子网）',
                 value: row.subnet,
                 mono: true,
-                icon: <Globe className="w-3.5 h-3.5 text-slate-400" />,
+                icon: <Globe className="w-3.5 h-3.5 text-sky-500" />,
               },
               {
                 label: '系统 / os_host',
@@ -1890,8 +1845,10 @@ export function WorkbenchView({
                 toneClass:
                   row.agentStatus === '在线'
                     ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-amber-600 dark:text-amber-400',
-                icon: <Cpu className="w-3.5 h-3.5 text-slate-400" />,
+                    : row.agentStatus === '离线'
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : 'text-slate-500 dark:text-slate-400',
+                icon: <Cpu className="w-3.5 h-3.5 text-emerald-500" />,
               },
             ],
             adviceSteps: [
@@ -1921,28 +1878,23 @@ export function WorkbenchView({
               ? '新增公网暴露服务端口，请立即评估访问边界与组件版本风险并收敛。'
               : '新增内网高危端口服务，建议核查授权访问源并纳入资产服务台账。',
           severityNode: (
-            <span
-              className={`text-xs font-semibold ${
-                svc.exposure === '公网暴露'
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : 'text-amber-600 dark:text-amber-400'
-              }`}
-            >
-              {svc.exposure}
-            </span>
+            <ExposureBoundaryCell
+              isPublic={svc.exposure === '公网暴露'}
+              label={svc.exposure}
+            />
           ),
           specs: [
             {
               label: '主机与子网',
               value: svc.hostname,
               subValue: svc.subnet,
-              icon: <Monitor className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <Monitor className="w-3.5 h-3.5 text-sky-500" />,
             },
             {
               label: '端口与协议',
               value: `${svc.port} / ${svc.protocol}`,
               mono: true,
-              icon: <Globe className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <Globe className="w-3.5 h-3.5 text-violet-500" />,
             },
             {
               label: '识别版本',
@@ -1953,7 +1905,11 @@ export function WorkbenchView({
               label: 'Agent 与时间',
               value: svc.agentStatus === '在线' ? '已装 · 在线' : svc.agentStatus === '离线' ? '已装 · 离线' : '未安装 Agent',
               subValue: svc.discoveredAt.slice(5),
-              icon: <Cpu className="w-3.5 h-3.5 text-slate-400" />,
+              toneClass:
+                svc.agentStatus === '在线'
+                  ? 'text-emerald-600 dark:text-emerald-400'
+                  : 'text-slate-500 dark:text-slate-400',
+              icon: <Cpu className="w-3.5 h-3.5 text-emerald-500" />,
             },
           ],
           adviceSteps: [
@@ -2035,14 +1991,14 @@ export function WorkbenchView({
           title: vulnTitle,
           titleMuted: !row.title?.trim(),
           summary: `${row.component} · ${row.assetIp}:${row.assetPort}`,
-          severityNode: <VulnLevelText level={row.level} showIcon={false} />,
+          severityNode: <VulnLevelTag level={row.level} />,
           specs: [
             {
               label: '所属资产',
               value: `${row.assetIp}:${row.assetPort}`,
               subValue: row.assetName,
               mono: true,
-              icon: <Monitor className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <Monitor className="w-3.5 h-3.5 text-violet-500" />,
             },
             {
               label: '风险状态',
@@ -2050,17 +2006,13 @@ export function WorkbenchView({
               toneClass:
                 row.status === '未处置'
                   ? 'text-rose-600 dark:text-rose-400'
-                  : row.status === '修复中'
-                    ? 'text-amber-600 dark:text-amber-400'
-                    : row.status === '已修复'
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : undefined,
-              icon: <Activity className="w-3.5 h-3.5 text-slate-400" />,
+                  : 'text-amber-600 dark:text-amber-400',
+              icon: <Activity className="w-3.5 h-3.5 text-rose-500" />,
             },
             {
               label: '组件',
               value: row.component,
-              icon: <Layers className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <Layers className="w-3.5 h-3.5 text-sky-500" />,
             },
             {
               label: '规则类型',
@@ -2070,8 +2022,8 @@ export function WorkbenchView({
                   ? 'text-emerald-600 dark:text-emerald-400'
                   : row.ruleAction === '告警'
                     ? 'text-amber-600 dark:text-amber-400'
-                    : undefined,
-              icon: <ShieldCheck className="w-3.5 h-3.5" />,
+                    : 'text-slate-500 dark:text-slate-400',
+              icon: <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />,
             },
           ],
           adviceSteps: [
@@ -2142,14 +2094,14 @@ export function WorkbenchView({
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
               <span
                 className={`font-mono tabular-nums text-[13px] ${
-                  exposed ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'
+                  exposed ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-white'
                 }`}
               >
                 {row.port}
               </span>
               <Globe
                 className={`w-3.5 h-3.5 ${
-                  exposed ? 'text-rose-500 dark:text-rose-400' : 'text-slate-300 dark:text-slate-600'
+                  exposed ? 'text-rose-500 dark:text-rose-400' : 'text-slate-400 dark:text-slate-500'
                 }`}
               />
             </span>
@@ -2159,26 +2111,26 @@ export function WorkbenchView({
               label: '协议',
               value: row.protocol,
               mono: true,
-              icon: <Layers className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <Layers className="w-3.5 h-3.5 text-violet-500" />,
             },
             {
               label: '版本',
               value: row.version,
               mono: true,
-              icon: <Cpu className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <Cpu className="w-3.5 h-3.5 text-sky-500" />,
             },
             {
               label: '关联漏洞',
               value: String(row.linkedVulns),
               mono: true,
               toneClass: row.linkedVulns > 0 ? 'text-rose-600 dark:text-rose-400' : undefined,
-              icon: <ShieldAlert className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <ShieldAlert className="w-3.5 h-3.5 text-rose-500" />,
             },
             {
               label: '责任人',
               value: row.owner,
               subValue: row.agentInstalled ? 'Agent 已安装' : '未安装 Agent',
-              icon: <UserCheck className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <UserCheck className="w-3.5 h-3.5 text-emerald-500" />,
             },
           ],
           adviceSteps: [
@@ -2239,7 +2191,7 @@ export function WorkbenchView({
           summary: advice.summary,
           adviceTitle: '修复建议',
           severityNode: (
-            <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+            <span className="text-xs font-semibold text-violet-700 dark:text-violet-300">
               {row.account}
               <span className="text-slate-400 dark:text-slate-500 font-normal">：</span>
               <span className="font-mono">{row.maskedSecret}</span>
@@ -2250,23 +2202,23 @@ export function WorkbenchView({
               label: 'IP',
               value: row.assetIp,
               mono: true,
-              icon: <Monitor className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <Monitor className="w-3.5 h-3.5 text-violet-500" />,
             },
             {
               label: '账号：密码',
               value: `${row.account}：${row.maskedSecret}`,
               mono: true,
-              icon: <KeyRound className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <KeyRound className="w-3.5 h-3.5 text-amber-500" />,
             },
             {
               label: '修复建议',
               value: advice.summary,
-              icon: <Sparkles className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />,
             },
             {
               label: '负责人',
               value: row.owner,
-              icon: <UserCheck className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <UserCheck className="w-3.5 h-3.5 text-sky-500" />,
             },
           ],
           adviceSteps: [advice.steps[0], advice.steps[1], advice.steps[2]],
@@ -2312,7 +2264,7 @@ export function WorkbenchView({
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
               <span
                 className={`font-mono tabular-nums text-[13px] ${
-                  row.exposed ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'
+                  row.exposed ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-white'
                 }`}
               >
                 {row.port}
@@ -2321,7 +2273,7 @@ export function WorkbenchView({
                 className={`w-3.5 h-3.5 ${
                   row.exposed
                     ? 'text-rose-500 dark:text-rose-400'
-                    : 'text-slate-300 dark:text-slate-600'
+                    : 'text-slate-400 dark:text-slate-500'
                 }`}
               />
             </span>
@@ -2331,7 +2283,7 @@ export function WorkbenchView({
               label: '服务 · 主机',
               value: row.service,
               subValue: row.hostname,
-              icon: <Monitor className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <Monitor className="w-3.5 h-3.5 text-violet-500" />,
             },
             {
               label: 'Agent 状态',
@@ -2342,19 +2294,19 @@ export function WorkbenchView({
                   : row.agentStatus === '离线'
                     ? 'text-amber-600 dark:text-amber-400'
                     : 'text-slate-500 dark:text-slate-400',
-              icon: <Cpu className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <Cpu className="w-3.5 h-3.5 text-emerald-500" />,
             },
             {
               label: '风险数量',
               value: `漏洞 ${row.vulnCount} · 关键 ${row.keyVulnCount} · 弱口令 ${row.weakPasswordCount}`,
               mono: true,
               toneClass: row.keyVulnCount > 0 ? 'text-rose-600 dark:text-rose-400' : undefined,
-              icon: <ShieldAlert className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <ShieldAlert className="w-3.5 h-3.5 text-rose-500" />,
             },
             {
               label: '责任人',
               value: row.owner,
-              icon: <UserCheck className="w-3.5 h-3.5 text-slate-400" />,
+              icon: <UserCheck className="w-3.5 h-3.5 text-sky-500" />,
             },
           ],
           adviceSteps: [
@@ -2390,644 +2342,519 @@ export function WorkbenchView({
     whitelistSet,
   ]);
 
-  // 动态计算右侧 3 张分析卡片的专属内容与可视化（随 Tab 语义全面重构）
-  const analyticsRailProps: WorkbenchAnalyticsRailProps = useMemo(() => {
-    const QueueIcon = activeMeta.icon;
-    let overviewTitle = `${activeMeta.label}概览`;
-    let donutPct = 0;
-    let donutLabel = '处置占比';
-    let gaugeTone: WorkbenchAnalyticsRailProps['gaugeTone'] = 'violet';
-    let breakdown: RailBreakdownItem[] = [];
-    let throughputLabel = '当前队列待办';
-    let throughputValue = `${activeMeta.count} 项`;
-    let throughputDelta = '+12%';
-    let throughputPositive = true;
-
-    const makeDist = (
-      aLabel: string,
-      aCount: number,
-      bLabel: string,
-      bCount: number,
-      cLabel: string,
-      cCount: number,
-    ): RailDistributionSegment[] => {
-      const total = Math.max(1, aCount + bCount + cCount);
-      return [
-        {
-          label: aLabel,
-          count: aCount,
-          pct: Math.round((aCount / total) * 100),
-          barClass: 'bg-rose-500 dark:bg-rose-400',
-        },
-        {
-          label: bLabel,
-          count: bCount,
-          pct: Math.round((bCount / total) * 100),
-          barClass: 'bg-amber-400 dark:bg-amber-300',
-        },
-        {
-          label: cLabel,
-          count: cCount,
-          pct: Math.max(
-            0,
-            100 - Math.round((aCount / total) * 100) - Math.round((bCount / total) * 100),
-          ),
-          barClass: 'bg-violet-500 dark:bg-violet-400',
-        },
-      ];
-    };
-
-    const rangeSubtext =
-      analyticsRange === '1d'
-        ? '近 24 小时 · 小时级采样'
-        : analyticsRange === '7d'
-          ? '近 7 天 · 每日趋势聚合'
-          : '近 30 天 · 按周滚动汇总';
-
-    let chart: RailChartSpec = {
-      mode: 'dual-trend',
-      title: '处置闭环趋势',
-      subtitle: rangeSubtext,
-      badge: '7 日聚合',
-      primaryName: '已完成',
-      secondaryName: '新增',
-      unit: '项',
-      tone: 'violet',
-      points: WORKBENCH_TAB_SERIES['threat-alerts'][analyticsRange].points,
-    };
-
-    let bottom: RailBottomSpec = {
-      title: '分布统计',
-      total: 0,
-      unit: '项',
-      segments: [],
-    };
+  // 每个队列重点待办卡片左侧的语义指标可视化
+  const renderQueueSemanticViz = () => {
+    const ringRadius = 17;
+    const ringCircumference = 2 * Math.PI * ringRadius;
 
     switch (activeQueue) {
       case 'threat-alerts': {
-        const closedRate = Math.round(
-          ((threatStats.doneTotal + threatStats.ignoredTotal) / Math.max(1, threatStats.total)) * 100,
+        const total = Math.max(1, threatStats.pendingTotal);
+        const exploitPct = Math.round((threatStats.exploitPending / total) * 100);
+        const scanPct = Math.max(0, 100 - exploitPct);
+        return (
+          <div className="h-full flex flex-col justify-between gap-2.5">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  待处置向量构成
+                </span>
+                <span className="text-[10.5px] font-mono tabular-nums text-violet-600 dark:text-violet-300 font-semibold">
+                  {exploitPct}% 利用
+                </span>
+              </div>
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <span className="font-mono tabular-nums text-[22px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
+                  {threatStats.pendingTotal}
+                </span>
+                <span className="text-[11.5px] text-slate-500 dark:text-slate-400">项待处置</span>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div
+                className="h-2.5 w-full rounded-full bg-slate-200/80 dark:bg-white/[0.07] overflow-hidden flex gap-0.5 p-[1px]"
+                aria-label={`漏洞利用 ${threatStats.exploitPending} 项，扫描探测 ${threatStats.scanPending} 项`}
+              >
+                {threatStats.exploitPending > 0 && (
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-violet-600 to-indigo-500 transition-all duration-300"
+                    style={{ width: `${exploitPct}%` }}
+                  />
+                )}
+                {threatStats.scanPending > 0 && (
+                  <div
+                    className="h-full rounded-full bg-sky-500 transition-all duration-300"
+                    style={{ width: `${scanPct}%` }}
+                  />
+                )}
+              </div>
+
+              <div className="space-y-1 text-[11px] font-mono tabular-nums">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-sans">
+                    <span className="w-2 h-2 rounded-xs bg-violet-600 shrink-0" />
+                    漏洞利用
+                  </span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-100">
+                    {threatStats.exploitPending} 项
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-sans">
+                    <span className="w-2 h-2 rounded-xs bg-sky-500 shrink-0" />
+                    扫描探测
+                  </span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-100">
+                    {threatStats.scanPending} 项
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-slate-200/75 dark:border-white/[0.07] flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              <span className="font-sans">Agent 可收敛</span>
+              <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                {threatStats.convergeablePending} / {threatStats.pendingTotal}
+              </span>
+            </div>
+          </div>
         );
-
-        donutPct = closedRate;
-        donutLabel = '处置闭环率';
-        gaugeTone = threatStats.pendingTotal > 0 ? 'amber' : 'emerald';
-        overviewTitle = '威胁告警聚合概览';
-        breakdown = [
-          {
-            label: '待处理告警',
-            count: threatStats.pendingTotal,
-            barClass: 'bg-amber-500 dark:bg-amber-400',
-            accentTextClass: 'text-amber-600 dark:text-amber-400',
-          },
-          {
-            label: '漏洞利用组',
-            count: threatStats.exploitTotal,
-            barClass: 'bg-violet-500 dark:bg-violet-400',
-          },
-          {
-            label: '扫描探测源',
-            count: threatStats.scanTotal,
-            barClass: 'bg-sky-500 dark:bg-sky-400',
-          },
-          {
-            label: '已处置闭环',
-            count: threatStats.doneTotal,
-            barClass: 'bg-emerald-500 dark:bg-emerald-400',
-            accentTextClass: 'text-emerald-600 dark:text-emerald-400',
-          },
-        ];
-        throughputLabel = '累计命中频次';
-        throughputValue = `${threatStats.totalHits} 次`;
-        throughputDelta =
-          threatStats.convergeablePending > 0
-            ? `${threatStats.convergeablePending} 源可收敛`
-            : '已清零';
-        throughputPositive = threatStats.pendingTotal === 0;
-
-        const series = WORKBENCH_TAB_SERIES['threat-alerts'][analyticsRange];
-        chart = {
-          mode: 'dual-trend',
-          title: '漏洞利用与扫描探测趋势',
-          subtitle: `${rangeSubtext} · 实时攻击利用与横向扫描频次`,
-          badge: series.badge,
-          primaryName: series.primaryName,
-          secondaryName: series.secondaryName,
-          unit: series.unit,
-          tone: 'violet',
-          points: series.points,
-        };
-
-        bottom = {
-          title: '告警分布（分类与处置状态）',
-          total: threatStats.total,
-          unit: '组',
-          segments: makeDist(
-            '利用待处理',
-            threatStats.exploitPending,
-            '探测待处理',
-            threatStats.scanPending,
-            '已处置/忽略',
-            threatStats.doneTotal + threatStats.ignoredTotal,
-          ),
-        };
-        break;
       }
 
       case 'policy-blocks': {
-        const ndr = POLICY_BLOCK_LOGS.filter((r) => r.sensor === 'NDR').length;
-        const agent = POLICY_BLOCK_LOGS.length - ndr;
-        const unwhitelisted = POLICY_BLOCK_LOGS.filter((r) => !whitelistSet.has(r.srcIp)).length;
-        const whitelisted = POLICY_BLOCK_LOGS.length - unwhitelisted;
+        const logs = POLICY_BLOCK_LOGS.filter((r) => r.action === '阻断');
+        const total = Math.max(1, logs.length);
+        const unwhitelisted = logs.filter((r) => !whitelistSet.has(r.srcIp)).length;
+        const whitelisted = logs.length - unwhitelisted;
+        const unwhitelistedPct = Math.round((unwhitelisted / total) * 100);
+        const dashOffset = ringCircumference * (1 - unwhitelisted / total);
+        const agentCount = logs.filter((r) => r.sensor === 'AGENT').length;
+        const ndrCount = logs.length - agentCount;
 
-        donutPct = Math.round((unwhitelisted / Math.max(1, POLICY_BLOCK_LOGS.length)) * 100);
-        donutLabel = '待核查率';
-        gaugeTone = 'emerald';
-        overviewTitle = '策略阻断与防线概览';
-        breakdown = [
-          {
-            label: '待核查源 IP',
-            count: unwhitelisted,
-            barClass: 'bg-rose-500 dark:bg-rose-400',
-            accentTextClass: 'text-rose-600 dark:text-rose-400',
-          },
-          {
-            label: '已加白放行',
-            count: whitelisted,
-            barClass: 'bg-emerald-500 dark:bg-emerald-400',
-          },
-          {
-            label: 'NDR 旁路',
-            count: ndr,
-            barClass: 'bg-violet-500 dark:bg-violet-400',
-          },
-          {
-            label: 'Agent 主机',
-            count: agent,
-            barClass: 'bg-amber-500 dark:bg-amber-400',
-          },
-        ];
-        throughputLabel = '实时阻断总计';
-        throughputValue = `${liveBlocks.length} 条`;
-        throughputDelta = blockEnabled ? '监听中' : '已暂停';
-        throughputPositive = blockEnabled;
+        return (
+          <div className="h-full flex flex-col justify-between gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                阻断源核查状态
+              </span>
+              <span className="text-[10.5px] font-mono tabular-nums text-emerald-600 dark:text-emerald-400 font-semibold">
+                100% 拦截
+              </span>
+            </div>
 
-        const series = WORKBENCH_TAB_SERIES['policy-blocks'][analyticsRange];
-        chart = {
-          mode: 'dual-trend',
-          title: '阻断拦截与旁路流量趋势',
-          subtitle: `${rangeSubtext} · 实时策略拦截与 NDR 采样`,
-          badge: series.badge,
-          primaryName: series.primaryName,
-          secondaryName: series.secondaryName,
-          unit: series.unit,
-          tone: 'emerald',
-          points: series.points,
-        };
+            <div className="flex items-center gap-3">
+              <div className="relative w-12 h-12 shrink-0 flex items-center justify-center">
+                <svg className="w-12 h-12 -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
+                  <circle
+                    cx="22"
+                    cy="22"
+                    r={ringRadius}
+                    fill="none"
+                    className="stroke-emerald-500/25 dark:stroke-emerald-400/20"
+                    strokeWidth="5"
+                  />
+                  <circle
+                    cx="22"
+                    cy="22"
+                    r={ringRadius}
+                    fill="none"
+                    className="stroke-violet-600 dark:stroke-violet-400 transition-all duration-300"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                    strokeDasharray={ringCircumference}
+                    strokeDashoffset={dashOffset}
+                  />
+                </svg>
+                <span className="absolute font-mono tabular-nums text-[10.5px] font-bold text-slate-800 dark:text-slate-100">
+                  {unwhitelistedPct}%
+                </span>
+              </div>
 
-        const isolateCnt = POLICY_BLOCK_LOGS.filter((r) => r.action === '隔离').length;
-        const alertCnt = POLICY_BLOCK_LOGS.filter((r) => r.action === '告警并阻断').length;
-        const blockCnt = POLICY_BLOCK_LOGS.length - isolateCnt - alertCnt;
-        bottom = {
-          title: '阻断动作分布（按处置策略）',
-          total: POLICY_BLOCK_LOGS.length,
-          unit: '条',
-          segments: makeDist('隔离', isolateCnt, '告警阻断', alertCnt, '常规阻断', blockCnt),
-        };
-        break;
+              <div className="min-w-0 flex-1 space-y-1 text-[11px]">
+                <div className="flex items-baseline gap-1">
+                  <span className="font-mono tabular-nums text-[18px] font-bold text-slate-900 dark:text-white leading-none">
+                    {logs.length}
+                  </span>
+                  <span className="text-slate-500 dark:text-slate-400">条阻断</span>
+                </div>
+                <div className="flex items-center justify-between font-mono tabular-nums">
+                  <span className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300 font-sans">
+                    <span className="w-1.5 h-1.5 rounded-full bg-violet-600 shrink-0" />
+                    未加白
+                  </span>
+                  <span className="font-semibold text-violet-700 dark:text-violet-300">
+                    {unwhitelisted}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between font-mono tabular-nums">
+                  <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400 font-sans">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                    已加白
+                  </span>
+                  <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                    {whitelisted}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-slate-200/75 dark:border-white/[0.07] flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              <span>AGENT {agentCount}</span>
+              <span>NDR {ndrCount}</span>
+            </div>
+          </div>
+        );
       }
 
       case 'new-discovery': {
-        const assetCnt = discoveryItems.filter((d) => d.kind === 'asset').length;
-        const svcCnt = discoveryItems.filter((d) => d.kind === 'service').length;
-        const relCnt = discoveryItems.filter((d) => d.kind === 'relation').length;
-        const pubSvc = discoveryItems.filter(
-          (d) => d.kind === 'service' && d.raw.exposure === '公网暴露',
-        ).length;
-        const onlineAgent = discoveryItems.filter(
-          (d) => d.kind !== 'relation' && d.raw.agentStatus === '在线',
-        ).length;
-        const hostSvcTotal = Math.max(1, assetCnt + svcCnt);
-
-        donutPct = Math.round((onlineAgent / hostSvcTotal) * 100);
-        donutLabel = 'Agent 在线';
-        gaugeTone = 'emerald';
-        overviewTitle = '新增资产与服务概览';
-        breakdown = [
-          {
-            label: '新增主机',
-            count: assetCnt,
-            barClass: 'bg-violet-500 dark:bg-violet-400',
-          },
-          {
-            label: '新增服务',
-            count: svcCnt,
-            barClass: 'bg-sky-500 dark:bg-sky-400',
-          },
-          {
-            label: '未确认访问',
-            count: relCnt,
-            barClass: 'bg-amber-500 dark:bg-amber-400',
-            accentTextClass: relCnt > 0 ? 'text-amber-600 dark:text-amber-400' : undefined,
-          },
-          {
-            label: '公网暴露',
-            count: pubSvc,
-            barClass: 'bg-rose-500 dark:bg-rose-400',
-            accentTextClass: 'text-rose-600 dark:text-rose-400',
-          },
+        const relCount = unconfirmedRelations.length;
+        const assetCount = discoveryItems.filter((i) => i.kind === 'asset').length;
+        const svcCount = discoveryItems.filter((i) => i.kind === 'service').length;
+        const maxPart = Math.max(1, relCount, assetCount, svcCount);
+        const rows = [
+          { label: '基线异常', count: relCount, bar: 'bg-amber-500', text: 'text-amber-600 dark:text-amber-400' },
+          { label: '新主机', count: assetCount, bar: 'bg-violet-600', text: 'text-violet-700 dark:text-violet-300' },
+          { label: '高危新服务', count: svcCount, bar: 'bg-sky-500', text: 'text-sky-600 dark:text-sky-400' },
         ];
-        throughputLabel = '待纳管条目';
-        throughputValue = `${discoveryItems.length} 项`;
-        throughputDelta = `${pubSvc} 公网`;
 
-        const series = WORKBENCH_TAB_SERIES['new-discovery'][analyticsRange];
-        chart = {
-          mode: 'stacked-columns',
-          title: '新增资产与服务发现趋势',
-          subtitle: `${rangeSubtext} · 主机与端口服务增量`,
-          badge: series.badge,
-          primaryName: series.primaryName,
-          secondaryName: series.secondaryName,
-          unit: series.unit,
-          tone: 'sky',
-          points: series.points,
-        };
+        return (
+          <div className="h-full flex flex-col justify-between gap-2.5">
+            <div>
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                新发现构成
+              </span>
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <span className="font-mono tabular-nums text-[22px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
+                  {discoveryItems.length}
+                </span>
+                <span className="text-[11.5px] text-slate-500 dark:text-slate-400">项待确认</span>
+              </div>
+            </div>
 
-        const coreAsset = discoveryItems.filter(
-          (d) => d.kind === 'asset' && d.raw.criticality === '核心',
-        ).length;
-        const pubOrCore = pubSvc + coreAsset + relCnt;
-        const internalHigh = discoveryItems.filter(
-          (d) =>
-            (d.kind === 'service' && d.raw.highRiskPort && d.raw.exposure !== '公网暴露') ||
-            (d.kind === 'asset' && d.raw.criticality === '重要'),
-        ).length;
-        const rest = Math.max(0, discoveryItems.length - pubOrCore - internalHigh);
-        bottom = {
-          title: '新增发现分布（按安全边界）',
-          total: discoveryItems.length,
-          unit: '项',
-          segments: makeDist('公网/异常', pubOrCore, '重要/高危口', internalHigh, '常规新增', rest),
-        };
-        break;
+            <div className="space-y-1.5">
+              {rows.map((item) => (
+                <div key={item.label} className="space-y-0.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-600 dark:text-slate-300">{item.label}</span>
+                    <span className={`font-mono tabular-nums font-semibold ${item.text}`}>
+                      {item.count}
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-slate-200/75 dark:bg-white/[0.06] overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${item.bar} transition-all duration-300`}
+                      style={{ width: `${Math.max(item.count > 0 ? 12 : 0, Math.round((item.count / maxPart) * 100))}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="pt-2 border-t border-slate-200/75 dark:border-white/[0.07] flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              <span className="font-sans">已确认基线</span>
+              <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                {confirmedBaselineCount} 条
+              </span>
+            </div>
+          </div>
+        );
       }
 
       case 'high-risk-vulns': {
-        const vulnUniverse = HIGH_RISK_VULNS.map((v) => {
-          const deployed = deployedVulnRules[v.id];
-          if (!deployed) return v;
-          return {
-            ...v,
-            ruleAction: (deployed === 'reject' ? '阻断' : '告警') as HighRiskVulnRow['ruleAction'],
-            lifecycleState: '已下发规则' as const,
-          };
-        });
-        const fixedAll = vulnUniverse.filter((r) => r.status === '已修复');
-        const unfixedAll = vulnUniverse.filter(
-          (r) => r.status === '未处置' || r.status === '修复中',
-        );
-        const ruleApplied = openVulnAll.filter((r) => r.ruleAction !== '暂无规则').length;
-        const unpatched = openVulnAll.filter((r) => r.status === '未处置').length;
-        const fixing = openVulnAll.filter((r) => r.status === '修复中').length;
-        const fixRate = Math.round(
-          (fixedAll.length / Math.max(1, fixedAll.length + unfixedAll.length)) * 100,
-        );
-
-        donutPct = fixRate;
-        donutLabel = '已修复率';
-        gaugeTone = 'rose';
-        overviewTitle = '关键漏洞防线与闭环概览';
-        breakdown = [
-          {
-            label: '已修复',
-            count: fixedAll.length,
-            barClass: 'bg-emerald-500 dark:bg-emerald-400',
-            accentTextClass: 'text-emerald-600 dark:text-emerald-400',
-          },
-          {
-            label: '已下发规则',
-            count: ruleApplied,
-            barClass: 'bg-sky-500 dark:bg-sky-400',
-            accentTextClass: 'text-sky-600 dark:text-sky-400',
-          },
-          {
-            label: '未处置漏洞',
-            count: unpatched,
-            barClass: 'bg-amber-500 dark:bg-amber-400',
-          },
-          {
-            label: '修复推进中',
-            count: fixing,
-            barClass: 'bg-violet-500 dark:bg-violet-400',
-          },
+        const pending = openVulnAll.filter((v) => v.status === '未处置');
+        const total = Math.max(1, pending.length);
+        const keyCount = pending.filter((v) => v.level === 'key-vuln').length;
+        const urgentCount = pending.filter((v) => v.level === 'urgent').length;
+        const otherCount = Math.max(0, pending.length - keyCount - urgentCount);
+        const ruledCount = pending.filter((v) => v.ruleAction !== '暂无规则').length;
+        const rulePct = Math.round((ruledCount / total) * 100);
+        const tiers = [
+          { label: '关键漏洞', count: keyCount, bar: 'bg-rose-500', text: 'text-rose-600 dark:text-rose-400' },
+          { label: '紧急 / 高危', count: urgentCount + otherCount, bar: 'bg-amber-500', text: 'text-amber-600 dark:text-amber-400' },
         ];
-        throughputLabel = '待闭环总数';
-        throughputValue = `${openVulnAll.length} 项`;
-        throughputDelta = `未修复 ${unfixedAll.length}`;
-        throughputPositive = false;
 
-        const fixTrendPoints =
-          analyticsRange === '1d'
-            ? [
-                { label: '00:00', primary: 8, secondary: 1 },
-                { label: '04:00', primary: 8, secondary: 1 },
-                { label: '08:00', primary: 9, secondary: 1 },
-                { label: '12:00', primary: 8, secondary: 2 },
-                { label: '16:00', primary: 7, secondary: 2 },
-                { label: '20:00', primary: unfixedAll.length, secondary: fixedAll.length },
-              ]
-            : analyticsRange === '7d'
-              ? [
-                  { label: '03-02', primary: 11, secondary: 1 },
-                  { label: '03-03', primary: 10, secondary: 1 },
-                  { label: '03-04', primary: 10, secondary: 2 },
-                  { label: '03-05', primary: 9, secondary: 2 },
-                  { label: '03-06', primary: 8, secondary: 2 },
-                  { label: '03-07', primary: 7, secondary: 3 },
-                  { label: '03-08', primary: unfixedAll.length, secondary: fixedAll.length },
-                ]
-              : [
-                  { label: 'W1', primary: 14, secondary: 1 },
-                  { label: 'W2', primary: 12, secondary: 2 },
-                  { label: 'W3', primary: 9, secondary: 2 },
-                  { label: 'W4', primary: unfixedAll.length, secondary: fixedAll.length },
-                ];
+        return (
+          <div className="h-full flex flex-col justify-between gap-2.5">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  漏洞等级 & 规则防护
+                </span>
+                <span className="text-[10.5px] font-mono tabular-nums text-emerald-600 dark:text-emerald-400 font-semibold">
+                  防护 {rulePct}%
+                </span>
+              </div>
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <span className="font-mono tabular-nums text-[22px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
+                  {pending.length}
+                </span>
+                <span className="text-[11.5px] text-slate-500 dark:text-slate-400">项未处置</span>
+              </div>
+            </div>
 
-        chart = {
-          mode: 'dual-trend',
-          title: '修复状态趋势',
-          subtitle: `${rangeSubtext} · 对比未修复与已修复`,
-          badge:
-            analyticsRange === '1d'
-              ? `已修复 ${fixedAll.length} 项`
-              : analyticsRange === '7d'
-                ? `修复率 ${fixRate}%`
-                : `累计已修复 ${fixedAll.length} 项`,
-          primaryName: '未修复',
-          secondaryName: '已修复',
-          unit: '项',
-          tone: 'rose',
-          points: fixTrendPoints,
-        };
+            <div className="space-y-1.5">
+              {tiers.map((t) => (
+                <div key={t.label} className="space-y-0.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-600 dark:text-slate-300">{t.label}</span>
+                    <span className={`font-mono tabular-nums font-semibold ${t.text}`}>
+                      {t.count} 项
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-slate-200/75 dark:bg-white/[0.06] overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${t.bar} transition-all duration-300`}
+                      style={{ width: `${Math.max(t.count > 0 ? 12 : 0, Math.round((t.count / total) * 100))}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
 
-        const blockRuleCnt = openVulnAll.filter((r) => r.ruleAction === '阻断').length;
-        const alertRuleCnt = openVulnAll.filter((r) => r.ruleAction === '告警').length;
-        const noRuleCnt = Math.max(0, openVulnAll.length - blockRuleCnt - alertRuleCnt);
-        bottom = {
-          title: '关键漏洞规则覆盖分布',
-          total: openVulnAll.length,
-          unit: '项',
-          segments: makeDist('阻断拦截', blockRuleCnt, '告警监控', alertRuleCnt, '暂无规则', noRuleCnt),
-        };
-        break;
+            <div className="pt-2 border-t border-slate-200/75 dark:border-white/[0.07] flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              <span className="font-sans">已下发检测规则</span>
+              <span className="font-semibold text-violet-700 dark:text-violet-300">
+                {ruledCount} / {pending.length}
+              </span>
+            </div>
+          </div>
+        );
       }
 
       case 'high-risk-ports': {
-        const pubCnt = openPortAll.filter((r) => r.exposure === '公网暴露').length;
-        const agentCnt = openPortAll.filter((r) => r.agentInstalled).length;
-        const converged = HIGH_RISK_PORTS.filter((p) => p.status !== '暴露中').length;
-        const vulnSum = openPortAll.reduce((s, r) => s + r.linkedVulns, 0);
+        const total = Math.max(1, openPortAll.length);
+        const publicCount = openPortAll.filter((p) => p.exposure === '公网暴露').length;
+        const internalCount = Math.max(0, openPortAll.length - publicCount);
+        const publicPct = Math.round((publicCount / total) * 100);
+        const agentCount = openPortAll.filter((p) => p.agentInstalled).length;
+        const linkedVulnSum = openPortAll.reduce((sum, p) => sum + p.linkedVulns, 0);
 
-        donutPct = Math.round((converged / Math.max(1, HIGH_RISK_PORTS.length)) * 100);
-        donutLabel = '已收敛率';
-        gaugeTone = 'amber';
-        overviewTitle = '高危端口收敛概览';
-        breakdown = [
-          {
-            label: '互联网暴露',
-            count: pubCnt,
-            barClass: 'bg-rose-500 dark:bg-rose-400',
-            accentTextClass: 'text-rose-600 dark:text-rose-400',
-          },
-          {
-            label: 'Agent 在线',
-            count: agentCnt,
-            barClass: 'bg-emerald-500 dark:bg-emerald-400',
-          },
-          {
-            label: '已收敛/白名',
-            count: converged,
-            barClass: 'bg-violet-500 dark:bg-violet-400',
-          },
-          {
-            label: '关联漏洞数',
-            count: vulnSum,
-            barClass: 'bg-amber-500 dark:bg-amber-400',
-          },
-        ];
-        throughputLabel = '暴露高危端口';
-        throughputValue = `${openPortAll.length} 个`;
-        throughputDelta = `${converged} 已收敛`;
+        return (
+          <div className="h-full flex flex-col justify-between gap-2.5">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  暴露边界分布
+                </span>
+                <span className="text-[10.5px] font-mono tabular-nums text-rose-600 dark:text-rose-400 font-semibold">
+                  公网 {publicPct}%
+                </span>
+              </div>
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <span className="font-mono tabular-nums text-[22px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
+                  {openPortAll.length}
+                </span>
+                <span className="text-[11.5px] text-slate-500 dark:text-slate-400">个高危端口</span>
+              </div>
+            </div>
 
-        const maxPortVuln = Math.max(1, ...openPortAll.map((r) => r.linkedVulns));
-        const probeScale = analyticsRange === '1d' ? 12 : analyticsRange === '7d' ? 84 : 310;
-        chart = {
-          mode: 'ranked-telemetry',
-          title: '暴露端口关联漏洞与探测热度',
-          subtitle: `${rangeSubtext} · 按暴露边界与关联漏洞排序`,
-          badge: `关联 ${vulnSum} 个漏洞`,
-          rows: [...openPortAll]
-            .sort((a, b) => Number(b.exposure === '公网暴露') - Number(a.exposure === '公网暴露') || b.linkedVulns - a.linkedVulns)
-            .map((r, i) => ({
-              id: r.id,
-              title: `:${r.port}`,
-              subTitle: `${r.service} · ${r.ip}`,
-              metricValue: r.linkedVulns,
-              metricLabel: `${r.linkedVulns} 洞`,
-              maxValue: maxPortVuln,
-              isPublic: r.exposure === '公网暴露',
-              secondaryMetric: `${(r.linkedVulns + 1) * probeScale + i * 7} 探测`,
-            })),
-        };
+            <div className="space-y-2">
+              <div className="h-2.5 w-full rounded-full bg-slate-200/80 dark:bg-white/[0.07] overflow-hidden flex gap-0.5 p-[1px]">
+                {publicCount > 0 && (
+                  <div
+                    className="h-full rounded-full bg-rose-500 transition-all duration-300"
+                    style={{ width: `${publicPct}%` }}
+                  />
+                )}
+                {internalCount > 0 && (
+                  <div
+                    className="h-full rounded-full bg-slate-400 dark:bg-slate-500 transition-all duration-300"
+                    style={{ width: `${100 - publicPct}%` }}
+                  />
+                )}
+              </div>
 
-        const multiVuln = openPortAll.filter(
-          (r) => r.exposure !== '公网暴露' && r.linkedVulns >= 2,
-        ).length;
-        const other = Math.max(0, openPortAll.length - pubCnt - multiVuln);
-        bottom = {
-          title: '暴露端口分布（按边界风险）',
-          total: openPortAll.length,
-          unit: '个',
-          segments: makeDist('互联网暴露', pubCnt, '高关联漏洞', multiVuln, '内网横向', other),
-        };
-        break;
+              <div className="space-y-1 text-[11px] font-mono tabular-nums">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-sans">
+                    <span className="w-2 h-2 rounded-xs bg-rose-500 shrink-0" />
+                    公网暴露
+                  </span>
+                  <span className="font-semibold text-rose-600 dark:text-rose-400">
+                    {publicCount} 个
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-sans">
+                    <span className="w-2 h-2 rounded-xs bg-slate-400 shrink-0" />
+                    内网可达
+                  </span>
+                  <span className="font-semibold text-slate-700 dark:text-slate-200">
+                    {internalCount} 个
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-slate-200/75 dark:border-white/[0.07] flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              <span>Agent {agentCount}/{openPortAll.length}</span>
+              <span>关联漏洞 {linkedVulnSum}</span>
+            </div>
+          </div>
+        );
       }
 
       case 'weak-passwords': {
-        const extreme = weakAll.filter((r) => r.strength === '极弱').length;
-        const unnotified = weakAll.filter((r) => !r.notified).length;
-        const notified = weakAll.length - unnotified;
-        const done = WEAK_PASSWORDS.length - weakAll.length;
+        const total = Math.max(1, weakAll.length);
+        const notifiedCount = weakAll.filter((w) => w.notified).length;
+        const unnotifiedCount = weakAll.length - notifiedCount;
+        const extremeCount = weakAll.filter((w) => w.strength === '极弱').length;
+        const notifiedPct = Math.round((notifiedCount / total) * 100);
+        const dashOffset = ringCircumference * (1 - notifiedCount / total);
 
-        donutPct = Math.round((done / Math.max(1, WEAK_PASSWORDS.length)) * 100);
-        donutLabel = '整改闭环';
-        gaugeTone = 'rose';
-        overviewTitle = '弱口令排查与整改概览';
-        breakdown = [
-          {
-            label: '待通知改密',
-            count: unnotified,
-            barClass: 'bg-rose-500 dark:bg-rose-400',
-            accentTextClass: 'text-rose-600 dark:text-rose-400',
-          },
-          {
-            label: '已通知整改',
-            count: notified,
-            barClass: 'bg-amber-500 dark:bg-amber-400',
-          },
-          {
-            label: '极弱默认密码',
-            count: extreme,
-            barClass: 'bg-violet-500 dark:bg-violet-400',
-          },
-          {
-            label: '已验证关闭',
-            count: done,
-            barClass: 'bg-emerald-500 dark:bg-emerald-400',
-          },
-        ];
-        throughputLabel = '待整改条目';
-        throughputValue = `${weakAll.length} 项`;
-        throughputDelta = `${unnotified} 未通知`;
-        throughputPositive = unnotified === 0;
+        return (
+          <div className="h-full flex flex-col justify-between gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                通知与口令强度
+              </span>
+              <span className="text-[10.5px] font-mono tabular-nums text-rose-600 dark:text-rose-400 font-semibold">
+                极弱 {extremeCount} 项
+              </span>
+            </div>
 
-        const protoBuckets = ['Redis', 'MySQL', 'RDP', 'SSH/HTTP'].map((label) => {
-          const items = weakAll.filter((r) =>
-            label === 'SSH/HTTP'
-              ? r.protocol.includes('SSH') || r.protocol.includes('HTTP')
-              : r.service.includes(label) || r.protocol.includes(label),
-          );
-          const unnotifiedCnt = items.filter((r) => !r.notified || r.strength === '极弱').length;
-          return {
-            label,
-            primary: unnotifiedCnt,
-            secondary: Math.max(0, items.length - unnotifiedCnt),
-            total: items.length,
-          };
-        });
+            <div className="flex items-center gap-3">
+              <div className="relative w-12 h-12 shrink-0 flex items-center justify-center">
+                <svg className="w-12 h-12 -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
+                  <circle
+                    cx="22"
+                    cy="22"
+                    r={ringRadius}
+                    fill="none"
+                    className="stroke-amber-500/25 dark:stroke-amber-400/20"
+                    strokeWidth="5"
+                  />
+                  <circle
+                    cx="22"
+                    cy="22"
+                    r={ringRadius}
+                    fill="none"
+                    className="stroke-violet-600 dark:stroke-violet-400 transition-all duration-300"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                    strokeDasharray={ringCircumference}
+                    strokeDashoffset={dashOffset}
+                  />
+                </svg>
+                <span className="absolute font-mono tabular-nums text-[10.5px] font-bold text-slate-800 dark:text-slate-100">
+                  {notifiedPct}%
+                </span>
+              </div>
 
-        chart = {
-          mode: 'bucket-bars',
-          title: '高危协议口令分布与整改状态',
-          subtitle: `${rangeSubtext} · 按协议聚合待通知与整改中`,
-          badge: WORKBENCH_TAB_SERIES['weak-passwords'][analyticsRange].badge,
-          primaryName: '极弱/未通知',
-          secondaryName: '整改中',
-          unit: '项',
-          tone: 'amber',
-          buckets: protoBuckets,
-        };
+              <div className="min-w-0 flex-1 space-y-1 text-[11px]">
+                <div className="flex items-baseline gap-1">
+                  <span className="font-mono tabular-nums text-[18px] font-bold text-slate-900 dark:text-white leading-none">
+                    {weakAll.length}
+                  </span>
+                  <span className="text-slate-500 dark:text-slate-400">项待整改</span>
+                </div>
+                <div className="flex items-center justify-between font-mono tabular-nums">
+                  <span className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300 font-sans">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
+                    未通知
+                  </span>
+                  <span className="font-semibold text-amber-600 dark:text-amber-400">
+                    {unnotifiedCount}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between font-mono tabular-nums">
+                  <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400 font-sans">
+                    <span className="w-1.5 h-1.5 rounded-full bg-violet-600 shrink-0" />
+                    已通知
+                  </span>
+                  <span className="font-medium text-violet-700 dark:text-violet-300">
+                    {notifiedCount}
+                  </span>
+                </div>
+              </div>
+            </div>
 
-        const weak = weakAll.filter((r) => r.strength === '弱').length;
-        const guess = weakAll.filter((r) => r.strength === '可猜测').length;
-        bottom = {
-          title: '口令强度分级分布',
-          total: weakAll.length,
-          unit: '项',
-          segments: makeDist('极弱', extreme, '弱口令', weak, '可猜测', guess),
-        };
-        break;
+            <div className="pt-2 border-t border-slate-200/75 dark:border-white/[0.07] flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              <span className="font-sans">整改通知进度</span>
+              <span className="font-semibold text-slate-700 dark:text-slate-200">
+                {notifiedCount} / {weakAll.length}
+              </span>
+            </div>
+          </div>
+        );
       }
 
       case 'attack-surface': {
-        const pub = surfaceAll.filter((r) => r.exposed).length;
-        const agentOnline = surfaceAll.filter((r) => r.agentStatus === '在线').length;
-        const highPort = surfaceAll.filter((r) => r.highRiskPort).length;
-        const keyVulns = surfaceAll.reduce((s, r) => s + r.keyVulnCount, 0);
-
-        donutPct = Math.round((pub / Math.max(1, surfaceAll.length)) * 100);
-        donutLabel = '公网占比';
-        gaugeTone = 'rose';
-        overviewTitle = '全网攻击面聚合概览';
-        breakdown = [
+        const total = Math.max(1, surfaceAll.length);
+        const publicCount = surfaceAll.filter((s) => s.exposed).length;
+        const keyVulnFaceCount = surfaceAll.filter((s) => s.keyVulnCount > 0).length;
+        const onlineAgentCount = surfaceAll.filter((s) => s.agentStatus === '在线').length;
+        const totalLinkedRisks = surfaceAll.reduce(
+          (sum, s) => sum + s.vulnCount + s.weakPasswordCount,
+          0,
+        );
+        const bars = [
           {
-            label: '公网暴露映射',
-            count: pub,
-            barClass: 'bg-rose-500 dark:bg-rose-400',
-            accentTextClass: 'text-rose-600 dark:text-rose-400',
+            label: '公网暴露面',
+            count: publicCount,
+            pct: Math.round((publicCount / total) * 100),
+            bar: 'bg-rose-500',
+            text: 'text-rose-600 dark:text-rose-400',
           },
           {
-            label: '高危端口面',
-            count: highPort,
-            barClass: 'bg-amber-500 dark:bg-amber-400',
-          },
-          {
-            label: 'Agent 保护',
-            count: agentOnline,
-            barClass: 'bg-emerald-500 dark:bg-emerald-400',
-          },
-          {
-            label: '关联关键漏洞',
-            count: keyVulns,
-            barClass: 'bg-violet-500 dark:bg-violet-400',
+            label: '含关键漏洞面',
+            count: keyVulnFaceCount,
+            pct: Math.round((keyVulnFaceCount / total) * 100),
+            bar: 'bg-violet-600',
+            text: 'text-violet-700 dark:text-violet-300',
           },
         ];
-        throughputLabel = '待收敛点位';
-        throughputValue = `${surfaceAll.length} 个`;
-        throughputDelta = `${pub} 公网`;
 
-        const series = WORKBENCH_TAB_SERIES['attack-surface'][analyticsRange];
-        chart = {
-          mode: 'dual-trend',
-          title: '公网与内网高危暴露面收敛趋势',
-          subtitle: `${rangeSubtext} · 暴露节点收窄追踪`,
-          badge: series.badge,
-          primaryName: series.primaryName,
-          secondaryName: series.secondaryName,
-          unit: series.unit,
-          tone: 'rose',
-          points: series.points,
-        };
+        return (
+          <div className="h-full flex flex-col justify-between gap-2.5">
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  攻击面风险聚合
+                </span>
+                <span className="text-[10.5px] font-mono tabular-nums text-amber-600 dark:text-amber-400 font-semibold">
+                  {totalLinkedRisks} 项隐患
+                </span>
+              </div>
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <span className="font-mono tabular-nums text-[22px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
+                  {surfaceAll.length}
+                </span>
+                <span className="text-[11.5px] text-slate-500 dark:text-slate-400">处风险面</span>
+              </div>
+            </div>
 
-        const p1 = surfaceAll.filter((r) => r.exposed && r.keyVulnCount > 0).length;
-        const p2 = surfaceAll.filter(
-          (r) => (r.exposed || r.highRiskPort) && !(r.exposed && r.keyVulnCount > 0),
-        ).length;
-        const p3 = Math.max(0, surfaceAll.length - p1 - p2);
-        bottom = {
-          title: '暴露面分布（按治理优先级）',
-          total: surfaceAll.length,
-          unit: '个',
-          segments: makeDist('公网+关键洞', p1, '高危口/公网', p2, '其他暴露面', p3),
-        };
-        break;
+            <div className="space-y-1.5">
+              {bars.map((item) => (
+                <div key={item.label} className="space-y-0.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-600 dark:text-slate-300">{item.label}</span>
+                    <span className={`font-mono tabular-nums font-semibold ${item.text}`}>
+                      {item.count} 处
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-slate-200/75 dark:bg-white/[0.06] overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${item.bar} transition-all duration-300`}
+                      style={{ width: `${Math.max(item.count > 0 ? 12 : 0, item.pct)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="pt-2 border-t border-slate-200/75 dark:border-white/[0.07] flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+              <span className="font-sans">Agent 在线</span>
+              <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                {onlineAgentCount} / {surfaceAll.length}
+              </span>
+            </div>
+          </div>
+        );
       }
     }
-
-    return {
-      overviewTitle,
-      overviewIcon: <QueueIcon className="w-3.5 h-3.5" />,
-      donutPct,
-      donutLabel,
-      gaugeTone,
-      breakdown,
-      throughputLabel,
-      throughputValue,
-      throughputDelta,
-      throughputPositive,
-      range: analyticsRange,
-      onRangeChange: setAnalyticsRange,
-      chart,
-      bottom,
-    };
-  }, [
-    activeMeta.icon,
-    activeMeta.label,
-    activeMeta.count,
-    activeQueue,
-    threatStats,
-    whitelistSet,
-    liveBlocks.length,
-    blockEnabled,
-    discoveryItems,
-    openVulnAll,
-    openPortAll,
-    weakAll,
-    surfaceAll,
-    analyticsRange,
-    deployedVulnRules,
-  ]);
+  };
 
   // 当前队列对应的 AegisTable 列与操作（字段对齐各所属页面，按列语义区分样式）
   const renderQueueTable = () => {
@@ -3066,12 +2893,12 @@ export function WorkbenchView({
             render: (r) => (
               <div
                 title={`${r.name} · ${r.subMeta}`}
-                className="flex items-center gap-1.5 min-w-0 max-w-[205px] xl:max-w-[255px] 2xl:max-w-[300px]"
+                className="flex items-center gap-2 min-w-0 max-w-[260px] xl:max-w-[340px]"
               >
                 <span className="text-[13px] font-medium text-slate-900 dark:text-slate-100 truncate">
                   {r.name}
                 </span>
-                <span className="hidden 2xl:inline font-mono text-[11px] text-slate-400 dark:text-slate-500 shrink-0">
+                <span className="hidden md:inline font-mono text-[11.5px] text-slate-400 dark:text-slate-500 truncate">
                   {r.subMeta}
                 </span>
               </div>
@@ -3095,12 +2922,12 @@ export function WorkbenchView({
             render: (r) => (
               <span
                 title={`${r.primaryDst} (${r.dstSubtext})`}
-                className="inline-flex items-center gap-1.5 max-w-[165px] xl:max-w-[205px] whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 max-w-[220px] xl:max-w-[280px] whitespace-nowrap"
               >
-                <span className="font-mono tabular-nums text-[12px] text-slate-700 dark:text-slate-200 shrink-0">
+                <span className="font-mono tabular-nums text-[12.5px] text-slate-700 dark:text-slate-200 shrink-0">
                   {r.primaryDst}
                 </span>
-                <span className="hidden xl:inline text-[11px] text-slate-400 dark:text-slate-500 truncate">
+                <span className="hidden md:inline text-[11.5px] text-slate-400 dark:text-slate-500 truncate">
                   {r.dstSubtext}
                 </span>
               </span>
@@ -3111,7 +2938,7 @@ export function WorkbenchView({
             header: '命中',
             align: 'right',
             render: (r) => (
-              <span className="font-mono tabular-nums text-[12px] font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+              <span className="font-mono tabular-nums text-[12.5px] font-medium text-slate-800 dark:text-slate-100 whitespace-nowrap">
                 {r.hitCount} 次
               </span>
             ),
@@ -3135,7 +2962,7 @@ export function WorkbenchView({
           {
             key: 'latestTime',
             header: '最近发生',
-            columnClassName: 'hidden 2xl:table-cell',
+            columnClassName: 'hidden lg:table-cell',
             render: (r) => (
               <span className="font-mono tabular-nums text-[12px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
                 {r.latestTime.slice(5, 16)}
@@ -3189,6 +3016,7 @@ export function WorkbenchView({
             onRowClick={(r) => setFocusId(r.id)}
             rowActions={rowActions}
             emptyText={emptyText}
+            className="!bg-white/60 dark:!bg-white/[0.02] !shadow-none !border-slate-200/70 dark:!border-white/[0.07]"
           />
         );
       }
@@ -3255,8 +3083,9 @@ export function WorkbenchView({
                   </div>
                   <div className="mt-0.5 text-[11px] leading-4">
                     {whitelisted ? (
-                      <span className="text-emerald-600 dark:text-emerald-400 font-medium">
-                        已加入白名单
+                      <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
+                        <CheckCircle2 className="w-3 h-3 shrink-0" />
+                        <span>已加入白名单</span>
                       </span>
                     ) : (
                       <span className="text-slate-400 dark:text-slate-500">策略命中源</span>
@@ -3284,8 +3113,8 @@ export function WorkbenchView({
             key: 'action',
             header: '执行动作',
             render: () => (
-              <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold whitespace-nowrap text-violet-700 dark:text-violet-400">
-                <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-violet-500" />
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-violet-500/25 dark:border-violet-400/30 bg-violet-500/10 text-[11px] font-semibold whitespace-nowrap leading-4 text-violet-700 dark:text-violet-300">
+                <ShieldBan className="w-3 h-3 shrink-0" />
                 <span>阻断</span>
               </span>
             ),
@@ -3297,7 +3126,7 @@ export function WorkbenchView({
               const [date, time] = row.time.trim().split(/\s+/);
               return (
                 <div className="whitespace-nowrap font-mono tabular-nums">
-                  <div className="text-[12px] font-medium text-slate-800 dark:text-slate-200 leading-5">
+                  <div className="text-[12px] font-medium text-slate-700 dark:text-slate-200 leading-5">
                     {time || row.time}
                   </div>
                   {date && time && (
@@ -3332,6 +3161,7 @@ export function WorkbenchView({
             onRowClick={(r) => setFocusId(r.id)}
             rowActions={rowActions}
             emptyText={emptyText}
+            className="!bg-white/60 dark:!bg-white/[0.02] !shadow-none !border-slate-200/70 dark:!border-white/[0.07]"
           />
         );
       }
@@ -3368,7 +3198,7 @@ export function WorkbenchView({
                   ) : (
                     <>
                       {item.raw.service}
-                      <span className="ml-1 font-mono tabular-nums text-[12px] text-violet-700 dark:text-violet-300">
+                      <span className="ml-1 font-mono tabular-nums text-[12px] text-slate-400 dark:text-slate-400">
                         :{item.raw.port}
                       </span>
                     </>
@@ -3392,13 +3222,13 @@ export function WorkbenchView({
             header: '安全域 / 暴露',
             render: (item) =>
               item.kind === 'relation' ? (
-                <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-500/12 font-medium text-[11px] text-amber-700 dark:text-amber-300 whitespace-nowrap leading-4">
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-amber-500/12 border border-amber-500/25 text-[11px] font-medium text-amber-700 dark:text-amber-300 whitespace-nowrap leading-4">
                   {item.raw.scopeHint}
                 </span>
               ) : item.kind === 'asset' ? (
                 <span
                   title={item.raw.subnet}
-                  className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100/85 dark:bg-white/[0.06] font-mono tabular-nums text-[11.5px] text-slate-600 dark:text-slate-300 whitespace-nowrap leading-4"
+                  className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-slate-100/85 dark:bg-white/[0.06] font-mono tabular-nums text-[11.5px] font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap leading-4"
                 >
                   {item.raw.subnet}
                 </span>
@@ -3422,7 +3252,7 @@ export function WorkbenchView({
               return (
                 <span
                   title={info}
-                  className="text-[12.5px] text-slate-500 dark:text-slate-400 truncate block max-w-[140px] xl:max-w-[175px]"
+                  className="text-[12px] text-slate-600 dark:text-slate-300 truncate block max-w-[140px] xl:max-w-[175px]"
                 >
                   {info}
                 </span>
@@ -3434,8 +3264,9 @@ export function WorkbenchView({
             header: 'Agent',
             render: (item) =>
               item.kind === 'relation' ? (
-                <span className="text-[11.5px] font-medium text-amber-600 dark:text-amber-400 whitespace-nowrap">
-                  未确认
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/20 text-[11px] font-medium text-amber-700 dark:text-amber-300 whitespace-nowrap leading-4">
+                  <AlertTriangle className="w-3 h-3 shrink-0" />
+                  <span>未确认</span>
                 </span>
               ) : (
                 <AgentStatusCell
@@ -3524,6 +3355,7 @@ export function WorkbenchView({
               },
             ]}
             emptyText={emptyText}
+            className="!bg-white/60 dark:!bg-white/[0.02] !shadow-none !border-slate-200/70 dark:!border-white/[0.07]"
           />
         );
       }
@@ -3575,7 +3407,7 @@ export function WorkbenchView({
             render: (r) => (
               <span
                 title={r.component}
-                className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100/85 dark:bg-white/[0.06] text-[12px] font-medium text-slate-700 dark:text-slate-200 truncate max-w-[135px] xl:max-w-[170px] leading-4"
+                className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-slate-100/85 dark:bg-white/[0.06] text-[11.5px] font-medium text-slate-700 dark:text-slate-200 truncate max-w-[135px] xl:max-w-[170px] leading-4"
               >
                 {r.component}
               </span>
@@ -3594,11 +3426,11 @@ export function WorkbenchView({
               const ruleType = r.ruleAction;
               const linkedRule = getVulnLinkedRule(r.linkedRuleId);
               const ruleButtonStyle =
-                ruleType === '阻断'
-                  ? 'bg-emerald-500/10 border-emerald-300/80 dark:border-emerald-500/35 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15'
-                  : ruleType === '告警'
-                    ? 'bg-amber-500/10 border-amber-300/80 dark:border-amber-500/35 text-amber-700 dark:text-amber-300 hover:bg-amber-500/15'
-                    : 'bg-violet-600 hover:bg-violet-700 border-violet-600 text-white shadow-xs';
+                ruleType === '暂无规则'
+                  ? 'bg-violet-600 hover:bg-violet-700 text-white border border-violet-600 shadow-xs'
+                  : ruleType === '阻断'
+                    ? 'bg-emerald-500/10 hover:bg-emerald-500/18 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25'
+                    : 'bg-amber-500/10 hover:bg-amber-500/18 text-amber-700 dark:text-amber-300 border border-amber-500/25';
               const RuleIcon =
                 ruleType === '阻断' ? ShieldBan : ruleType === '告警' ? BellRing : ShieldAlert;
               const createVulnTicket = () => {
@@ -3661,11 +3493,11 @@ export function WorkbenchView({
                         setRuleDeployVuln(r);
                         setRuleDeployOpen(true);
                       }}
-                      className={`inline-flex items-center gap-1.5 h-[30px] px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${ruleButtonStyle}`}
+                      className={`inline-flex items-center gap-1 h-[26px] px-2.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${ruleButtonStyle}`}
                     >
-                      <RuleIcon className="w-3.5 h-3.5 shrink-0" />
+                      <RuleIcon className="w-3 h-3 shrink-0" />
                       <span>{ruleType === '暂无规则' ? '下发规则' : `规则：${ruleType}`}</span>
-                      <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                      <ChevronDown className="w-3 h-3 shrink-0" />
                     </button>
                   )}
                   <button
@@ -3674,9 +3506,9 @@ export function WorkbenchView({
                       e.stopPropagation();
                       createVulnTicket();
                     }}
-                    className="inline-flex items-center gap-1 h-[30px] px-2.5 rounded-xl border border-slate-200/90 dark:border-white/[0.10] bg-white/80 dark:bg-white/[0.04] text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-violet-300 dark:hover:border-violet-400/40 whitespace-nowrap"
+                    className="inline-flex items-center gap-1 h-[26px] px-2.5 rounded-lg border border-slate-200/90 dark:border-white/[0.10] bg-white/80 dark:bg-white/[0.04] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-white/[0.09] hover:border-slate-300 dark:hover:border-white/20 transition-colors whitespace-nowrap cursor-pointer"
                   >
-                    <ClipboardPlus className="w-3.5 h-3.5 shrink-0" />
+                    <ClipboardPlus className="w-3 h-3 shrink-0" />
                     <span>生成工单</span>
                   </button>
                 </span>
@@ -3695,6 +3527,7 @@ export function WorkbenchView({
             activeRowKey={currentFocusKey}
             onRowClick={(r) => setFocusId(r.id)}
             emptyText={emptyText}
+            className="!bg-white/60 dark:!bg-white/[0.02] !shadow-none !border-slate-200/70 dark:!border-white/[0.07]"
           />
         );
       }
@@ -3715,7 +3548,7 @@ export function WorkbenchView({
                   className="inline-flex items-center gap-2 whitespace-nowrap"
                 >
                   <span
-                    className={`font-mono tabular-nums text-[16px] font-semibold tracking-tight leading-none ${
+                    className={`font-mono tabular-nums text-[14.5px] font-semibold tracking-tight leading-none ${
                       exposed
                         ? 'text-rose-600 dark:text-rose-400'
                         : 'text-slate-900 dark:text-white'
@@ -3753,7 +3586,7 @@ export function WorkbenchView({
             key: 'protocol',
             header: '协议',
             render: (r) => (
-              <span className="font-mono text-[12px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap">
+              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100/85 dark:bg-white/[0.06] font-mono text-[11px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap leading-4">
                 {r.protocol}
               </span>
             ),
@@ -3778,8 +3611,8 @@ export function WorkbenchView({
               <span
                 className={`font-mono tabular-nums text-[12px] font-semibold whitespace-nowrap ${
                   r.linkedVulns > 0
-                    ? 'text-rose-700 dark:text-rose-300'
-                    : 'text-slate-500 dark:text-slate-400'
+                    ? 'text-rose-600 dark:text-rose-300'
+                    : 'text-slate-400 dark:text-slate-500'
                 }`}
               >
                 {r.linkedVulns}
@@ -3798,24 +3631,12 @@ export function WorkbenchView({
           {
             key: 'agent',
             header: 'Agent 状态',
-            render: (r) =>
-              r.agentInstalled ? (
-                <span
-                  title="Agent 已安装并在线"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-emerald-500/75 dark:border-emerald-400/55 bg-emerald-50/85 dark:bg-emerald-500/12 px-2.5 py-[3px] text-[11.5px] font-medium text-emerald-700 dark:text-emerald-300 whitespace-nowrap"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>Agent 已安装</span>
-                </span>
-              ) : (
-                <span
-                  title="未安装 Agent"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-slate-300/95 dark:border-white/20 bg-slate-100/75 dark:bg-white/[0.04] px-2.5 py-[3px] text-[11.5px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap"
-                >
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                  <span>未安装 Agent</span>
-                </span>
-              ),
+            render: (r) => (
+              <AgentStatusCell
+                state={r.agentInstalled ? 'online' : 'none'}
+                text={r.agentInstalled ? 'Agent 已安装' : '未安装 Agent'}
+              />
+            ),
           },
         ];
 
@@ -3874,6 +3695,7 @@ export function WorkbenchView({
               },
             ]}
             emptyText={emptyText}
+            className="!bg-white/60 dark:!bg-white/[0.02] !shadow-none !border-slate-200/70 dark:!border-white/[0.07]"
           />
         );
       }
@@ -4005,6 +3827,7 @@ export function WorkbenchView({
               },
             ]}
             emptyText={emptyText}
+            className="!bg-white/60 dark:!bg-white/[0.02] !shadow-none !border-slate-200/70 dark:!border-white/[0.07]"
           />
         );
       }
@@ -4025,7 +3848,7 @@ export function WorkbenchView({
                   className="inline-flex items-center gap-2 whitespace-nowrap"
                 >
                   <span
-                    className={`font-mono tabular-nums text-[16px] font-semibold tracking-tight leading-none ${
+                    className={`font-mono tabular-nums text-[14.5px] font-semibold tracking-tight leading-none ${
                       exposed
                         ? 'text-rose-600 dark:text-rose-400'
                         : 'text-slate-900 dark:text-white'
@@ -4066,84 +3889,53 @@ export function WorkbenchView({
           {
             key: 'agentStatus',
             header: 'Agent 状态',
-            render: (r) => {
-              if (r.agentStatus === '在线') {
-                return (
-                  <span
-                    title="Agent 已安装并在线"
-                    className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-emerald-500/75 dark:border-emerald-400/55 bg-emerald-50/85 dark:bg-emerald-500/12 px-2.5 py-[3px] text-[11.5px] font-medium text-emerald-700 dark:text-emerald-300 whitespace-nowrap"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                    <span>Agent 已安装</span>
-                  </span>
-                );
-              }
-              if (r.agentStatus === '离线') {
-                return (
-                  <span
-                    title="Agent 已安装（当前离线）"
-                    className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-amber-400/80 dark:border-amber-400/50 bg-amber-50/85 dark:bg-amber-500/12 px-2.5 py-[3px] text-[11.5px] font-medium text-amber-700 dark:text-amber-300 whitespace-nowrap"
-                  >
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>Agent 离线</span>
-                  </span>
-                );
-              }
-              return (
-                <span
-                  title="未安装 Agent"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-slate-300/95 dark:border-white/20 bg-slate-100/75 dark:bg-white/[0.04] px-2.5 py-[3px] text-[11.5px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap"
-                >
-                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                  <span>未安装 Agent</span>
-                </span>
-              );
-            },
+            render: (r) => (
+              <AgentStatusCell
+                state={
+                  r.agentStatus === '在线'
+                    ? 'online'
+                    : r.agentStatus === '离线'
+                      ? 'offline'
+                      : 'none'
+                }
+                text={
+                  r.agentStatus === '在线'
+                    ? 'Agent 已安装'
+                    : r.agentStatus === '离线'
+                      ? 'Agent 离线'
+                      : '未安装 Agent'
+                }
+              />
+            ),
           },
           {
             key: 'counts',
             header: '风险数量',
-            render: (r) => {
-              const chips = [
-                {
-                  label: '漏洞',
-                  value: r.vulnCount,
-                  active: r.vulnCount > 0,
-                  activeCls: 'bg-slate-100 text-slate-700 dark:bg-white/[0.06] dark:text-slate-200',
-                },
-                {
-                  label: '关键',
-                  value: r.keyVulnCount,
-                  active: r.keyVulnCount > 0,
-                  activeCls: 'bg-rose-500/10 text-rose-700 dark:text-rose-300',
-                },
-                {
-                  label: '弱口令',
-                  value: r.weakPasswordCount,
-                  active: r.weakPasswordCount > 0,
-                  activeCls: 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
-                },
-              ];
-              return (
-                <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                  {chips.map((chip) => (
-                    <span
-                      key={chip.label}
-                      className={`inline-flex items-center gap-1 h-[22px] px-1.5 rounded-md text-[11px] font-medium leading-none ${
-                        chip.active
-                          ? chip.activeCls
-                          : 'bg-slate-100/70 text-slate-400 dark:bg-white/[0.04] dark:text-slate-500'
-                      }`}
-                    >
-                      <span className="font-mono tabular-nums text-[12px] font-semibold">
-                        {chip.value}
-                      </span>
-                      <span>{chip.label}</span>
-                    </span>
-                  ))}
+            render: (r) => (
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-mono tabular-nums whitespace-nowrap">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-violet-500/10 text-violet-700 dark:text-violet-300 font-semibold leading-4">
+                  漏洞 {r.vulnCount}
                 </span>
-              );
-            },
+                <span
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded leading-4 font-semibold ${
+                    r.keyVulnCount > 0
+                      ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                      : 'bg-slate-100 dark:bg-white/[0.06] text-slate-400 dark:text-slate-500'
+                  }`}
+                >
+                  关键 {r.keyVulnCount}
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded leading-4 font-semibold ${
+                    r.weakPasswordCount > 0
+                      ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                      : 'bg-slate-100 dark:bg-white/[0.06] text-slate-400 dark:text-slate-500'
+                  }`}
+                >
+                  弱口令 {r.weakPasswordCount}
+                </span>
+              </span>
+            ),
           },
           {
             key: 'owner',
@@ -4191,6 +3983,7 @@ export function WorkbenchView({
               },
             ]}
             emptyText={emptyText}
+            className="!bg-white/60 dark:!bg-white/[0.02] !shadow-none !border-slate-200/70 dark:!border-white/[0.07]"
           />
         );
       }
@@ -4239,187 +4032,35 @@ export function WorkbenchView({
     (OVERVIEW_STATS.agentOnline / OVERVIEW_STATS.agentInstalled) * 100,
   );
 
-  const assetSegments: KpiProgressSegment[] = useMemo(() => {
-    const total = OVERVIEW_STATS.riskRatedAssets.total;
-    const widths = computeVisualBarWidths(
-      OVERVIEW_STATS.riskRatedAssets.byRating.map((r) => r.count),
-      total,
-      4,
-    );
-    const palette: Record<string, { color: string; dot: string }> = {
-      rose: { color: 'bg-rose-500 dark:bg-rose-400', dot: 'bg-rose-500' },
-      amber: { color: 'bg-amber-400 dark:bg-amber-300', dot: 'bg-amber-400' },
-      emerald: { color: 'bg-emerald-500 dark:bg-emerald-400', dot: 'bg-emerald-500' },
-    };
-    return OVERVIEW_STATS.riskRatedAssets.byRating.map((item, idx) => ({
-      id: `asset-${item.rating}`,
-      label: `${item.rating} 级（${item.scoreRange} 分）`,
-      count: item.count,
-      percent: (item.count / total) * 100,
-      barWidthPct: widths[idx],
-      colorClass: palette[item.tone]?.color ?? 'bg-slate-400',
-      dotClass: palette[item.tone]?.dot ?? 'bg-slate-400',
-    }));
-  }, []);
-
-  const vulnSegments: KpiProgressSegment[] = useMemo(() => {
-    const total = OVERVIEW_STATS.vulnTotal;
-    const widths = computeVisualBarWidths(
-      OVERVIEW_STATS.vulnByLevel.map((v) => v.count),
-      total,
-      4,
-    );
-    const metaMap: Record<string, { label: string; color: string; dot: string }> = {
-      'key-vuln': { label: '关键漏洞', color: 'bg-rose-600 dark:bg-rose-500', dot: 'bg-rose-600' },
-      urgent: { label: '紧急', color: 'bg-orange-500 dark:bg-orange-400', dot: 'bg-orange-500' },
-      high: { label: '高危', color: 'bg-amber-500 dark:bg-amber-400', dot: 'bg-amber-500' },
-      medium: { label: '中危', color: 'bg-violet-500 dark:bg-violet-400', dot: 'bg-violet-500' },
-      low: { label: '低危', color: 'bg-slate-400 dark:bg-slate-400/80', dot: 'bg-slate-400' },
-    };
-    return OVERVIEW_STATS.vulnByLevel.map((item, idx) => {
-      const m = metaMap[item.level];
-      return {
-        id: `vuln-${item.level}`,
-        label: m.label,
-        count: item.count,
-        percent: (item.count / total) * 100,
-        barWidthPct: widths[idx],
-        colorClass: m.color,
-        dotClass: m.dot,
-      };
-    });
-  }, []);
-
-  const agentSegments: KpiProgressSegment[] = useMemo(() => {
-    const totalAssets = OVERVIEW_STATS.riskRatedAssets.total;
-    const widths = computeVisualBarWidths(
-      [OVERVIEW_STATS.agentOnline, OVERVIEW_STATS.agentOffline],
-      totalAssets,
-      3.5,
-    );
-    return [
-      {
-        id: 'agent-online',
-        label: '在线 Agent',
-        count: OVERVIEW_STATS.agentOnline,
-        percent: (OVERVIEW_STATS.agentOnline / totalAssets) * 100,
-        barWidthPct: widths[0],
-        colorClass: 'bg-emerald-500 dark:bg-emerald-400',
-        dotClass: 'bg-emerald-500',
-      },
-      {
-        id: 'agent-offline',
-        label: '离线 Agent',
-        count: OVERVIEW_STATS.agentOffline,
-        percent: (OVERVIEW_STATS.agentOffline / totalAssets) * 100,
-        barWidthPct: widths[1],
-        colorClass: 'bg-amber-500 dark:bg-amber-400',
-        dotClass: 'bg-amber-500',
-      },
-    ];
-  }, []);
-
-  const agentUninstalledCount =
-    OVERVIEW_STATS.riskRatedAssets.total - OVERVIEW_STATS.agentInstalled;
-
-  const exposedSegments: KpiProgressSegment[] = useMemo(() => {
-    const total = OVERVIEW_STATS.exposedServices;
-    const widths = computeVisualBarWidths(
-      [OVERVIEW_STATS.exposedPublic, OVERVIEW_STATS.exposedHighRiskPorts],
-      total,
-      4,
-    );
-    return [
-      {
-        id: 'exposed-public',
-        label: '公网暴露服务',
-        count: OVERVIEW_STATS.exposedPublic,
-        percent: (OVERVIEW_STATS.exposedPublic / total) * 100,
-        barWidthPct: widths[0],
-        colorClass: 'bg-sky-500 dark:bg-sky-400',
-        dotClass: 'bg-sky-500',
-      },
-      {
-        id: 'exposed-high-risk',
-        label: '高危端口服务',
-        count: OVERVIEW_STATS.exposedHighRiskPorts,
-        percent: (OVERVIEW_STATS.exposedHighRiskPorts / total) * 100,
-        barWidthPct: widths[1],
-        colorClass: 'bg-amber-500 dark:bg-amber-400',
-        dotClass: 'bg-amber-500',
-      },
-    ];
-  }, []);
-
-  const internalNormalServicesCount =
-    OVERVIEW_STATS.exposedServices -
-    OVERVIEW_STATS.exposedPublic -
-    OVERVIEW_STATS.exposedHighRiskPorts;
-
   const ActiveIcon = activeMeta.icon;
 
   return (
-    <div className="flex-1 lg:min-h-0 flex flex-col gap-2 xl:gap-2.5">
-      {/* ===== 1. 顶部立体磨砂玻璃指挥横幅 + 5 枚 KPI 悬浮玻璃卡 ===== */}
-      <section className={`${HERO_GLASS_SHELL} px-3.5 sm:px-4 xl:px-5 py-2.5 xl:py-3 shrink-0`}>
-        {/* 毛玻璃内部光线折射层 */}
+    <div className="flex-1 flex flex-col gap-2.5 pb-1">
+      {/* ===== 1. 顶部精简概览栏：紧凑标题操作条 + 单行四段式遥测条 ===== */}
+      <section className={`${OVERVIEW_SHELL} px-4 py-2.5 shrink-0`}>
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/78 via-slate-50/35 to-violet-100/32 dark:from-white/[0.05] dark:via-slate-800/15 dark:to-violet-500/[0.14]"
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-95 dark:opacity-0"
-          style={{
-            background:
-              'radial-gradient(ellipse 56% 74% at 14% 0%, rgba(255,255,255,0.92), transparent 65%), radial-gradient(ellipse 42% 68% at 46% 12%, rgba(139,92,246,0.15), transparent 65%)',
-          }}
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 hidden dark:block"
-          style={{
-            background:
-              'radial-gradient(ellipse 56% 74% at 14% 0%, rgba(255,255,255,0.08), transparent 65%), radial-gradient(ellipse 42% 68% at 46% 12%, rgba(139,92,246,0.22), transparent 65%)',
-          }}
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent opacity-95 dark:opacity-25"
+          className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-violet-400/35 to-transparent dark:via-violet-400/20"
         />
 
-        {/* 装饰性晶体告警插画（宽屏空闲区视觉锚点；screen 混合消去黑底融入玻璃背景） */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none hidden xl:flex absolute left-[38%] 2xl:left-[40%] top-[6%] items-center justify-center select-none"
-          style={{
-            maskImage:
-              'radial-gradient(ellipse 78% 88% at 50% 48%, rgba(0,0,0,1) 38%, rgba(0,0,0,0.72) 68%, transparent 100%)',
-            WebkitMaskImage:
-              'radial-gradient(ellipse 78% 88% at 50% 48%, rgba(0,0,0,1) 38%, rgba(0,0,0,0.72) 68%, transparent 100%)',
-          }}
-        >
-          <img
-            src="/assets/aistudio/workbench-hero-crystal.png"
-            alt=""
-            className="w-[360px] 2xl:w-[420px] h-auto max-h-[148px] object-contain opacity-95 dark:opacity-90 mix-blend-screen"
-            draggable={false}
-          />
-        </div>
-
-        {/* 上层：标题 + 实时阻断 + 最近扫描 + 独立主扫描按钮（统一 h-8 基线对齐） */}
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white font-display leading-tight">
+        {/* 1A. 顶栏标题与右上状态控制 */}
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+            <h1 className="text-[16.5px] xl:text-[17.5px] font-semibold tracking-tight text-slate-900 dark:text-white font-display leading-tight">
               安全运营工作台
             </h1>
-            <p className="mt-1 text-[12.5px] text-slate-500 dark:text-slate-300/80 tabular-nums truncate leading-snug">
-              统一风险视图 · 威胁告警 {threatStats.pendingTotal} · 闭环漏洞 {openVulnAll.length} · 收敛端口 {openPortAll.length}
+            <span aria-hidden="true" className="hidden sm:inline text-slate-300 dark:text-slate-700">
+              /
+            </span>
+            <p className="text-[12px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
+              待处置威胁 <span className="font-semibold text-slate-700 dark:text-slate-200">{threatStats.pendingTotal}</span>
+              {' · '}闭环漏洞 <span className="font-semibold text-slate-700 dark:text-slate-200">{openVulnAll.length}</span>
+              {' · '}收敛端口 <span className="font-semibold text-slate-700 dark:text-slate-200">{openPortAll.length}</span>
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* 实时阻断胶囊 */}
+            {/* 实时阻断状态条 */}
             <div
               role="button"
               tabIndex={0}
@@ -4431,32 +4072,31 @@ export function WorkbenchView({
                   setLiveBlockDrawerOpen(true);
                 }
               }}
-              className="group h-8 flex items-center gap-2 px-2.5 rounded-xl bg-white/85 hover:bg-white dark:bg-slate-800/72 dark:hover:bg-slate-800/92 backdrop-blur-xl border border-white/95 dark:border-white/[0.12] ring-1 ring-slate-900/[0.04] dark:ring-white/[0.05] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.98),0_6px_16px_-6px_rgba(15,23,42,0.10)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_20px_-8px_rgba(0,0,0,0.55)] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+              className={`h-8 flex items-center gap-2 px-2.5 rounded-xl border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 ${
+                blockEnabled
+                  ? 'bg-rose-50/55 hover:bg-rose-50/85 dark:bg-rose-500/[0.08] dark:hover:bg-rose-500/[0.14] border-rose-200/80 dark:border-rose-500/25'
+                  : 'bg-slate-50/90 hover:bg-slate-100/90 dark:bg-white/[0.04] dark:hover:bg-white/[0.07] border-slate-200/85 dark:border-white/[0.09]'
+              }`}
             >
-              <span
-                className={`w-5 h-5 rounded-lg flex items-center justify-center shrink-0 ring-1 transition-colors ${
-                  !blockEnabled
-                    ? 'bg-slate-100/80 text-slate-400 ring-slate-200/70 dark:bg-white/[0.06] dark:text-slate-400 dark:ring-white/10'
-                    : liveBlocks.length > 0
-                      ? 'bg-rose-500/10 text-rose-500 ring-rose-500/20 dark:bg-rose-500/20 dark:text-rose-300 dark:ring-rose-400/25'
-                      : 'bg-emerald-500/10 text-emerald-600 ring-emerald-500/20 dark:bg-emerald-500/20 dark:text-emerald-300 dark:ring-emerald-400/25'
+              <ShieldBan
+                className={`w-3.5 h-3.5 shrink-0 ${
+                  blockEnabled
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-slate-400 dark:text-slate-500'
                 }`}
-              >
-                <ShieldBan className="w-3 h-3" />
-              </span>
+              />
               <div className="flex items-center gap-1.5 text-xs whitespace-nowrap">
-                <span className="font-medium text-slate-700 dark:text-white">实时阻断</span>
+                <span className="font-medium text-slate-700 dark:text-slate-200">实时阻断</span>
                 {!blockEnabled ? (
-                  <span className="text-slate-400">已关闭</span>
+                  <span className="text-slate-400 dark:text-slate-500">已关闭</span>
                 ) : (
-                  <span className="font-mono font-semibold text-rose-600 dark:text-rose-300 tabular-nums">
-                    {liveBlocks.length} 条记录
+                  <span className="font-mono font-semibold text-rose-600 dark:text-rose-400 tabular-nums">
+                    {liveBlocks.length} 条
                   </span>
                 )}
               </div>
-              <span aria-hidden="true" className="w-px h-3.5 bg-slate-200/80 dark:bg-white/12 shrink-0" />
               <div
-                className="flex items-center shrink-0"
+                className="flex items-center shrink-0 pl-0.5"
                 onClick={(e) => e.stopPropagation()}
                 onKeyDown={(e) => e.stopPropagation()}
               >
@@ -4470,32 +4110,28 @@ export function WorkbenchView({
               </div>
             </div>
 
-            {/* 最近扫描状态胶囊 */}
-            <div className="h-8 flex items-center gap-2 px-2.5 rounded-xl bg-white/85 dark:bg-slate-800/72 backdrop-blur-xl border border-white/95 dark:border-white/[0.12] ring-1 ring-slate-900/[0.04] dark:ring-white/[0.05] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.98),0_6px_16px_-6px_rgba(15,23,42,0.10)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_20px_-8px_rgba(0,0,0,0.55)]">
-              <span
-                className={`w-5 h-5 rounded-lg flex items-center justify-center shrink-0 ring-1 ${
-                  isScanOverdue
-                    ? 'bg-amber-500/12 text-amber-600 ring-amber-500/20 dark:bg-amber-500/20 dark:text-amber-300 dark:ring-amber-400/25'
-                    : 'bg-emerald-500/12 text-emerald-600 ring-emerald-500/20 dark:bg-emerald-500/20 dark:text-emerald-300 dark:ring-emerald-400/25'
-                }`}
-              >
-                {isScanOverdue ? (
-                  <AlertTriangle className="w-3 h-3" />
-                ) : (
-                  <CheckCircle2 className="w-3 h-3" />
-                )}
+            {/* 最近扫描状态条 */}
+            <div
+              className={`h-8 flex items-center gap-1.5 px-2.5 rounded-xl border text-xs whitespace-nowrap ${
+                isScanOverdue
+                  ? 'bg-amber-50/55 dark:bg-amber-500/[0.08] border-amber-200/85 dark:border-amber-500/25'
+                  : 'bg-slate-50/90 dark:bg-white/[0.04] border-slate-200/85 dark:border-white/[0.09]'
+              }`}
+            >
+              {isScanOverdue ? (
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+              ) : (
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              )}
+              <span className="text-slate-500 dark:text-slate-400">最近扫描</span>
+              <span className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200">
+                {lastScanAt}
               </span>
-              <div className="flex items-center gap-1.5 text-xs whitespace-nowrap">
-                <span className="text-slate-500 dark:text-slate-300/80">最近扫描</span>
-                <span className="font-mono tabular-nums font-medium text-slate-800 dark:text-white">
-                  {lastScanAt}
+              {isScanOverdue && (
+                <span className="hidden md:inline text-[11px] font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                  超 {daysSinceLastScan} 天
                 </span>
-                {isScanOverdue && (
-                  <span className="hidden 2xl:inline-block rounded-md bg-amber-500/[0.10] dark:bg-amber-500/20 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-200 tabular-nums leading-none">
-                    超 {daysSinceLastScan} 天
-                  </span>
-                )}
-              </div>
+              )}
             </div>
 
             {/* 独立主 CTA：开始扫描 */}
@@ -4531,50 +4167,41 @@ export function WorkbenchView({
             />
 
             {learningPhase === 'ended' && (
-              <button
-                type="button"
+              <AegisButton
+                variant="default"
+                size="default"
+                leftIcon={<SlidersHorizontal className="w-3.5 h-3.5 text-violet-600 dark:text-violet-300" />}
                 onClick={() => openLearningModal(false)}
-                className="h-8 flex items-center gap-1.5 px-2.5 rounded-xl bg-white/85 hover:bg-white dark:bg-slate-800/72 dark:hover:bg-slate-800/92 backdrop-blur-xl border border-white/95 dark:border-white/[0.12] ring-1 ring-slate-900/[0.04] dark:ring-white/[0.05] shadow-[inset_0_1.5px_0_rgba(255,255,255,0.98),0_6px_16px_-6px_rgba(15,23,42,0.10)] text-xs font-medium text-slate-700 dark:text-slate-200 transition-all cursor-pointer"
                 title="管理基线学习范围与公网访问源列表"
               >
-                <SlidersHorizontal className="w-3.5 h-3.5 text-violet-600 dark:text-violet-300" />
                 <span>学习范围</span>
-                <span className="font-mono text-[11px] text-slate-400">
+                <span className="ml-1 font-mono text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
                   {publicAccessSources.length}/{maxPublicAccessSources}
                 </span>
-              </button>
+              </AegisButton>
             )}
           </div>
         </div>
 
-        {/* 学习期状态提示条（仅在未开始或学习中显示；结束后不再显示「学习中」） */}
+        {/* 学习期状态提示条 */}
         {learningPhase !== 'ended' && (
-          <div
-            className={`relative z-10 mt-2 rounded-2xl border px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5 ${
-              learningPhase === 'learning'
-                ? 'border-violet-300/80 bg-violet-50/85 dark:border-violet-400/30 dark:bg-violet-500/12'
-                : 'border-slate-200/90 bg-white/80 dark:border-white/[0.1] dark:bg-slate-900/65'
-            }`}
-          >
+          <div className="relative z-10 mt-2 rounded-xl bg-gradient-to-r from-violet-50/75 via-slate-50/80 to-indigo-50/60 dark:from-violet-500/[0.10] dark:via-violet-500/[0.06] dark:to-indigo-500/[0.08] border border-violet-200/75 dark:border-violet-400/20 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
-              {learningPhase === 'learning' ? (
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-violet-600 text-white shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                  学习中
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-600 text-white shrink-0">
-                  <Clock className="w-3 h-3" />
-                  未开始学习
-                </span>
-              )}
-              <span className="text-[12px] font-medium text-slate-900 dark:text-white">
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-violet-600/12 dark:bg-violet-400/20 text-[11px] font-semibold text-violet-700 dark:text-violet-300 shrink-0">
+                <span
+                  className={`w-1.5 h-1.5 rounded-full bg-violet-600 dark:bg-violet-400 ${
+                    learningPhase === 'learning' ? 'animate-pulse' : ''
+                  }`}
+                />
+                <span>{learningPhase === 'learning' ? '基线学习中' : '未开始学习'}</span>
+              </span>
+              <span className="text-[12px] text-slate-700 dark:text-slate-200 truncate">
                 {learningPhase === 'learning'
-                  ? '学习中，新的访问会记为正常基线（不设到期日，手动结束前不产生新资产 / 新端口 / 新源通知与基线异常）'
+                  ? '新访问将记为正常基线（手动结束前不产生新资产/端口/基线异常待办）'
                   : '尚未开启基线学习期，点击开始后将自动收敛范围内正常基线'}
               </span>
-              <span className="hidden xl:inline-block text-[11.5px] text-slate-500 dark:text-slate-300 font-mono tabular-nums">
-                默认私网 + {assetSubnets.length} 个资产子网 + {publicAccessSources.length}/{maxPublicAccessSources} 个公网源 · 已确认基线 {confirmedBaselineCount} 条
+              <span className="hidden xl:inline-block text-[11.5px] text-slate-400 dark:text-slate-400 font-mono tabular-nums">
+                · {assetSubnets.length} 子网 · {publicAccessSources.length}/{maxPublicAccessSources} 公网源 · 已确认 {confirmedBaselineCount}
               </span>
             </div>
 
@@ -4613,147 +4240,115 @@ export function WorkbenchView({
           </div>
         )}
 
-        {/* 下层：4 张悬浮磨砂玻璃指标卡（含进度条语义 Tooltip 说明） */}
-        <div className="relative z-10 mt-2 xl:mt-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 xl:gap-2.5">
-          {/* KPI 1: 风险评级资产 */}
-          <div className={KPI_GLASS_TILE}>
-            <div className="flex items-center gap-2 xl:gap-2.5">
-              <span className="w-7 h-7 xl:w-8 xl:h-8 rounded-xl bg-rose-500/10 dark:bg-rose-500/20 border border-rose-500/20 dark:border-rose-400/25 text-rose-600 dark:text-rose-300 flex items-center justify-center shrink-0">
-                <ShieldAlert className="w-4 h-4" />
+        {/* 1B. 极简单行四列概览条（超低垂直占位 + 分隔线质感） */}
+        <div className="relative z-10 mt-2 rounded-xl bg-slate-50/75 dark:bg-white/[0.03] border border-slate-200/75 dark:border-white/[0.07] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/75 dark:divide-white/[0.07]">
+          {/* 指标 1: 风险评级资产 */}
+          <div className="px-3 py-1.5 flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-5 h-5 rounded-md bg-rose-500/10 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                <ShieldAlert className="w-3 h-3" />
               </span>
-              <div className="min-w-0 flex-1">
-                <span className="text-xs text-slate-500 dark:text-slate-300/80 block truncate leading-tight">
-                  风险评级资产
-                </span>
-                <div className="mt-1 flex items-baseline justify-between gap-1.5 min-w-0">
-                  <p className="text-[17px] xl:text-[20px] font-semibold font-mono tabular-nums tracking-[-0.02em] text-slate-900 dark:text-white leading-none shrink-0">
-                    {OVERVIEW_STATS.riskRatedAssets.total.toLocaleString()}
-                  </p>
-                  <span className="text-[10.5px] xl:text-[11px] font-mono tabular-nums font-medium truncate min-w-0">
-                    <span className="text-rose-600 dark:text-rose-400">
-                      A {OVERVIEW_STATS.riskRatedAssets.byRating[0].count}
-                    </span>
-                    <span className="text-slate-300 dark:text-slate-600 mx-1">·</span>
-                    <span className="text-amber-600 dark:text-amber-300">
-                      B {OVERVIEW_STATS.riskRatedAssets.byRating[1].count}
-                    </span>
-                    <span className="text-slate-300 dark:text-slate-600 mx-1">·</span>
-                    <span className="text-emerald-600 dark:text-emerald-400">
-                      C {OVERVIEW_STATS.riskRatedAssets.byRating[2].count}
-                    </span>
-                  </span>
-                </div>
-              </div>
+              <span className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                风险评级资产
+              </span>
+              <span className="text-[14px] font-bold font-mono tabular-nums text-slate-900 dark:text-white leading-none shrink-0">
+                {OVERVIEW_STATS.riskRatedAssets.total.toLocaleString()}
+              </span>
             </div>
-            <KpiProgressBar
-              tooltipTitle="资产风险评级分布"
-              tooltipSubtitle="进度条代表资产按风险分数评级 A（> 500）、B（100 ~ 500）、C（< 100）的占比"
-              totalLabel={`共 ${OVERVIEW_STATS.riskRatedAssets.total.toLocaleString()} 台`}
-              segments={assetSegments}
-            />
+            <div className="hidden xl:flex items-center gap-1 font-mono tabular-nums text-[11px] whitespace-nowrap shrink-0">
+              <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                A {OVERVIEW_STATS.riskRatedAssets.byRating[0].count}
+              </span>
+              <span className="text-slate-300 dark:text-slate-600">·</span>
+              <span className="text-amber-600 dark:text-amber-400 font-medium">
+                B {OVERVIEW_STATS.riskRatedAssets.byRating[1].count}
+              </span>
+              <span className="text-slate-300 dark:text-slate-600">·</span>
+              <span className="text-slate-400 dark:text-slate-500">
+                C {OVERVIEW_STATS.riskRatedAssets.byRating[2].count}
+              </span>
+            </div>
           </div>
 
-          {/* KPI 2: 漏洞总数 */}
-          <div className={KPI_GLASS_TILE}>
-            <div className="flex items-center gap-2 xl:gap-2.5">
-              <span className="w-7 h-7 xl:w-8 xl:h-8 rounded-xl bg-violet-500/10 dark:bg-violet-500/20 border border-violet-500/20 dark:border-violet-400/25 text-violet-600 dark:text-violet-300 flex items-center justify-center shrink-0">
-                <FileWarning className="w-4 h-4" />
+          {/* 指标 2: 漏洞总数 */}
+          <div className="px-3 py-1.5 flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-5 h-5 rounded-md bg-violet-500/10 dark:bg-violet-500/18 text-violet-600 dark:text-violet-300 flex items-center justify-center shrink-0">
+                <Activity className="w-3 h-3" />
               </span>
-              <div className="min-w-0 flex-1">
-                <span className="text-xs text-slate-500 dark:text-slate-300/80 block truncate leading-tight">
-                  漏洞总数
-                </span>
-                <div className="mt-1 flex items-baseline justify-between gap-2 min-w-0">
-                  <p className="text-[17px] xl:text-[20px] font-semibold font-mono tabular-nums tracking-[-0.02em] text-slate-900 dark:text-white leading-none shrink-0">
-                    {OVERVIEW_STATS.vulnTotal.toLocaleString()}
-                  </p>
-                  <span className="text-[11px] font-mono tabular-nums text-rose-600 dark:text-rose-400 font-semibold truncate min-w-0">
-                    关键漏洞 {OVERVIEW_STATS.vulnByLevel[0].count}
-                  </span>
-                </div>
-              </div>
+              <span className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                漏洞总数
+              </span>
+              <span className="text-[14px] font-bold font-mono tabular-nums text-slate-900 dark:text-white leading-none shrink-0">
+                {OVERVIEW_STATS.vulnTotal.toLocaleString()}
+              </span>
             </div>
-            <KpiProgressBar
-              tooltipTitle="漏洞严重等级分布"
-              tooltipSubtitle="进度条代表全量漏洞按关键漏洞、紧急、高危、中危、低危的占比构成"
-              totalLabel={`共 ${OVERVIEW_STATS.vulnTotal.toLocaleString()} 个`}
-              segments={vulnSegments}
-            />
+            <div className="hidden xl:flex items-center gap-1 font-mono tabular-nums text-[11px] whitespace-nowrap shrink-0">
+              <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                关键 {OVERVIEW_STATS.vulnByLevel[0].count}
+              </span>
+              <span className="text-slate-300 dark:text-slate-600">·</span>
+              <span className="text-slate-400 dark:text-slate-500">
+                紧急 {OVERVIEW_STATS.vulnByLevel[1].count}
+              </span>
+            </div>
           </div>
 
-          {/* KPI 3: 已装 Agent */}
-          <div className={KPI_GLASS_TILE}>
-            <div className="flex items-center gap-2 xl:gap-2.5">
-              <span className="w-7 h-7 xl:w-8 xl:h-8 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/20 border border-emerald-500/20 dark:border-emerald-400/25 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
-                <Cpu className="w-4 h-4" />
+          {/* 指标 3: 已装 Agent */}
+          <div className="px-3 py-1.5 flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-5 h-5 rounded-md bg-emerald-500/10 dark:bg-emerald-500/16 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <Cpu className="w-3 h-3" />
               </span>
-              <div className="min-w-0 flex-1">
-                <span className="text-xs text-slate-500 dark:text-slate-300/80 block truncate leading-tight">
-                  已装 Agent
-                </span>
-                <div className="mt-1 flex items-baseline justify-between gap-2 min-w-0">
-                  <p className="text-[17px] xl:text-[20px] font-semibold font-mono tabular-nums tracking-[-0.02em] text-slate-900 dark:text-white leading-none shrink-0">
-                    {OVERVIEW_STATS.agentInstalled.toLocaleString()}
-                  </p>
-                  <span className="text-[11px] font-mono tabular-nums text-emerald-600 dark:text-emerald-300 font-medium truncate min-w-0">
-                    在线率 {agentOnlinePct}%
-                  </span>
-                </div>
-              </div>
+              <span className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                已装 Agent
+              </span>
+              <span className="text-[14px] font-bold font-mono tabular-nums text-slate-900 dark:text-white leading-none shrink-0">
+                {OVERVIEW_STATS.agentInstalled.toLocaleString()}
+              </span>
             </div>
-            <KpiProgressBar
-              tooltipTitle="Agent 纳管与在线状态"
-              tooltipSubtitle="进度条代表全部 1,286 台资产中已安装 Agent 的在线与离线占比"
-              totalLabel={`覆盖 ${OVERVIEW_STATS.agentCoverage}%`}
-              segments={agentSegments}
-              remainderInfo={{
-                label: '未安装 Agent 资产',
-                count: agentUninstalledCount,
-                percent: (agentUninstalledCount / OVERVIEW_STATS.riskRatedAssets.total) * 100,
-              }}
-            />
+            <div className="hidden xl:flex items-center gap-1 font-mono tabular-nums text-[11px] whitespace-nowrap shrink-0">
+              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                在线 {agentOnlinePct}%
+              </span>
+              <span className="text-slate-300 dark:text-slate-600">·</span>
+              <span className="text-slate-400 dark:text-slate-500">
+                覆盖 {OVERVIEW_STATS.agentCoverage}%
+              </span>
+            </div>
           </div>
 
-          {/* KPI 4: 暴露服务 */}
-          <div className={KPI_GLASS_TILE}>
-            <div className="flex items-center gap-2 xl:gap-2.5">
-              <span className="w-7 h-7 xl:w-8 xl:h-8 rounded-xl bg-sky-500/10 dark:bg-sky-500/20 border border-sky-500/20 dark:border-sky-400/25 text-sky-600 dark:text-sky-300 flex items-center justify-center shrink-0">
-                <Globe className="w-4 h-4" />
+          {/* 指标 4: 暴露服务 */}
+          <div className="px-3 py-1.5 flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-5 h-5 rounded-md bg-sky-500/10 dark:bg-sky-500/16 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                <Globe className="w-3 h-3" />
               </span>
-              <div className="min-w-0 flex-1">
-                <span className="text-xs text-slate-500 dark:text-slate-300/80 block truncate leading-tight">
-                  暴露服务
-                </span>
-                <div className="mt-1 flex items-baseline justify-between gap-2 min-w-0">
-                  <p className="text-[17px] xl:text-[20px] font-semibold font-mono tabular-nums tracking-[-0.02em] text-slate-900 dark:text-white leading-none shrink-0">
-                    {OVERVIEW_STATS.exposedServices.toLocaleString()}
-                  </p>
-                  <span className="text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-300 font-medium truncate min-w-0">
-                    公网暴露 {OVERVIEW_STATS.exposedPublic} · 高危端口 {OVERVIEW_STATS.exposedHighRiskPorts}
-                  </span>
-                </div>
-              </div>
+              <span className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                暴露服务
+              </span>
+              <span className="text-[14px] font-bold font-mono tabular-nums text-slate-900 dark:text-white leading-none shrink-0">
+                {OVERVIEW_STATS.exposedServices.toLocaleString()}
+              </span>
             </div>
-            <KpiProgressBar
-              tooltipTitle="暴露服务与高危端口分布"
-              tooltipSubtitle="进度条代表全部暴露服务中公网暴露与高危端口服务的风险占比"
-              totalLabel={`共 ${OVERVIEW_STATS.exposedServices.toLocaleString()} 个`}
-              segments={exposedSegments}
-              remainderInfo={{
-                label: '内网常规端口服务',
-                count: internalNormalServicesCount,
-                percent: (internalNormalServicesCount / OVERVIEW_STATS.exposedServices) * 100,
-              }}
-            />
+            <div className="hidden xl:flex items-center gap-1 font-mono tabular-nums text-[11px] whitespace-nowrap shrink-0">
+              <span className="text-sky-600 dark:text-sky-400 font-semibold">
+                公网 {OVERVIEW_STATS.exposedPublic}
+              </span>
+              <span className="text-slate-300 dark:text-slate-600">·</span>
+              <span className="text-slate-400 dark:text-slate-500">
+                高危 {OVERVIEW_STATS.exposedHighRiskPorts}
+              </span>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* ===== 2. 队列切换标签卡片条（独立等宽块 + 轻柔紫边底条选中态 + 悬浮微抬，兼顾可点击感与视觉主次） ===== */}
-      <section
+      {/* ===== 2. 队列切换 Tab 栏（干净单行分段导航 + 小数字徽标 + 强聚焦态） ===== */}
+      <nav
         role="tablist"
         aria-label="待办队列切换"
-        className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:items-center gap-2 shrink-0"
+        className="flex flex-wrap lg:flex-nowrap items-center gap-1 p-1 rounded-xl bg-slate-100/85 dark:bg-[#111623]/90 border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)] shrink-0"
       >
         {moduleTiles.map((tile) => {
           const Icon = tile.icon;
@@ -4765,37 +4360,31 @@ export function WorkbenchView({
               role="tab"
               aria-selected={active}
               onClick={() => handleSelectTile(tile.id)}
-              className={`group lg:flex-1 min-w-0 text-left rounded-xl px-2.5 xl:px-3 py-2 backdrop-blur-xl transition-all duration-150 flex items-center justify-between gap-2 whitespace-nowrap cursor-pointer active:scale-[0.99] ${
+              className={`group relative overflow-hidden h-9 lg:flex-1 min-w-0 px-3 rounded-[9px] border flex items-center justify-center gap-1.5 text-[12.5px] transition-all cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/70 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-100 dark:focus-visible:ring-offset-[#111623] ${
                 active
-                  ? 'bg-white dark:bg-[#1C2740] border border-violet-400/90 dark:border-violet-400/60 ring-2 ring-violet-500/[0.08] dark:ring-violet-400/15 shadow-[0_6px_16px_-6px_rgba(124,58,237,0.22),0_1px_2px_rgba(15,23,42,0.05)] dark:shadow-[0_6px_18px_-6px_rgba(124,58,237,0.35)]'
-                  : 'bg-white/85 dark:bg-[#151F33]/85 border border-slate-200/90 dark:border-white/[0.09] shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:shadow-[0_2px_6px_rgba(0,0,0,0.32)] hover:-translate-y-[1px] hover:bg-white dark:hover:bg-[#1B2740] hover:border-violet-300/90 dark:hover:border-violet-400/45 hover:shadow-[0_6px_14px_-6px_rgba(124,58,237,0.16),0_1px_2px_rgba(15,23,42,0.04)]'
+                  ? 'bg-white dark:bg-[#1E2538] border-violet-300/90 dark:border-violet-400/45 text-slate-900 dark:text-white font-semibold shadow-[0_2px_8px_-2px_rgba(124,58,237,0.22),0_1px_2px_rgba(15,23,42,0.06)] dark:shadow-[0_4px_12px_-2px_rgba(0,0,0,0.45)]'
+                  : 'border-transparent text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-white/[0.05]'
               }`}
             >
-              <div className="flex items-center gap-2 min-w-0">
+              {active && (
                 <span
-                  className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                    active
-                      ? 'bg-violet-500/12 dark:bg-violet-400/20 text-violet-600 dark:text-violet-300'
-                      : 'bg-slate-100/90 dark:bg-white/[0.06] text-slate-500 dark:text-slate-400 group-hover:bg-violet-500/10 dark:group-hover:bg-violet-400/15 group-hover:text-violet-600 dark:group-hover:text-violet-300'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                </span>
-                <span
-                  className={`text-[12.5px] truncate transition-colors ${
-                    active
-                      ? 'text-slate-900 dark:text-white font-semibold'
-                      : 'text-slate-700 dark:text-slate-200 font-medium group-hover:text-slate-900 dark:group-hover:text-white'
-                  }`}
-                >
-                  {tile.label}
-                </span>
-              </div>
-              <span
-                className={`px-1.5 py-0.5 rounded-md font-mono text-[11px] tabular-nums shrink-0 leading-none transition-colors border ${
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-gradient-to-r from-violet-600 via-indigo-500 to-violet-500"
+                />
+              )}
+              <Icon
+                className={`w-3.5 h-3.5 shrink-0 transition-colors ${
                   active
-                    ? 'bg-violet-50 dark:bg-violet-500/20 border-violet-200/90 dark:border-violet-400/35 text-violet-700 dark:text-violet-200 font-semibold'
-                    : 'bg-slate-100/90 dark:bg-white/[0.06] border-transparent text-slate-500 dark:text-slate-400 font-medium group-hover:bg-violet-50/80 dark:group-hover:bg-violet-500/15 group-hover:text-violet-700 dark:group-hover:text-violet-200'
+                    ? 'text-violet-600 dark:text-violet-300'
+                    : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300'
+                }`}
+              />
+              <span className="truncate">{tile.label}</span>
+              <span
+                className={`inline-flex items-center justify-center min-w-[19px] h-[18px] px-1.5 rounded-md font-mono tabular-nums text-[11px] font-semibold leading-none shrink-0 transition-colors ${
+                  active
+                    ? 'bg-violet-600 text-white dark:bg-violet-500 shadow-2xs'
+                    : 'bg-slate-200/80 dark:bg-white/[0.08] text-slate-600 dark:text-slate-300 group-hover:bg-slate-200 dark:group-hover:bg-white/[0.12]'
                 }`}
               >
                 {tile.count}
@@ -4803,67 +4392,69 @@ export function WorkbenchView({
             </button>
           );
         })}
-      </section>
+      </nav>
 
-      {/* ===== 3. 主体工作台（右侧分析栈已暂注释隐藏，左侧主操作区占满 12 列） ===== */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 xl:gap-2.5 flex-1 lg:min-h-0 items-stretch">
-        {/* 左侧主操作区（原 lg:col-span-8，右侧隐藏后展宽为 lg:col-span-12） */}
-        <div className="lg:col-span-12 flex flex-col gap-2 xl:gap-2.5 min-w-0 lg:min-h-0">
-          {/* 3A. 重点待办聚焦卡 */}
-          <section className={`${PANEL_GLASS_SHELL} p-3 xl:p-3.5 shrink-0`}>
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent opacity-95 dark:opacity-20"
-            />
-            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/70 dark:border-white/[0.06]">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="inline-flex h-7 w-7 items-center justify-center rounded-xl shrink-0 bg-violet-500/12 dark:bg-violet-500/20 border border-violet-500/20 dark:border-violet-400/25 text-violet-700 dark:text-violet-300">
-                  <ActiveIcon className="w-3.5 h-3.5" />
-                </span>
-                <div className="min-w-0 flex flex-wrap items-baseline gap-x-2">
-                  <h2 className="text-[14.5px] xl:text-[15px] font-semibold tracking-[-0.01em] text-slate-900 dark:text-white font-display">
-                    {activeMeta.label}（重点待办）
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate hidden sm:block">
-                    {activeMeta.hint}
-                  </p>
-                </div>
-              </div>
-
+      {/* ===== 3. 全宽主内容流：重点待办聚焦卡 + 队列详情列表 ===== */}
+      <div className="flex-1 min-h-0 flex flex-col gap-2.5">
+        {/* 3A. 重点待办聚焦卡（左侧队列语义可视化 + 右侧焦点待办详情） */}
+        <section className={`${FOCUS_TODO_SHELL} p-4 shrink-0`}>
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-[2.5px] bg-gradient-to-r from-violet-600 via-indigo-500 to-violet-400/25 dark:from-violet-400 dark:via-indigo-400 dark:to-transparent"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200/75 dark:border-white/[0.08]">
+            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gradient-to-r from-violet-600 to-indigo-600 text-white text-[11px] font-semibold tracking-wide shadow-xs shrink-0">
+                优先处置
+              </span>
+              <h2 className="text-[15.5px] font-semibold tracking-tight text-slate-900 dark:text-white font-display leading-tight shrink-0">
+                {activeMeta.label} · 重点待办
+              </h2>
+              <p className="text-[12px] text-slate-500 dark:text-slate-400 truncate min-w-0">
+                {activeMeta.hint}
+              </p>
             </div>
+            {spotlightModel && (
+              <span className="px-2 py-0.5 rounded-md bg-slate-100/90 dark:bg-white/[0.06] text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
+                第 1 项 / 共 {activeItemsList.length} 项
+              </span>
+            )}
+          </div>
+
+          <div className="mt-3 flex flex-col lg:flex-row gap-3 items-stretch">
+            {/* 左侧小空间：当前 Tab 队列语义指标可视化 */}
+            <aside
+              aria-label={`${activeMeta.label}指标概览`}
+              className="lg:w-[210px] xl:w-[236px] 2xl:w-[252px] shrink-0 rounded-xl bg-slate-50/90 dark:bg-[#121724]/90 border border-slate-200/80 dark:border-white/[0.08] p-3.5"
+            >
+              {renderQueueSemanticViz()}
+            </aside>
 
             {spotlightModel ? (
-              <div className="relative z-10 mt-2.5 grid grid-cols-1 md:grid-cols-12 gap-2.5 xl:gap-3 items-stretch">
-                {/* 左侧：3D 磨砂玻璃立体底座台 + 标题 + 说明 + 主操作 */}
-                <div className="md:col-span-5 min-w-0 overflow-hidden rounded-2xl bg-gradient-to-br from-[#F6F1FF]/95 via-white/86 to-[#ECE4FF]/72 dark:from-[#261D49]/85 dark:via-[#192338]/90 dark:to-[#151D30]/95 border border-violet-200/75 dark:border-violet-400/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.95)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] p-3 xl:p-3.5 flex items-stretch gap-3">
-                  {/* 3D 等距磨砂底座 + 悬浮图标块 */}
-                  <div className="relative w-[64px] 2xl:w-[72px] shrink-0 hidden xl:flex flex-col items-center justify-center select-none">
-                    <div
-                      aria-hidden="true"
-                      className="absolute inset-x-1 bottom-2.5 h-8 rounded-full bg-violet-500/24 dark:bg-violet-500/35 blur-md"
-                    />
-                    <div className="relative flex flex-col items-center">
-                      <div className="relative z-10 w-12 h-12 rounded-2xl bg-gradient-to-br from-violet-400 via-violet-600 to-purple-700 border border-white/65 shadow-[inset_0_1.5px_1px_rgba(255,255,255,0.72),0_12px_22px_-6px_rgba(109,40,217,0.55)] flex items-center justify-center text-white -rotate-6">
-                        <ActiveIcon className="w-5 h-5 rotate-6" />
-                      </div>
-                      <div className="-mt-2 w-14 h-4 rounded-xl bg-white/88 dark:bg-slate-800/85 border border-white dark:border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.98),0_6px_14px_-4px_rgba(124,58,237,0.28)] backdrop-blur-md" />
-                      <div className="-mt-2.5 w-[64px] h-3.5 rounded-xl bg-violet-100/80 dark:bg-violet-500/18 border border-white/85 dark:border-violet-400/20" />
-                    </div>
+              <div className="flex-1 min-w-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
+                {/* 左栏：品牌紫轻磨砂焦点主卡 */}
+                <div className="lg:col-span-5 min-w-0 rounded-xl bg-gradient-to-br from-[#F6F2FF] via-[#FAF8FF] to-[#F3F6FF] dark:from-[#211C3B]/85 dark:via-[#191F34]/85 dark:to-[#151D31]/85 border border-violet-200/80 dark:border-violet-400/22 p-3.5 flex items-start gap-3">
+                  <div
+                    aria-hidden="true"
+                    className="w-9 h-9 rounded-xl bg-gradient-to-b from-violet-600 to-indigo-700 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_6px_16px_-4px_rgba(124,58,237,0.42)] flex items-center justify-center shrink-0 mt-0.5"
+                  >
+                    <ActiveIcon className="w-4 h-4" />
                   </div>
 
-                  {/* 右侧内容与操作 */}
-                  <div className="min-w-0 flex-1 flex flex-col justify-between gap-2">
+                  <div className="min-w-0 flex-1 flex flex-col justify-between gap-2.5 h-full">
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
                         {spotlightModel.severityNode}
-                        <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-                        <span className="font-mono tabular-nums font-medium text-violet-700 dark:text-violet-300 truncate">
+                        <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                          ·
+                        </span>
+                        <span className="font-mono tabular-nums font-medium text-slate-500 dark:text-slate-400 truncate">
                           {spotlightModel.kicker}
                         </span>
                         {spotlightModel.statusBadge}
                       </div>
                       <h3
-                        className={`mt-1 text-[15px] xl:text-[15.5px] font-semibold font-display leading-[1.35] tracking-[-0.01em] line-clamp-2 ${
+                        className={`mt-1.5 text-[15.5px] font-semibold font-display leading-snug tracking-tight line-clamp-2 ${
                           spotlightModel.titleMuted
                             ? 'text-slate-400 dark:text-slate-500 italic font-normal'
                             : 'text-slate-900 dark:text-white'
@@ -4872,7 +4463,7 @@ export function WorkbenchView({
                         {spotlightModel.title}
                       </h3>
                       {spotlightModel.noticeBanner ?? (
-                        <p className="mt-1 text-[12px] xl:text-[12.5px] text-slate-600 dark:text-slate-300 leading-[1.48] line-clamp-2">
+                        <p className="mt-1 text-[12.5px] text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
                           {spotlightModel.summary}
                         </p>
                       )}
@@ -4938,30 +4529,32 @@ export function WorkbenchView({
                   </div>
                 </div>
 
-                {/* 中间：4 行带图标结构化规格列表（图标顶部对齐首行） */}
-                <div className="md:col-span-4 min-w-0 overflow-hidden rounded-2xl bg-white/74 dark:bg-slate-950/44 border border-slate-200/75 dark:border-white/[0.07] divide-y divide-slate-200/65 dark:divide-white/[0.06] px-3 xl:px-3.5 py-0.5 flex flex-col justify-center">
+                {/* 中栏：结构化规格区域 */}
+                <div className="lg:col-span-4 min-w-0 overflow-hidden rounded-xl bg-white dark:bg-[#131824] border border-slate-200/85 dark:border-white/[0.09] shadow-[0_1px_2px_rgba(15,23,42,0.03)] divide-y divide-slate-200/65 dark:divide-white/[0.06] px-3.5 py-0.5 flex flex-col justify-center">
                   {spotlightModel.specs.map((spec) => (
                     <div
                       key={spec.label}
-                      className="py-[5.5px] xl:py-[6.5px] flex items-start justify-between gap-2.5 min-w-0"
+                      className="py-1.5 flex items-start justify-between gap-2.5 min-w-0"
                     >
-                      <span className="text-xs text-slate-400 dark:text-slate-400 shrink-0 leading-[1.35] whitespace-nowrap">
+                      <span className="text-[12px] text-slate-500 dark:text-slate-400 shrink-0 leading-[1.4] whitespace-nowrap">
                         {spec.label}
                       </span>
                       <div className="min-w-0 flex items-start justify-end gap-1.5 text-right">
                         {spec.icon && (
-                          <span className="shrink-0 mt-[1px]">{spec.icon}</span>
+                          <span className="shrink-0 mt-[2px] [&_svg]:!text-slate-400 dark:[&_svg]:!text-slate-500">
+                            {spec.icon}
+                          </span>
                         )}
                         <div className="min-w-0">
                           <span
-                            className={`block text-[12px] xl:text-[12.5px] font-medium truncate leading-[1.35] ${
+                            className={`block text-[12px] font-semibold truncate leading-[1.4] ${
                               spec.mono ? 'font-mono tabular-nums' : ''
                             } ${spec.toneClass || 'text-slate-800 dark:text-slate-100'}`}
                           >
                             {spec.value}
                           </span>
                           {spec.subValue && (
-                            <span className="block mt-0.5 text-[11px] text-slate-400 dark:text-slate-400 truncate leading-tight">
+                            <span className="block mt-0.5 text-[11px] text-slate-400 dark:text-slate-500 truncate leading-tight">
                               {spec.subValue}
                             </span>
                           )}
@@ -4971,16 +4564,19 @@ export function WorkbenchView({
                   ))}
                 </div>
 
-                {/* 右侧：1-2-3 处置建议步骤框 */}
-                <div className="md:col-span-3 min-w-0 overflow-hidden rounded-2xl bg-[#F8F5FF]/90 dark:bg-[#1E1B3A]/72 border border-violet-200/70 dark:border-violet-400/20 p-3 xl:p-3.5 flex flex-col justify-between gap-1.5">
-                  <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-violet-900 dark:text-violet-100 shrink-0">
-                    <Sparkles className="w-3.5 h-3.5 text-violet-600 dark:text-violet-300 shrink-0" />
+                {/* 右栏：1-2-3 处置建议区域 */}
+                <div className="lg:col-span-3 min-w-0 overflow-hidden rounded-xl bg-[#F8F6FF]/90 dark:bg-violet-500/[0.07] border border-violet-200/65 dark:border-violet-400/18 p-3.5 flex flex-col justify-center gap-2">
+                  <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-violet-900 dark:text-violet-200 shrink-0">
+                    <ListChecks className="w-3.5 h-3.5 text-violet-600 dark:text-violet-300 shrink-0" />
                     <span>{spotlightModel.adviceTitle ?? '处置建议'}</span>
                   </div>
-                  <ol className="space-y-1.5 flex-1 flex flex-col justify-center">
+                  <ol className="space-y-1.5">
                     {spotlightModel.adviceSteps.map((stepText, idx) => (
-                      <li key={idx} className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300 leading-[1.4]">
-                        <span className="mt-0.5 w-[17px] h-[17px] rounded-full bg-violet-600/12 dark:bg-violet-400/25 text-violet-700 dark:text-violet-200 font-mono text-[10px] font-semibold flex items-center justify-center shrink-0">
+                      <li
+                        key={idx}
+                        className="flex items-start gap-2 text-[11.5px] text-slate-700 dark:text-slate-200 leading-relaxed"
+                      >
+                        <span className="mt-0.5 w-[17px] h-[17px] rounded-full bg-violet-600/12 dark:bg-violet-400/20 text-violet-700 dark:text-violet-300 font-mono text-[10px] font-semibold flex items-center justify-center shrink-0">
                           {idx + 1}
                         </span>
                         <span className="min-w-0 break-words">{stepText}</span>
@@ -4990,8 +4586,8 @@ export function WorkbenchView({
                 </div>
               </div>
             ) : (
-              <div className="relative z-10 py-8 flex flex-col items-center justify-center text-center">
-                <ShieldCheck className="w-8 h-8 text-slate-300 dark:text-slate-600 mb-1.5" />
+              <div className="flex-1 py-6 flex flex-col items-center justify-center text-center rounded-xl border border-dashed border-slate-200/80 dark:border-white/[0.08]">
+                <ShieldCheck className="w-7 h-7 text-slate-300 dark:text-slate-600 mb-2" />
                 <p className="text-[13px] text-slate-500 dark:text-slate-400">
                   当前筛选条件下暂无焦点待办
                 </p>
@@ -5004,51 +4600,48 @@ export function WorkbenchView({
                       setQuickFilterOnly(false);
                       setCurrentPage(1);
                     }}
-                    className="mt-1.5 text-xs text-violet-600 dark:text-violet-400 hover:underline"
+                    className="mt-2 text-xs font-medium text-violet-600 dark:text-violet-300 hover:underline cursor-pointer"
                   >
                     重置筛选条件
                   </button>
                 )}
               </div>
             )}
-          </section>
+          </div>
+        </section>
 
-          {/* 3B. 队列详情列表（高度自适应动态分页，永不溢出与裁剪） */}
-          <section className={`${PANEL_GLASS_SHELL} p-3 xl:p-3.5 flex-1 lg:min-h-0 flex flex-col justify-between gap-2`}>
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent opacity-95 dark:opacity-20"
-            />
-            <div className="relative z-10 flex-1 lg:min-h-0 flex flex-col gap-2 min-w-0">
-              <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-violet-500/10 dark:bg-violet-500/20 border border-violet-500/20 dark:border-violet-400/25 text-violet-700 dark:text-violet-300 shrink-0">
-                    <ActiveIcon className="w-3.5 h-3.5" />
-                  </span>
-                  <h2 className="text-[14.5px] xl:text-[15px] font-semibold tracking-[-0.01em] text-slate-900 dark:text-white font-display">
-                    {activeMeta.label}列表
-                  </h2>
-                  <span className="font-mono tabular-nums text-xs text-slate-400">
-                    {totalFilteredCount} 项
-                  </span>
+        {/* 3B. 队列详情列表（克制支撑容器，保持高度自适应） */}
+        <section className={`${QUEUE_PANEL_SHELL} p-4 flex-1 flex flex-col justify-between gap-3`}>
+          <div className="flex-1 flex flex-col gap-3 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-slate-100 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300 shrink-0">
+                  <ActiveIcon className="w-3.5 h-3.5" />
+                </span>
+                <h2 className="text-[14px] font-semibold tracking-tight text-slate-800 dark:text-slate-100 font-display">
+                  {activeMeta.label}列表
+                </h2>
+                <span className="font-mono tabular-nums text-[12px] text-slate-400 dark:text-slate-500">
+                  其余 {totalFilteredCount} 项
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <div className="relative flex-1 sm:flex-none min-w-[180px]">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={queueSearch}
+                    onChange={(e) => {
+                      setQueueSearch(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    placeholder={activeMeta.searchPlaceholder}
+                    className="h-8 w-full sm:w-60 xl:w-64 pl-8 pr-3 rounded-xl bg-white/85 dark:bg-[#0E131D] border border-slate-200/85 dark:border-white/[0.10] text-[12.5px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-violet-500 dark:focus:border-violet-400"
+                  />
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                  <div className="relative flex-1 sm:flex-none min-w-[150px]">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={queueSearch}
-                      onChange={(e) => {
-                        setQueueSearch(e.target.value);
-                        setCurrentPage(1);
-                      }}
-                      placeholder={activeMeta.searchPlaceholder}
-                      className="h-8 w-full sm:w-48 xl:w-56 pl-8 pr-3 rounded-xl bg-white/90 dark:bg-slate-950/55 border border-slate-200/85 dark:border-white/[0.10] text-[12.5px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-violet-400 dark:focus:border-violet-400/70"
-                    />
-                  </div>
-
-                  {(activeQueue === 'threat-alerts' || activeQueue === 'high-risk-vulns') && (
+                {(activeQueue === 'threat-alerts' || activeQueue === 'high-risk-vulns') && (
                   <div className="w-[120px] xl:w-[126px] shrink-0">
                     <AegisSelect
                       value={riskFilter}
@@ -5064,95 +4657,88 @@ export function WorkbenchView({
                       active={riskFilter !== 'all'}
                     />
                   </div>
-                  )}
+                )}
 
-                  {(activeQueue === 'policy-blocks' ||
-                    activeQueue === 'new-discovery' ||
-                    activeQueue === 'high-risk-ports' ||
-                    activeQueue === 'attack-surface') && (
+                {(activeQueue === 'policy-blocks' ||
+                  activeQueue === 'new-discovery' ||
+                  activeQueue === 'high-risk-ports' ||
+                  activeQueue === 'attack-surface') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuickFilterOnly((v) => !v);
+                      setCurrentPage(1);
+                    }}
+                    className={`h-8 px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-colors border cursor-pointer ${
+                      quickFilterOnly
+                        ? 'border-violet-600 bg-violet-600 text-white shadow-xs'
+                        : 'border-slate-200/85 dark:border-white/[0.10] bg-white/85 dark:bg-[#0E131D] text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-white/[0.06] hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {activeMeta.quickFilterLabel}
+                  </button>
+                )}
+
+                {(() => {
+                  const moduleLink = QUEUE_MODULE_LINK[activeQueue];
+                  if (!moduleLink) return null;
+                  return (
                     <button
                       type="button"
-                      onClick={() => {
-                        setQuickFilterOnly((v) => !v);
-                        setCurrentPage(1);
-                      }}
-                      className={`h-8 px-2.5 xl:px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-                        quickFilterOnly
-                          ? 'bg-violet-600 text-white shadow-xs'
-                          : 'bg-white/90 dark:bg-slate-950/55 border border-slate-200/85 dark:border-white/[0.10] text-slate-600 dark:text-slate-300 hover:border-violet-300/70 dark:hover:border-violet-400/45 hover:bg-white dark:hover:bg-[#1D2942] dark:hover:text-white'
-                      }`}
+                      onClick={() =>
+                        onNavigate?.(moduleLink.primary, moduleLink.secondary)
+                      }
+                      className="inline-flex items-center gap-0.5 pl-1.5 text-xs font-medium text-violet-600 dark:text-violet-300 hover:text-violet-700 dark:hover:text-violet-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                      {activeMeta.quickFilterLabel}
+                      <span>{moduleLink.label}</span>
+                      <ChevronRight className="w-3.5 h-3.5 shrink-0" />
                     </button>
-                  )}
-
-                  {(() => {
-                    const moduleLink = QUEUE_MODULE_LINK[activeQueue];
-                    if (!moduleLink) return null;
-                    return (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onNavigate?.(moduleLink.primary, moduleLink.secondary)
-                        }
-                        className="inline-flex items-center gap-0.5 pl-1 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-400 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <span>{moduleLink.label}</span>
-                        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-                      </button>
-                    );
-                  })()}
-                </div>
-              </div>
-
-              {selectedRowKeys.length > 0 && (
-                <div className="flex items-center justify-between gap-3 px-3 py-1 rounded-xl bg-violet-500/[0.08] dark:bg-violet-500/[0.16] border border-violet-400/35 text-xs shrink-0">
-                  <span className="font-medium text-violet-900 dark:text-violet-100 tabular-nums">
-                    已选择 <strong className="font-mono">{selectedRowKeys.length}</strong> 项待办记录
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <AegisButton
-                      variant="ghost"
-                      size="table"
-                      onClick={() => setSelectedRowKeys([])}
-                    >
-                      取消选择
-                    </AegisButton>
-                    <AegisButton
-                      variant="primary"
-                      size="table"
-                      onClick={handleBatchAction}
-                    >
-                      {activeQueue === 'weak-passwords' ? '批量生成工单' : '批量处理'}
-                    </AegisButton>
-                  </div>
-                </div>
-              )}
-
-              <div ref={tableSlotRef} className="flex-1 lg:min-h-0 flex flex-col min-w-0 overflow-hidden">
-                {renderQueueTable()}
+                  );
+                })()}
               </div>
             </div>
 
-            {totalFilteredCount > 0 && (
-              <div className="relative z-10 shrink-0 pt-1 border-t border-slate-200/55 dark:border-white/[0.05]">
-                <AegisPagination
-                  variant="minimal"
-                  currentPage={safePage}
-                  totalPages={totalPages}
-                  totalItems={totalFilteredCount}
-                  onPageChange={(p) => setCurrentPage(p)}
-                />
+            {selectedRowKeys.length > 0 && (
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-violet-500/[0.07] dark:bg-violet-500/[0.12] border border-violet-500/20 text-xs shrink-0">
+                <span className="font-medium text-slate-700 dark:text-slate-200 tabular-nums">
+                  已选择 <strong className="font-mono text-violet-700 dark:text-violet-300">{selectedRowKeys.length}</strong> 项待办记录
+                </span>
+                <div className="flex items-center gap-2">
+                  <AegisButton
+                    variant="ghost"
+                    size="table"
+                    onClick={() => setSelectedRowKeys([])}
+                  >
+                    取消选择
+                  </AegisButton>
+                  <AegisButton
+                    variant="primary"
+                    size="table"
+                    onClick={handleBatchAction}
+                  >
+                    {activeQueue === 'weak-passwords' ? '批量生成工单' : '批量处理'}
+                  </AegisButton>
+                </div>
               </div>
             )}
-          </section>
-        </div>
 
-        {/* 右侧态势分析栈（4 列，自动拉齐底部边缘）— 先注释隐藏
-        <aside className="lg:col-span-4 min-w-0 lg:min-h-0">
-          <WorkbenchAnalyticsRail {...analyticsRailProps} />
-        </aside>
-        */}
+            <div className="flex-1 flex flex-col min-w-0">
+              {renderQueueTable()}
+            </div>
+          </div>
+
+          {totalFilteredCount > 0 && (
+            <div className="shrink-0 pt-1">
+              <AegisPagination
+                variant="minimal"
+                currentPage={safePage}
+                totalPages={totalPages}
+                totalItems={totalFilteredCount}
+                onPageChange={(p) => setCurrentPage(p)}
+              />
+            </div>
+          )}
+        </section>
       </div>
 
       {/* 实时阻断详情抽屉 */}

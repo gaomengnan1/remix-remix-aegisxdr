@@ -142,9 +142,9 @@ export function KpiProgressBar({
         onMouseLeave={handleLeave}
         onFocus={handleEnter}
         onBlur={handleLeave}
-        className="mt-2 py-1.5 -my-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70 rounded-md"
+        className="mt-2.5 py-1.5 -my-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70 rounded-md"
       >
-        <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/[0.10] gap-[2px]">
+        <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/[0.09] gap-[2px]">
           {segments.map((seg) => {
             const isDimmed = hoveredSegId !== null && hoveredSegId !== seg.id;
             return (
@@ -172,13 +172,13 @@ export function KpiProgressBar({
               top: `${coords.top}px`,
               transform: coords.placement === 'top' ? 'translateY(-100%)' : undefined,
             }}
-            className="fixed z-[9999] pointer-events-none w-64 rounded-2xl bg-white/94 dark:bg-slate-900/95 backdrop-blur-2xl border border-white/95 dark:border-white/[0.14] ring-1 ring-slate-900/[0.06] dark:ring-white/[0.06] shadow-[0_18px_38px_-12px_rgba(15,23,42,0.22),0_4px_14px_-4px_rgba(124,58,237,0.14)] dark:shadow-[0_22px_46px_-12px_rgba(0,0,0,0.78)] p-3 text-xs"
+            className="fixed z-[9999] pointer-events-none w-64 rounded-2xl bg-white/95 dark:bg-[#12192A]/95 backdrop-blur-2xl border border-slate-200/85 dark:border-white/[0.12] shadow-[0_18px_38px_-12px_rgba(15,23,42,0.22),0_4px_14px_-4px_rgba(124,58,237,0.14)] dark:shadow-[0_22px_48px_-10px_rgba(0,0,0,0.82)] p-3 text-xs"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-slate-900 dark:text-white leading-tight">
                 {tooltipTitle}
               </span>
-              <span className="font-mono tabular-nums text-[11px] font-medium text-slate-500 dark:text-slate-400 shrink-0">
+              <span className="font-mono tabular-nums text-[11px] font-medium text-violet-600 dark:text-violet-300 shrink-0">
                 {totalLabel}
               </span>
             </div>
@@ -192,8 +192,8 @@ export function KpiProgressBar({
                 return (
                   <div
                     key={seg.id}
-                    className={`flex items-center justify-between gap-2 px-1.5 py-0.5 -mx-1.5 rounded-lg transition-colors ${
-                      isActive ? 'bg-violet-500/[0.10] dark:bg-violet-400/[0.16]' : ''
+                    className={`flex items-center justify-between gap-2 px-1.5 py-0.5 -mx-1.5 rounded-md transition-colors ${
+                      isActive ? 'bg-violet-500/[0.08] dark:bg-violet-500/[0.14]' : ''
                     }`}
                   >
                     <span className="flex items-center gap-1.5 min-w-0">

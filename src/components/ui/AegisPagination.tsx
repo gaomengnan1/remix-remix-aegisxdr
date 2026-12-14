@@ -414,7 +414,7 @@ export function AegisPagination({
                 aria-current={p === currentPage ? 'page' : undefined}
                 className={`relative px-2.5 py-1.5 text-xs font-mono tabular-nums transition-colors ${
                   p === currentPage
-                    ? 'text-violet-700 dark:text-violet-300 font-semibold'
+                    ? 'text-violet-600 dark:text-violet-300 font-semibold'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
