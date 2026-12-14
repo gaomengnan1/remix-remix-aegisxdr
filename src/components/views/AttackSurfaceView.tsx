@@ -817,14 +817,14 @@ export function AttackSurfaceView() {
                       setDetailItemId(item.id);
                     }
                   }}
-                  className={`group px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-colors cursor-pointer hover:bg-slate-50/90 dark:hover:bg-white/[0.03] focus-visible:outline-none focus-visible:bg-violet-50/40 dark:focus-visible:bg-violet-500/[0.06] ${
+                  className={`group px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-6 xl:gap-10 transition-colors cursor-pointer hover:bg-slate-50/90 dark:hover:bg-white/[0.03] focus-visible:outline-none focus-visible:bg-violet-50/40 dark:focus-visible:bg-violet-500/[0.06] ${
                     isConverged ? 'bg-slate-50/35 dark:bg-white/[0.01]' : ''
                   }`}
                 >
                   {/* 左区：统一 2 行结构（已收敛不展示 Agent 与白名单第三行） */}
-                  <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="min-w-0 flex-1 space-y-2">
                     {/* 第一行：IP:Port + 互联网暴露 / 已收敛 + Agent 状态（未收敛时展示） */}
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
                       <span className="inline-flex items-center gap-1 font-mono text-[14px] font-semibold tracking-tight text-slate-900 dark:text-white tabular-nums group-hover:text-violet-700 dark:group-hover:text-violet-300 transition-colors">
                         <span>
                           {item.ip}:{item.port}
@@ -847,34 +847,26 @@ export function AttackSurfaceView() {
                       </span>
 
                       {isConverged ? (
-                        <>
-                          <span className="text-slate-300 dark:text-slate-600">·</span>
-                          <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                            <span>
-                              已收敛（
-                              {item.convergenceMethod === 'bypass-policy' ? '旁路策略' : 'Agent 微隔离'}）
-                            </span>
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            已收敛（
+                            {item.convergenceMethod === 'bypass-policy' ? '旁路策略' : 'Agent 微隔离'}）
                           </span>
-                        </>
+                        </span>
                       ) : (
                         <>
                           {item.exposed && (
-                            <>
-                              <span className="text-slate-300 dark:text-slate-600">·</span>
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-200/90 dark:border-white/[0.1] bg-white dark:bg-slate-900/70 text-[11px] font-medium text-rose-600 dark:text-rose-400 whitespace-nowrap">
-                                <Globe className="w-3 h-3 shrink-0" />
-                                <span>互联网暴露</span>
-                                {item.publicEndpoints.length > 1 && (
-                                  <span className="font-mono text-[10px] opacity-80">
-                                    ×{item.publicEndpoints.length}
-                                  </span>
-                                )}
-                              </span>
-                            </>
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-200/90 dark:border-white/[0.1] bg-white dark:bg-slate-900/70 text-[11px] font-medium text-rose-600 dark:text-rose-400 whitespace-nowrap">
+                              <Globe className="w-3 h-3 shrink-0" />
+                              <span>互联网暴露</span>
+                              {item.publicEndpoints.length > 1 && (
+                                <span className="font-mono text-[10px] opacity-80">
+                                  ×{item.publicEndpoints.length}
+                                </span>
+                              )}
+                            </span>
                           )}
-
-                          <span className="text-slate-300 dark:text-slate-600">·</span>
 
                           <span
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-medium whitespace-nowrap ${
@@ -883,18 +875,14 @@ export function AttackSurfaceView() {
                                 : 'bg-slate-100/90 dark:bg-white/[0.05] border-slate-200/90 dark:border-white/[0.1] text-slate-600 dark:text-slate-300'
                             }`}
                           >
-                            {installed ? (
-                              <ShieldCheck className="w-3 h-3 shrink-0" />
-                            ) : (
-                              <span className="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500 shrink-0" />
-                            )}
+                            {installed && <ShieldCheck className="w-3 h-3 shrink-0" />}
                             <span>{installed ? '已安装 Agent' : '未安装 Agent'}</span>
                           </span>
                         </>
                       )}
                     </div>
 
-                    {/* 第二行：服务/版本 · [高危端口] · 协议 · 漏洞总数（含关键漏洞/弱口令） · 负责人 */}
+                    {/* 第二行：服务/版本 · [高危端口] · 协议 · 负责人 */}
                     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                       <span className="font-medium text-slate-700 dark:text-slate-200">
                         {item.version && item.version !== '—' && item.version !== item.service
@@ -911,70 +899,103 @@ export function AttackSurfaceView() {
                       )}
                       <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
                       <span className="font-mono text-[11.5px]">协议：{item.protocol}</span>
-                      {totalCount > 0 && (
-                        <>
-                          <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
-                          <span className="inline-flex items-center gap-1 tabular-nums whitespace-nowrap">
-                            <ShieldAlert className="w-3.5 h-3.5 text-rose-500/85 shrink-0" />
-                            <span className="font-medium text-slate-700 dark:text-slate-200">
-                              {totalCount} 个漏洞
-                            </span>
-                            {(keyVulnCount > 0 || weakCount > 0) && (
-                              <span className="text-[11.5px] text-slate-400 dark:text-slate-500">
-                                （
-                                {keyVulnCount > 0 && (
-                                  <span className="text-rose-600 dark:text-rose-400 font-medium">
-                                    关键漏洞 {keyVulnCount}
-                                  </span>
-                                )}
-                                {keyVulnCount > 0 && weakCount > 0 && (
-                                  <span className="mx-1 text-slate-300 dark:text-slate-600">·</span>
-                                )}
-                                {weakCount > 0 && (
-                                  <span className="text-amber-600 dark:text-amber-400 font-medium">
-                                    弱口令 {weakCount}
-                                  </span>
-                                )}
-                                ）
-                              </span>
-                            )}
-                          </span>
-                        </>
-                      )}
                       <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
                       <span>负责人：{item.owner}</span>
+                    </div>
+                  </div>
+
+                  {/* 中区：3 列只读风险指标卡（柔和内嵌底色，与右侧实体按钮视觉区分） */}
+                  <div
+                    aria-label={`共 ${totalCount} 个漏洞，其中关键漏洞 ${keyVulnCount} 个，弱口令 ${weakCount} 个`}
+                    className="grid grid-cols-3 divide-x divide-slate-200/75 dark:divide-white/[0.07] rounded-xl bg-slate-100/60 dark:bg-white/[0.025] py-1.5 shrink-0 w-full sm:w-[256px] lg:mr-8 xl:mr-12 select-none"
+                  >
+                    <div className="px-3.5 text-center">
+                      <div
+                        className={`font-mono tabular-nums text-[15px] font-semibold leading-tight ${
+                          totalCount > 0
+                            ? 'text-slate-900 dark:text-white'
+                            : 'text-slate-300 dark:text-slate-600'
+                        }`}
+                      >
+                        {totalCount}
+                      </div>
+                      <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                        漏洞
+                      </div>
+                    </div>
+
+                    <div className="px-3.5 text-center">
+                      <div
+                        className={`font-mono tabular-nums text-[15px] font-semibold leading-tight ${
+                          keyVulnCount > 0
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : 'text-slate-300 dark:text-slate-600'
+                        }`}
+                      >
+                        {keyVulnCount}
+                      </div>
+                      <div
+                        className={`mt-1 text-[11px] ${
+                          keyVulnCount > 0
+                            ? 'text-rose-600/85 dark:text-rose-400/90 font-medium'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        关键漏洞
+                      </div>
+                    </div>
+
+                    <div className="px-3.5 text-center">
+                      <div
+                        className={`font-mono tabular-nums text-[15px] font-semibold leading-tight ${
+                          weakCount > 0
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : 'text-slate-300 dark:text-slate-600'
+                        }`}
+                      >
+                        {weakCount}
+                      </div>
+                      <div
+                        className={`mt-1 text-[11px] ${
+                          weakCount > 0
+                            ? 'text-amber-600/90 dark:text-amber-400/90 font-medium'
+                            : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        弱口令
+                      </div>
                     </div>
                   </div>
 
                   {/* 右区：待收敛（收敛 + 生成工单 + 详情）；已收敛（生成工单 + 详情） */}
                   <div
                     onClick={(e) => e.stopPropagation()}
-                    className="flex flex-wrap items-center justify-end gap-2 shrink-0 self-start lg:self-center"
+                    className="flex items-center gap-2.5 shrink-0 self-start lg:self-center"
                   >
                     {!isConverged && (
-                      <AegisButton
-                        variant="subtle"
-                        size="table"
-                        leftIcon={<ShieldBan className="w-3.5 h-3.5" />}
+                      <button
+                        type="button"
                         onClick={() => openMicroSegForItem(item)}
+                        className="inline-flex items-center gap-1.5 h-[30px] px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap bg-violet-500/10 dark:bg-violet-500/20 hover:bg-violet-500/16 dark:hover:bg-violet-500/28 text-violet-700 dark:text-violet-200 border-violet-500/25 dark:border-violet-400/25 active:scale-[0.98]"
                       >
-                        收敛
-                      </AegisButton>
+                        <ShieldBan className="w-3.5 h-3.5 shrink-0" />
+                        <span>收敛</span>
+                      </button>
                     )}
 
-                    <AegisButton
-                      variant="outline"
-                      size="table"
-                      leftIcon={<ClipboardPlus className="w-3.5 h-3.5" />}
+                    <button
+                      type="button"
                       onClick={() => handleCreateTicket(item)}
+                      className="inline-flex items-center gap-1.5 h-[30px] px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap bg-white dark:bg-slate-900/75 border-slate-200/95 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-violet-400/70 dark:hover:border-violet-400/60 hover:text-violet-700 dark:hover:text-violet-300 hover:bg-violet-500/[0.04] active:scale-[0.98]"
                     >
-                      生成工单
-                    </AegisButton>
+                      <ClipboardPlus className="w-3.5 h-3.5 shrink-0" />
+                      <span>生成工单</span>
+                    </button>
 
                     <button
                       type="button"
                       onClick={() => setDetailItemId(item.id)}
-                      className="inline-flex items-center gap-0.5 h-[26px] px-2 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-500/8 transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-0.5 h-[30px] px-2.5 rounded-xl text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-500/8 transition-colors whitespace-nowrap"
                     >
                       <span>详情</span>
                       <ChevronRight className="w-3.5 h-3.5" />
