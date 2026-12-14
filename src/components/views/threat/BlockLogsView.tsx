@@ -239,8 +239,8 @@ function PolicyLogsSection({
         header: '执行动作',
         widthClass: 'w-[96px]',
         render: () => (
-          <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold whitespace-nowrap text-violet-700 dark:text-violet-400">
-            <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-violet-500" />
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-rose-500/25 dark:border-rose-400/30 bg-rose-500/10 text-[11px] font-semibold whitespace-nowrap leading-4 text-rose-700 dark:text-rose-300">
+            <ShieldBan className="w-3 h-3 shrink-0" />
             <span>阻断</span>
           </span>
         ),
@@ -382,9 +382,6 @@ function PolicyLogsSection({
             </strong>
           </button>
         </div>
-        <p className="text-[11px] text-slate-400 dark:text-slate-500 whitespace-nowrap">
-          点击进行筛选
-        </p>
       </section>
 
       {/* 两层磨砂过滤工具栏 + 表格 + 胶囊分页 */}

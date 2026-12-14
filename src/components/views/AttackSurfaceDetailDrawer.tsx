@@ -885,7 +885,7 @@ export function AttackSurfaceDetailDrawer({
       )}
       {!isConverged ? (
         <AegisButton
-          variant="primary"
+          variant="subtle"
           size="table"
           leftIcon={<ShieldBan className="w-3.5 h-3.5" />}
           onClick={() => {

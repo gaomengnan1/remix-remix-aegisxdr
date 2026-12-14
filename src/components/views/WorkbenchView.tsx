@@ -3141,7 +3141,7 @@ export function WorkbenchView({
             key: 'action',
             header: '执行动作',
             render: () => (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-violet-500/25 dark:border-violet-400/30 bg-violet-500/10 text-[11px] font-semibold whitespace-nowrap leading-4 text-violet-700 dark:text-violet-300">
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-rose-500/25 dark:border-rose-400/30 bg-rose-500/10 text-[11px] font-semibold whitespace-nowrap leading-4 text-rose-700 dark:text-rose-300">
                 <ShieldBan className="w-3 h-3 shrink-0" />
                 <span>阻断</span>
               </span>

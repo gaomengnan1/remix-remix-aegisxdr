@@ -21,6 +21,7 @@ import {
   ShieldAlert,
   ShieldBan,
   ShieldCheck,
+  SlidersHorizontal,
   Undo2,
 } from 'lucide-react';
 import { VulnLevel } from '../common/SecurityPrimitives';
@@ -654,8 +655,8 @@ export function TwoHighOneWeakListSection({
               const isFeedbackSubmitted = feedbackSubmittedCves.has(vuln.cve);
 
               const ruleButtonStyle = hasRule
-                ? 'bg-white dark:bg-slate-900/70 border-slate-200/90 dark:border-white/[0.1] text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-white/20 hover:bg-slate-50 dark:hover:bg-white/[0.04]'
-                : 'bg-violet-600 hover:bg-violet-700 border-violet-600 text-white shadow-xs';
+                ? 'bg-transparent border-slate-200/90 dark:border-slate-700/80 text-slate-700 dark:text-slate-200 hover:border-violet-400/70 dark:hover:border-violet-400/60 hover:text-violet-700 dark:hover:text-violet-300 hover:bg-violet-500/[0.04]'
+                : 'bg-violet-500/10 dark:bg-violet-500/20 hover:bg-violet-500/16 dark:hover:bg-violet-500/28 border-violet-500/20 dark:border-violet-400/25 text-violet-700 dark:text-violet-200';
 
               const noRuleReasonTitle = !hasPoc
                 ? '暂无可用 POC'
@@ -694,19 +695,18 @@ export function TwoHighOneWeakListSection({
                       <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white leading-snug">
                         {vuln.title}
                       </h3>
-                      <span className="text-slate-300 dark:text-slate-600">·</span>
                       {isResolved ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-emerald-500/25 dark:border-emerald-400/30 bg-emerald-500/10 text-[11px] font-semibold leading-4 text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
+                          <CheckCircle2 className="w-3 h-3 shrink-0" />
                           <span>已修复</span>
                         </span>
                       ) : ruleType === '阻断' ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-rose-200/80 dark:border-rose-500/25 bg-rose-500/[0.07] text-[11px] font-medium text-rose-600 dark:text-rose-400 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-rose-500/25 dark:border-rose-400/30 bg-rose-500/10 text-[11px] font-semibold leading-4 text-rose-700 dark:text-rose-300 whitespace-nowrap">
                           <ShieldBan className="w-3 h-3 shrink-0" />
                           <span>阻断</span>
                         </span>
                       ) : ruleType === '告警' ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-amber-200/80 dark:border-amber-500/25 bg-amber-500/[0.08] text-[11px] font-medium text-amber-700 dark:text-amber-300 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-amber-500/25 dark:border-amber-400/30 bg-amber-500/10 text-[11px] font-semibold leading-4 text-amber-700 dark:text-amber-300 whitespace-nowrap">
                           <BellRing className="w-3 h-3 shrink-0" />
                           <span>告警</span>
                         </span>
@@ -716,8 +716,8 @@ export function TwoHighOneWeakListSection({
                           onClick={(e) => e.stopPropagation()}
                         >
                           <span
-                            title={`${noRuleReasonTitle}：${noRuleReasonDetail}`}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-slate-200/90 dark:border-white/[0.1] bg-slate-100/85 dark:bg-white/[0.05] text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap cursor-help"
+                            aria-label={`${noRuleReasonTitle}：${noRuleReasonDetail}`}
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-200/90 dark:border-white/[0.1] bg-slate-100/85 dark:bg-white/[0.05] text-[11px] font-medium leading-4 text-slate-500 dark:text-slate-400 whitespace-nowrap cursor-help"
                           >
                             <span className="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500 shrink-0" />
                             <span>无规则</span>
@@ -812,20 +812,16 @@ export function TwoHighOneWeakListSection({
                             aria-haspopup="menu"
                             aria-expanded={isRulePickerOpen}
                             onClick={(e) => onToggleRulePicker(e, asset.id, vuln.id)}
-                            className={`inline-flex items-center gap-1.5 h-[30px] px-3 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${ruleButtonStyle}`}
+                            className={`inline-flex items-center gap-1 h-[26px] px-2.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${ruleButtonStyle}`}
                           >
-                            {ruleType === '阻断' ? (
-                              <ShieldBan className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
-                            ) : ruleType === '告警' ? (
-                              <BellRing className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                            {hasRule ? (
+                              <SlidersHorizontal className="w-3 h-3 shrink-0" />
                             ) : (
                               <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
                             )}
-                            <span>
-                              {hasRule ? `规则：${ruleType}` : '下发规则'}
-                            </span>
+                            <span>{hasRule ? '调整规则' : '下发规则'}</span>
                             <ChevronDown
-                              className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+                              className={`w-3 h-3 shrink-0 transition-transform ${
                                 isRulePickerOpen ? 'rotate-180' : ''
                               }`}
                             />
@@ -902,7 +898,7 @@ export function TwoHighOneWeakListSection({
                       onClick={() =>
                         onOpenDetail({ kind: 'vuln', assetId: asset.id, vulnId: vuln.id })
                       }
-                      className="inline-flex items-center gap-0.5 h-[30px] px-2 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-500/8 transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-0.5 h-[26px] px-2 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-500/8 transition-colors whitespace-nowrap"
                     >
                       <span>详情</span>
                       <ChevronRight className="w-3.5 h-3.5" />
@@ -1053,7 +1049,7 @@ export function TwoHighOneWeakListSection({
                   >
                     {!isConverged ? (
                       <AegisButton
-                        variant="primary"
+                        variant="subtle"
                         size="table"
                         leftIcon={<ShieldBan className="w-3.5 h-3.5" />}
                         onClick={() => onOpenMicroSegForSinglePort(asset.id, port.id)}
@@ -1081,7 +1077,7 @@ export function TwoHighOneWeakListSection({
                       onClick={() =>
                         onOpenDetail({ kind: 'port', assetId: asset.id, portId: port.id })
                       }
-                      className="inline-flex items-center gap-0.5 h-[30px] px-2 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-500/8 transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-0.5 h-[26px] px-2 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-500/8 transition-colors whitespace-nowrap"
                     >
                       <span>详情</span>
                       <ChevronRight className="w-3.5 h-3.5" />
@@ -1193,7 +1189,7 @@ export function TwoHighOneWeakListSection({
                     {!isResolved ? (
                       <>
                         <AegisButton
-                          variant="primary"
+                          variant="subtle"
                           size="table"
                           leftIcon={<ClipboardPlus className="w-3.5 h-3.5" />}
                           onClick={() => onCreateWeakPwdTicket(asset.id, weak.id)}
@@ -1239,7 +1235,7 @@ export function TwoHighOneWeakListSection({
                       onClick={() =>
                         onOpenDetail({ kind: 'weak-pwd', assetId: asset.id, weakId: weak.id })
                       }
-                      className="inline-flex items-center gap-0.5 h-[30px] px-2 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-500/8 transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-0.5 h-[26px] px-2 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-500/8 transition-colors whitespace-nowrap"
                     >
                       <span>详情</span>
                       <ChevronRight className="w-3.5 h-3.5" />
