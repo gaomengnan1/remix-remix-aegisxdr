@@ -410,6 +410,9 @@ function AppShell() {
               const isSystemStatusPage =
                 renderedPrimaryId === 'config' &&
                 (renderedSecondaryByPrimary.config || 'system-status') === 'system-status';
+              const isNdrConfigPage =
+                renderedPrimaryId === 'config' &&
+                renderedSecondaryByPrimary.config === 'ndr-config';
               const isStrictLockedListPage =
                 isVulnIntelPage ||
                 isTwoHighOneWeakPage ||
@@ -425,7 +428,8 @@ function AppShell() {
                 isScanTaskPage ||
                 isExposurePage ||
                 isStrictLockedListPage ||
-                isSystemStatusPage;
+                isSystemStatusPage ||
+                isNdrConfigPage;
               return (
                 <main
                   className={
@@ -443,7 +447,8 @@ function AppShell() {
                                 isScanTaskPage ||
                                 isExposurePage ||
                                 isStrictLockedListPage ||
-                                isSystemStatusPage
+                                isSystemStatusPage ||
+                                isNdrConfigPage
                               ? 'px-6 lg:px-10 pb-4 pt-[86px]'
                               : 'px-6 lg:px-10 pb-5 pt-[86px]'
                         }`
