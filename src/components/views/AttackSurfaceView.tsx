@@ -953,7 +953,7 @@ export function AttackSurfaceView() {
                   >
                     {!isConverged && (
                       <AegisButton
-                        variant="primary"
+                        variant="subtle"
                         size="table"
                         leftIcon={<ShieldBan className="w-3.5 h-3.5" />}
                         onClick={() => openMicroSegForItem(item)}
@@ -974,7 +974,7 @@ export function AttackSurfaceView() {
                     <button
                       type="button"
                       onClick={() => setDetailItemId(item.id)}
-                      className="inline-flex items-center gap-0.5 h-[30px] px-2 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-500/8 transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-0.5 h-[26px] px-2 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-500/8 transition-colors whitespace-nowrap"
                     >
                       <span>详情</span>
                       <ChevronRight className="w-3.5 h-3.5" />

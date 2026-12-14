@@ -680,7 +680,7 @@ export function TwoHighOneWeakDetailDrawer({
                 </>
               ) : (
                 <AegisButton
-                  variant={hasPoc ? 'outline' : 'primary'}
+                  variant={hasPoc ? 'outline' : 'subtle'}
                   size="table"
                   leftIcon={<MessageSquarePlus className="w-3.5 h-3.5" />}
                   onClick={() => onOpenVendorFeedback(asset.id, vuln.id)}
@@ -690,7 +690,7 @@ export function TwoHighOneWeakDetailDrawer({
               )}
               {hasPoc ? (
                 <AegisButton
-                  variant="primary"
+                  variant="subtle"
                   size="table"
                   leftIcon={<ShieldCheck className="w-3.5 h-3.5" />}
                   onClick={() => onOpenVerifyModal(asset.id, vuln.id, 'vuln')}
@@ -798,7 +798,7 @@ export function TwoHighOneWeakDetailDrawer({
               导出
             </AegisButton>
             <AegisButton
-              variant="primary"
+              variant="subtle"
               size="table"
               leftIcon={<ShieldCheck className="w-3.5 h-3.5" />}
               onClick={() => onOpenVerifyModal(asset.id, weak.id, 'weak-password')}
@@ -894,7 +894,7 @@ export function TwoHighOneWeakDetailDrawer({
         <div className="flex flex-wrap items-center justify-end gap-2">
           {!isConverged ? (
             <AegisButton
-              variant="primary"
+              variant="subtle"
               size="table"
               leftIcon={<ShieldBan className="w-3.5 h-3.5" />}
               onClick={() => {

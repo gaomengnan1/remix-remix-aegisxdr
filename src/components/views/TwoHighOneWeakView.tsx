@@ -2495,7 +2495,7 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
               导出台账
             </AegisButton>
             <AegisButton
-              variant="primary"
+              variant="subtle"
               size="default"
               loading={scanning}
               leftIcon={<Radar className="w-3.5 h-3.5" />}
@@ -2784,7 +2784,7 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
               className="fixed z-[1050] w-[220px] rounded-xl bg-white/98 dark:bg-[#131C31]/98 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.1] shadow-[0_14px_34px_-10px_rgba(15,23,42,0.22)] p-1.5 space-y-0.5"
             >
               <div className="px-2.5 py-1 text-[10.5px] font-medium text-slate-400 dark:text-slate-500">
-                选择规则下发动作
+                {pickerVuln.ruleAction ? '调整规则动作' : '选择规则下发动作'}
               </div>
 
               <button
@@ -2940,7 +2940,7 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
                     </div>
                     <div className="flex justify-end">
                       <AegisButton
-                        variant={closed ? 'primary' : 'outline'}
+                        variant={closed ? 'subtle' : 'outline'}
                         size="table"
                         onClick={() => setVerifyModal(null)}
                       >
@@ -3048,7 +3048,7 @@ export function TwoHighOneWeakView({ onOpenIncident }: { onOpenIncident?: () => 
                       取消
                     </AegisButton>
                     <AegisButton
-                      variant="primary"
+                      variant="subtle"
                       size="table"
                       disabled={!vendorFeedbackModal.description.trim()}
                       onClick={handleSubmitVendorFeedbackModal}
