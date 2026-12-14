@@ -369,6 +369,9 @@ interface SpotlightModel {
 }
 
 function getInitialTablePageSize(): number {
+  if (typeof window !== 'undefined' && window.innerHeight >= 980) {
+    return 6;
+  }
   return 4;
 }
 
@@ -387,7 +390,10 @@ const OVERVIEW_SHELL =
   'relative overflow-hidden rounded-2xl bg-white/88 dark:bg-[#151C2C]/90 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_6px_24px_-12px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_12px_28px_-12px_rgba(0,0,0,0.55)]';
 
 const FOCUS_TODO_SHELL =
-  'relative overflow-hidden rounded-2xl bg-white/95 dark:bg-[#171F30] border border-violet-300/80 dark:border-violet-400/30 ring-1 ring-violet-500/12 dark:ring-violet-400/15 shadow-[0_12px_32px_-14px_rgba(124,58,237,0.18),0_4px_14px_-6px_rgba(15,23,42,0.07)] dark:shadow-[0_16px_36px_-12px_rgba(0,0,0,0.65)]';
+  'relative overflow-hidden rounded-2xl bg-gradient-to-br from-white via-white to-violet-50/35 dark:from-[#161F33] dark:via-[#151C2C] dark:to-[#181E34] backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_-16px_rgba(15,23,42,0.1)] dark:shadow-[0_14px_34px_-16px_rgba(0,0,0,0.58)]';
+
+const VIZ_CARD_SHELL =
+  'relative overflow-hidden rounded-2xl bg-gradient-to-b from-white via-white to-slate-50/65 dark:from-[#161F33] dark:via-[#151C2C] dark:to-[#121827] backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_28px_-16px_rgba(15,23,42,0.09)] dark:shadow-[0_12px_30px_-16px_rgba(0,0,0,0.54)]';
 
 const QUEUE_PANEL_SHELL =
   'relative overflow-hidden rounded-2xl bg-white/86 dark:bg-[#141A26]/88 backdrop-blur-xl border border-slate-200/80 dark:border-white/[0.08] shadow-[0_4px_18px_-8px_rgba(15,23,42,0.06)] dark:shadow-none';
@@ -2211,8 +2217,10 @@ export function WorkbenchView({
               icon: <KeyRound className="w-3.5 h-3.5 text-amber-500" />,
             },
             {
-              label: '修复建议',
-              value: advice.summary,
+              label: '服务 / 协议',
+              value: `${row.service} · ${row.protocol}`,
+              subValue: `${row.strength}口令 · ${row.notified ? '已通知整改' : '待通知整改'}`,
+              toneClass: row.strength === '极弱' ? 'text-rose-600 dark:text-rose-400' : undefined,
               icon: <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />,
             },
             {
@@ -2342,81 +2350,88 @@ export function WorkbenchView({
     whitelistSet,
   ]);
 
-  // 每个队列重点待办卡片左侧的语义指标可视化
+  // 每个队列左侧独立卡片的语义指标可视化（放大图形与关键指标占比，精简冗余脚注）
   const renderQueueSemanticViz = () => {
-    const ringRadius = 17;
+    const ringRadius = 27;
     const ringCircumference = 2 * Math.PI * ringRadius;
 
     switch (activeQueue) {
       case 'threat-alerts': {
         const total = Math.max(1, threatStats.pendingTotal);
         const exploitPct = Math.round((threatStats.exploitPending / total) * 100);
-        const scanPct = Math.max(0, 100 - exploitPct);
+        const dashOffset = ringCircumference * (1 - threatStats.exploitPending / total);
         return (
-          <div className="h-full flex flex-col justify-between gap-2.5">
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                  待处置向量构成
-                </span>
-                <span className="text-[10.5px] font-mono tabular-nums text-violet-600 dark:text-violet-300 font-semibold">
-                  {exploitPct}% 利用
+          <div className="h-full flex flex-col justify-between">
+            <div className="mx-4 pt-3 pb-2 border-b border-slate-100/90 dark:border-white/[0.07] flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <ShieldAlert className="w-4 h-4 text-violet-600 dark:text-violet-300 shrink-0" />
+                <span className="text-[13.5px] font-semibold tracking-tight text-slate-900 dark:text-white font-display truncate">
+                  待处置向量
                 </span>
               </div>
-              <div className="mt-1 flex items-baseline gap-1.5">
-                <span className="font-mono tabular-nums text-[22px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
-                  {threatStats.pendingTotal}
-                </span>
-                <span className="text-[11.5px] text-slate-500 dark:text-slate-400">项待处置</span>
-              </div>
+              <span className="text-[11.5px] font-mono tabular-nums text-violet-600 dark:text-violet-300 font-semibold shrink-0">
+                利用 {exploitPct}%
+              </span>
             </div>
 
-            <div className="space-y-2">
-              <div
-                className="h-2.5 w-full rounded-full bg-slate-200/80 dark:bg-white/[0.07] overflow-hidden flex gap-0.5 p-[1px]"
-                aria-label={`漏洞利用 ${threatStats.exploitPending} 项，扫描探测 ${threatStats.scanPending} 项`}
-              >
-                {threatStats.exploitPending > 0 && (
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-violet-600 to-indigo-500 transition-all duration-300"
-                    style={{ width: `${exploitPct}%` }}
-                  />
-                )}
-                {threatStats.scanPending > 0 && (
-                  <div
-                    className="h-full rounded-full bg-sky-500 transition-all duration-300"
-                    style={{ width: `${scanPct}%` }}
-                  />
-                )}
+            <div className="px-4 pt-3 pb-4 flex-1 flex flex-col justify-between gap-3.5">
+              <div className="flex items-center gap-4">
+                <div className="relative w-[68px] h-[68px] shrink-0 flex items-center justify-center">
+                  <svg className="w-[68px] h-[68px] -rotate-90" viewBox="0 0 68 68" aria-hidden="true">
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r={ringRadius}
+                      fill="none"
+                      className="stroke-sky-500/25 dark:stroke-sky-400/20"
+                      strokeWidth="5.75"
+                    />
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r={ringRadius}
+                      fill="none"
+                      className="stroke-violet-600 dark:stroke-violet-400 transition-all duration-300"
+                      strokeWidth="5.75"
+                      strokeLinecap="round"
+                      strokeDasharray={ringCircumference}
+                      strokeDashoffset={dashOffset}
+                    />
+                  </svg>
+                  <span className="absolute font-mono tabular-nums text-[13.5px] font-bold text-slate-800 dark:text-slate-100">
+                    {exploitPct}%
+                  </span>
+                </div>
+                <div className="min-w-0 flex flex-col gap-1">
+                  <span className="font-display font-mono tabular-nums text-[30px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
+                    {threatStats.pendingTotal}
+                  </span>
+                  <span className="text-[12.5px] font-medium text-slate-500 dark:text-slate-400">
+                    项待处置告警
+                  </span>
+                </div>
               </div>
 
-              <div className="space-y-1 text-[11px] font-mono tabular-nums">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-sans">
-                    <span className="w-2 h-2 rounded-xs bg-violet-600 shrink-0" />
+              <div className="space-y-2">
+                <div className="rounded-xl bg-slate-50/95 dark:bg-white/[0.035] px-3.5 py-2.5 flex items-center justify-between text-[12.5px]">
+                  <span className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-200 font-medium">
+                    <span className="w-2.5 h-2.5 rounded-[3px] bg-gradient-to-b from-violet-500 to-indigo-600 shrink-0" />
                     漏洞利用
                   </span>
-                  <span className="font-semibold text-slate-800 dark:text-slate-100">
+                  <span className="font-mono tabular-nums text-[13.5px] font-bold text-violet-700 dark:text-violet-300">
                     {threatStats.exploitPending} 项
                   </span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-sans">
-                    <span className="w-2 h-2 rounded-xs bg-sky-500 shrink-0" />
+                <div className="rounded-xl bg-slate-50/95 dark:bg-white/[0.035] px-3.5 py-2.5 flex items-center justify-between text-[12.5px]">
+                  <span className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-200 font-medium">
+                    <span className="w-2.5 h-2.5 rounded-[3px] bg-sky-500 shrink-0" />
                     扫描探测
                   </span>
-                  <span className="font-semibold text-slate-800 dark:text-slate-100">
+                  <span className="font-mono tabular-nums text-[13.5px] font-bold text-sky-600 dark:text-sky-400">
                     {threatStats.scanPending} 项
                   </span>
                 </div>
               </div>
-            </div>
-
-            <div className="pt-2 border-t border-slate-200/75 dark:border-white/[0.07] flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <span className="font-sans">Agent 可收敛</span>
-              <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                {threatStats.convergeablePending} / {threatStats.pendingTotal}
-              </span>
             </div>
           </div>
         );
@@ -2429,79 +2444,79 @@ export function WorkbenchView({
         const whitelisted = logs.length - unwhitelisted;
         const unwhitelistedPct = Math.round((unwhitelisted / total) * 100);
         const dashOffset = ringCircumference * (1 - unwhitelisted / total);
-        const agentCount = logs.filter((r) => r.sensor === 'AGENT').length;
-        const ndrCount = logs.length - agentCount;
 
         return (
-          <div className="h-full flex flex-col justify-between gap-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                阻断源核查状态
-              </span>
-              <span className="text-[10.5px] font-mono tabular-nums text-emerald-600 dark:text-emerald-400 font-semibold">
+          <div className="h-full flex flex-col justify-between">
+            <div className="mx-4 pt-3 pb-2 border-b border-slate-100/90 dark:border-white/[0.07] flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <ShieldBan className="w-4 h-4 text-emerald-600 dark:text-emerald-300 shrink-0" />
+                <span className="text-[13.5px] font-semibold tracking-tight text-slate-900 dark:text-white font-display truncate">
+                  阻断源核查
+                </span>
+              </div>
+              <span className="text-[11.5px] font-mono tabular-nums text-emerald-600 dark:text-emerald-300 font-semibold shrink-0">
                 100% 拦截
               </span>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="relative w-12 h-12 shrink-0 flex items-center justify-center">
-                <svg className="w-12 h-12 -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
-                  <circle
-                    cx="22"
-                    cy="22"
-                    r={ringRadius}
-                    fill="none"
-                    className="stroke-emerald-500/25 dark:stroke-emerald-400/20"
-                    strokeWidth="5"
-                  />
-                  <circle
-                    cx="22"
-                    cy="22"
-                    r={ringRadius}
-                    fill="none"
-                    className="stroke-violet-600 dark:stroke-violet-400 transition-all duration-300"
-                    strokeWidth="5"
-                    strokeLinecap="round"
-                    strokeDasharray={ringCircumference}
-                    strokeDashoffset={dashOffset}
-                  />
-                </svg>
-                <span className="absolute font-mono tabular-nums text-[10.5px] font-bold text-slate-800 dark:text-slate-100">
-                  {unwhitelistedPct}%
-                </span>
-              </div>
-
-              <div className="min-w-0 flex-1 space-y-1 text-[11px]">
-                <div className="flex items-baseline gap-1">
-                  <span className="font-mono tabular-nums text-[18px] font-bold text-slate-900 dark:text-white leading-none">
+            <div className="px-4 pt-3 pb-4 flex-1 flex flex-col justify-between gap-3.5">
+              <div className="flex items-center gap-4">
+                <div className="relative w-[68px] h-[68px] shrink-0 flex items-center justify-center">
+                  <svg className="w-[68px] h-[68px] -rotate-90" viewBox="0 0 68 68" aria-hidden="true">
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r={ringRadius}
+                      fill="none"
+                      className="stroke-emerald-500/22 dark:stroke-emerald-400/20"
+                      strokeWidth="5.75"
+                    />
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r={ringRadius}
+                      fill="none"
+                      className="stroke-violet-600 dark:stroke-violet-400 transition-all duration-300"
+                      strokeWidth="5.75"
+                      strokeLinecap="round"
+                      strokeDasharray={ringCircumference}
+                      strokeDashoffset={dashOffset}
+                    />
+                  </svg>
+                  <span className="absolute font-mono tabular-nums text-[13.5px] font-bold text-slate-800 dark:text-slate-100">
+                    {unwhitelistedPct}%
+                  </span>
+                </div>
+                <div className="min-w-0 flex flex-col gap-1">
+                  <span className="font-display font-mono tabular-nums text-[30px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
                     {logs.length}
                   </span>
-                  <span className="text-slate-500 dark:text-slate-400">条阻断</span>
-                </div>
-                <div className="flex items-center justify-between font-mono tabular-nums">
-                  <span className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300 font-sans">
-                    <span className="w-1.5 h-1.5 rounded-full bg-violet-600 shrink-0" />
-                    未加白
-                  </span>
-                  <span className="font-semibold text-violet-700 dark:text-violet-300">
-                    {unwhitelisted}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between font-mono tabular-nums">
-                  <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400 font-sans">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
-                    已加白
-                  </span>
-                  <span className="font-medium text-emerald-600 dark:text-emerald-400">
-                    {whitelisted}
+                  <span className="text-[12.5px] font-medium text-slate-500 dark:text-slate-400">
+                    条策略阻断
                   </span>
                 </div>
               </div>
-            </div>
 
-            <div className="pt-2 border-t border-slate-200/75 dark:border-white/[0.07] flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <span>AGENT {agentCount}</span>
-              <span>NDR {ndrCount}</span>
+              <div className="space-y-2">
+                <div className="rounded-xl bg-slate-50/95 dark:bg-white/[0.035] px-3.5 py-2.5 flex items-center justify-between text-[12.5px]">
+                  <span className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-200 font-medium">
+                    <span className="w-2.5 h-2.5 rounded-[3px] bg-violet-600 shrink-0" />
+                    未加白源
+                  </span>
+                  <span className="font-mono tabular-nums text-[13.5px] font-bold text-violet-700 dark:text-violet-300">
+                    {unwhitelisted} 项
+                  </span>
+                </div>
+                <div className="rounded-xl bg-slate-50/95 dark:bg-white/[0.035] px-3.5 py-2.5 flex items-center justify-between text-[12.5px]">
+                  <span className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300 font-medium">
+                    <span className="w-2.5 h-2.5 rounded-[3px] bg-emerald-500 shrink-0" />
+                    已加白源
+                  </span>
+                  <span className="font-mono tabular-nums text-[13.5px] font-bold text-emerald-600 dark:text-emerald-400">
+                    {whitelisted} 项
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         );
@@ -2513,49 +2528,53 @@ export function WorkbenchView({
         const svcCount = discoveryItems.filter((i) => i.kind === 'service').length;
         const maxPart = Math.max(1, relCount, assetCount, svcCount);
         const rows = [
-          { label: '基线异常', count: relCount, bar: 'bg-amber-500', text: 'text-amber-600 dark:text-amber-400' },
-          { label: '新主机', count: assetCount, bar: 'bg-violet-600', text: 'text-violet-700 dark:text-violet-300' },
-          { label: '高危新服务', count: svcCount, bar: 'bg-sky-500', text: 'text-sky-600 dark:text-sky-400' },
+          { label: '基线异常', count: relCount, bar: 'from-amber-500 to-orange-400', text: 'text-amber-600 dark:text-amber-400' },
+          { label: '新主机', count: assetCount, bar: 'from-violet-600 to-indigo-500', text: 'text-violet-700 dark:text-violet-300' },
+          { label: '高危新服务', count: svcCount, bar: 'from-sky-500 to-cyan-400', text: 'text-sky-600 dark:text-sky-400' },
         ];
 
         return (
-          <div className="h-full flex flex-col justify-between gap-2.5">
-            <div>
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                新发现构成
+          <div className="h-full flex flex-col justify-between">
+            <div className="mx-4 pt-3 pb-2 border-b border-slate-100/90 dark:border-white/[0.07] flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <Telescope className="w-4 h-4 text-violet-600 dark:text-violet-300 shrink-0" />
+                <span className="text-[13.5px] font-semibold tracking-tight text-slate-900 dark:text-white font-display truncate">
+                  新发现构成
+                </span>
+              </div>
+              <span className="text-[11.5px] font-mono tabular-nums text-emerald-600 dark:text-emerald-300 font-semibold shrink-0">
+                基线 {confirmedBaselineCount}
               </span>
-              <div className="mt-1 flex items-baseline gap-1.5">
-                <span className="font-mono tabular-nums text-[22px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
+            </div>
+
+            <div className="px-4 pt-3 pb-4 flex-1 flex flex-col justify-between gap-3">
+              <div className="flex items-baseline gap-2">
+                <span className="font-display font-mono tabular-nums text-[30px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
                   {discoveryItems.length}
                 </span>
-                <span className="text-[11.5px] text-slate-500 dark:text-slate-400">项待确认</span>
+                <span className="text-[13px] font-medium text-slate-500 dark:text-slate-400">
+                  项待确认发现
+                </span>
               </div>
-            </div>
 
-            <div className="space-y-1.5">
-              {rows.map((item) => (
-                <div key={item.label} className="space-y-0.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-slate-600 dark:text-slate-300">{item.label}</span>
-                    <span className={`font-mono tabular-nums font-semibold ${item.text}`}>
-                      {item.count}
-                    </span>
+              <div className="space-y-2">
+                {rows.map((item) => (
+                  <div key={item.label} className="rounded-xl bg-slate-50/95 dark:bg-white/[0.035] px-3.5 py-2 space-y-1.5">
+                    <div className="flex items-center justify-between text-[12.5px]">
+                      <span className="text-slate-700 dark:text-slate-200 font-medium">{item.label}</span>
+                      <span className={`font-mono tabular-nums text-[13px] font-bold ${item.text}`}>
+                        {item.count} 项
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-slate-200/75 dark:bg-white/[0.08] overflow-hidden">
+                      <div
+                        className={`h-full rounded-full bg-gradient-to-r ${item.bar} transition-all duration-300`}
+                        style={{ width: `${Math.max(item.count > 0 ? 12 : 0, Math.round((item.count / maxPart) * 100))}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="h-1.5 w-full rounded-full bg-slate-200/75 dark:bg-white/[0.06] overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${item.bar} transition-all duration-300`}
-                      style={{ width: `${Math.max(item.count > 0 ? 12 : 0, Math.round((item.count / maxPart) * 100))}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="pt-2 border-t border-slate-200/75 dark:border-white/[0.07] flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <span className="font-sans">已确认基线</span>
-              <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                {confirmedBaselineCount} 条
-              </span>
+                ))}
+              </div>
             </div>
           </div>
         );
@@ -2570,53 +2589,52 @@ export function WorkbenchView({
         const ruledCount = pending.filter((v) => v.ruleAction !== '暂无规则').length;
         const rulePct = Math.round((ruledCount / total) * 100);
         const tiers = [
-          { label: '关键漏洞', count: keyCount, bar: 'bg-rose-500', text: 'text-rose-600 dark:text-rose-400' },
-          { label: '紧急 / 高危', count: urgentCount + otherCount, bar: 'bg-amber-500', text: 'text-amber-600 dark:text-amber-400' },
+          { label: '关键漏洞', count: keyCount, bar: 'from-rose-500 to-rose-400', text: 'text-rose-600 dark:text-rose-400' },
+          { label: '紧急 / 高危', count: urgentCount + otherCount, bar: 'from-amber-500 to-orange-400', text: 'text-amber-600 dark:text-amber-400' },
         ];
 
         return (
-          <div className="h-full flex flex-col justify-between gap-2.5">
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                  漏洞等级 & 规则防护
-                </span>
-                <span className="text-[10.5px] font-mono tabular-nums text-emerald-600 dark:text-emerald-400 font-semibold">
-                  防护 {rulePct}%
+          <div className="h-full flex flex-col justify-between">
+            <div className="mx-4 pt-3 pb-2 border-b border-slate-100/90 dark:border-white/[0.07] flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <Activity className="w-4 h-4 text-rose-600 dark:text-rose-300 shrink-0" />
+                <span className="text-[13.5px] font-semibold tracking-tight text-slate-900 dark:text-white font-display truncate">
+                  等级与防护
                 </span>
               </div>
-              <div className="mt-1 flex items-baseline gap-1.5">
-                <span className="font-mono tabular-nums text-[22px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
+              <span className="text-[11.5px] font-mono tabular-nums text-emerald-600 dark:text-emerald-300 font-semibold shrink-0">
+                规则 {rulePct}%
+              </span>
+            </div>
+
+            <div className="px-4 pt-3 pb-4 flex-1 flex flex-col justify-between gap-3.5">
+              <div className="flex items-baseline gap-2">
+                <span className="font-display font-mono tabular-nums text-[30px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
                   {pending.length}
                 </span>
-                <span className="text-[11.5px] text-slate-500 dark:text-slate-400">项未处置</span>
+                <span className="text-[13px] font-medium text-slate-500 dark:text-slate-400">
+                  项未处置漏洞
+                </span>
               </div>
-            </div>
 
-            <div className="space-y-1.5">
-              {tiers.map((t) => (
-                <div key={t.label} className="space-y-0.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-slate-600 dark:text-slate-300">{t.label}</span>
-                    <span className={`font-mono tabular-nums font-semibold ${t.text}`}>
-                      {t.count} 项
-                    </span>
+              <div className="space-y-2.5">
+                {tiers.map((t) => (
+                  <div key={t.label} className="rounded-xl bg-slate-50/95 dark:bg-white/[0.035] px-3.5 py-2.5 space-y-2">
+                    <div className="flex items-center justify-between text-[12.5px]">
+                      <span className="text-slate-700 dark:text-slate-200 font-medium">{t.label}</span>
+                      <span className={`font-mono tabular-nums text-[13.5px] font-bold ${t.text}`}>
+                        {t.count} 项
+                      </span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-slate-200/75 dark:bg-white/[0.08] overflow-hidden">
+                      <div
+                        className={`h-full rounded-full bg-gradient-to-r ${t.bar} transition-all duration-300`}
+                        style={{ width: `${Math.max(t.count > 0 ? 12 : 0, Math.round((t.count / total) * 100))}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="h-1.5 w-full rounded-full bg-slate-200/75 dark:bg-white/[0.06] overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${t.bar} transition-all duration-300`}
-                      style={{ width: `${Math.max(t.count > 0 ? 12 : 0, Math.round((t.count / total) * 100))}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="pt-2 border-t border-slate-200/75 dark:border-white/[0.07] flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <span className="font-sans">已下发检测规则</span>
-              <span className="font-semibold text-violet-700 dark:text-violet-300">
-                {ruledCount} / {pending.length}
-              </span>
+                ))}
+              </div>
             </div>
           </div>
         );
@@ -2627,69 +2645,80 @@ export function WorkbenchView({
         const publicCount = openPortAll.filter((p) => p.exposure === '公网暴露').length;
         const internalCount = Math.max(0, openPortAll.length - publicCount);
         const publicPct = Math.round((publicCount / total) * 100);
-        const agentCount = openPortAll.filter((p) => p.agentInstalled).length;
-        const linkedVulnSum = openPortAll.reduce((sum, p) => sum + p.linkedVulns, 0);
+        const dashOffset = ringCircumference * (1 - publicCount / total);
 
         return (
-          <div className="h-full flex flex-col justify-between gap-2.5">
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+          <div className="h-full flex flex-col justify-between">
+            <div className="mx-4 pt-3 pb-2 border-b border-slate-100/90 dark:border-white/[0.07] flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <Globe className="w-4 h-4 text-rose-600 dark:text-rose-300 shrink-0" />
+                <span className="text-[13.5px] font-semibold tracking-tight text-slate-900 dark:text-white font-display truncate">
                   暴露边界分布
                 </span>
-                <span className="text-[10.5px] font-mono tabular-nums text-rose-600 dark:text-rose-400 font-semibold">
-                  公网 {publicPct}%
-                </span>
               </div>
-              <div className="mt-1 flex items-baseline gap-1.5">
-                <span className="font-mono tabular-nums text-[22px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
-                  {openPortAll.length}
-                </span>
-                <span className="text-[11.5px] text-slate-500 dark:text-slate-400">个高危端口</span>
-              </div>
+              <span className="text-[11.5px] font-mono tabular-nums text-rose-600 dark:text-rose-400 font-semibold shrink-0">
+                公网 {publicPct}%
+              </span>
             </div>
 
-            <div className="space-y-2">
-              <div className="h-2.5 w-full rounded-full bg-slate-200/80 dark:bg-white/[0.07] overflow-hidden flex gap-0.5 p-[1px]">
-                {publicCount > 0 && (
-                  <div
-                    className="h-full rounded-full bg-rose-500 transition-all duration-300"
-                    style={{ width: `${publicPct}%` }}
-                  />
-                )}
-                {internalCount > 0 && (
-                  <div
-                    className="h-full rounded-full bg-slate-400 dark:bg-slate-500 transition-all duration-300"
-                    style={{ width: `${100 - publicPct}%` }}
-                  />
-                )}
+            <div className="px-4 pt-3 pb-4 flex-1 flex flex-col justify-between gap-3.5">
+              <div className="flex items-center gap-4">
+                <div className="relative w-[68px] h-[68px] shrink-0 flex items-center justify-center">
+                  <svg className="w-[68px] h-[68px] -rotate-90" viewBox="0 0 68 68" aria-hidden="true">
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r={ringRadius}
+                      fill="none"
+                      className="stroke-slate-300/60 dark:stroke-white/15"
+                      strokeWidth="5.75"
+                    />
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r={ringRadius}
+                      fill="none"
+                      className="stroke-rose-500 dark:stroke-rose-400 transition-all duration-300"
+                      strokeWidth="5.75"
+                      strokeLinecap="round"
+                      strokeDasharray={ringCircumference}
+                      strokeDashoffset={dashOffset}
+                    />
+                  </svg>
+                  <span className="absolute font-mono tabular-nums text-[13.5px] font-bold text-slate-800 dark:text-slate-100">
+                    {publicPct}%
+                  </span>
+                </div>
+                <div className="min-w-0 flex flex-col gap-1">
+                  <span className="font-display font-mono tabular-nums text-[30px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
+                    {openPortAll.length}
+                  </span>
+                  <span className="text-[12.5px] font-medium text-slate-500 dark:text-slate-400">
+                    个高危端口
+                  </span>
+                </div>
               </div>
 
-              <div className="space-y-1 text-[11px] font-mono tabular-nums">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-sans">
-                    <span className="w-2 h-2 rounded-xs bg-rose-500 shrink-0" />
+              <div className="space-y-2">
+                <div className="rounded-xl bg-slate-50/95 dark:bg-white/[0.035] px-3.5 py-2.5 flex items-center justify-between text-[12.5px]">
+                  <span className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-200 font-medium">
+                    <span className="w-2.5 h-2.5 rounded-[3px] bg-rose-500 shrink-0" />
                     公网暴露
                   </span>
-                  <span className="font-semibold text-rose-600 dark:text-rose-400">
+                  <span className="font-mono tabular-nums text-[13.5px] font-bold text-rose-600 dark:text-rose-400">
                     {publicCount} 个
                   </span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-sans">
-                    <span className="w-2 h-2 rounded-xs bg-slate-400 shrink-0" />
+                <div className="rounded-xl bg-slate-50/95 dark:bg-white/[0.035] px-3.5 py-2.5 flex items-center justify-between text-[12.5px]">
+                  <span className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300 font-medium">
+                    <span className="w-2.5 h-2.5 rounded-[3px] bg-slate-400 shrink-0" />
                     内网可达
                   </span>
-                  <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  <span className="font-mono tabular-nums text-[13.5px] font-bold text-slate-700 dark:text-slate-200">
                     {internalCount} 个
                   </span>
                 </div>
               </div>
-            </div>
-
-            <div className="pt-2 border-t border-slate-200/75 dark:border-white/[0.07] flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <span>Agent {agentCount}/{openPortAll.length}</span>
-              <span>关联漏洞 {linkedVulnSum}</span>
             </div>
           </div>
         );
@@ -2704,77 +2733,77 @@ export function WorkbenchView({
         const dashOffset = ringCircumference * (1 - notifiedCount / total);
 
         return (
-          <div className="h-full flex flex-col justify-between gap-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                通知与口令强度
-              </span>
-              <span className="text-[10.5px] font-mono tabular-nums text-rose-600 dark:text-rose-400 font-semibold">
+          <div className="h-full flex flex-col justify-between">
+            <div className="mx-4 pt-3 pb-2 border-b border-slate-100/90 dark:border-white/[0.07] flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <KeyRound className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0" />
+                <span className="text-[13.5px] font-semibold tracking-tight text-slate-900 dark:text-white font-display truncate">
+                  通知与强度
+                </span>
+              </div>
+              <span className="text-[11.5px] font-mono tabular-nums text-rose-600 dark:text-rose-400 font-semibold shrink-0">
                 极弱 {extremeCount} 项
               </span>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="relative w-12 h-12 shrink-0 flex items-center justify-center">
-                <svg className="w-12 h-12 -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
-                  <circle
-                    cx="22"
-                    cy="22"
-                    r={ringRadius}
-                    fill="none"
-                    className="stroke-amber-500/25 dark:stroke-amber-400/20"
-                    strokeWidth="5"
-                  />
-                  <circle
-                    cx="22"
-                    cy="22"
-                    r={ringRadius}
-                    fill="none"
-                    className="stroke-violet-600 dark:stroke-violet-400 transition-all duration-300"
-                    strokeWidth="5"
-                    strokeLinecap="round"
-                    strokeDasharray={ringCircumference}
-                    strokeDashoffset={dashOffset}
-                  />
-                </svg>
-                <span className="absolute font-mono tabular-nums text-[10.5px] font-bold text-slate-800 dark:text-slate-100">
-                  {notifiedPct}%
-                </span>
-              </div>
-
-              <div className="min-w-0 flex-1 space-y-1 text-[11px]">
-                <div className="flex items-baseline gap-1">
-                  <span className="font-mono tabular-nums text-[18px] font-bold text-slate-900 dark:text-white leading-none">
+            <div className="px-4 pt-3 pb-4 flex-1 flex flex-col justify-between gap-3.5">
+              <div className="flex items-center gap-4">
+                <div className="relative w-[68px] h-[68px] shrink-0 flex items-center justify-center">
+                  <svg className="w-[68px] h-[68px] -rotate-90" viewBox="0 0 68 68" aria-hidden="true">
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r={ringRadius}
+                      fill="none"
+                      className="stroke-amber-500/22 dark:stroke-amber-400/20"
+                      strokeWidth="5.75"
+                    />
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r={ringRadius}
+                      fill="none"
+                      className="stroke-violet-600 dark:stroke-violet-400 transition-all duration-300"
+                      strokeWidth="5.75"
+                      strokeLinecap="round"
+                      strokeDasharray={ringCircumference}
+                      strokeDashoffset={dashOffset}
+                    />
+                  </svg>
+                  <span className="absolute font-mono tabular-nums text-[13.5px] font-bold text-slate-800 dark:text-slate-100">
+                    {notifiedPct}%
+                  </span>
+                </div>
+                <div className="min-w-0 flex flex-col gap-1">
+                  <span className="font-display font-mono tabular-nums text-[30px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
                     {weakAll.length}
                   </span>
-                  <span className="text-slate-500 dark:text-slate-400">项待整改</span>
-                </div>
-                <div className="flex items-center justify-between font-mono tabular-nums">
-                  <span className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300 font-sans">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
-                    未通知
-                  </span>
-                  <span className="font-semibold text-amber-600 dark:text-amber-400">
-                    {unnotifiedCount}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between font-mono tabular-nums">
-                  <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400 font-sans">
-                    <span className="w-1.5 h-1.5 rounded-full bg-violet-600 shrink-0" />
-                    已通知
-                  </span>
-                  <span className="font-medium text-violet-700 dark:text-violet-300">
-                    {notifiedCount}
+                  <span className="text-[12.5px] font-medium text-slate-500 dark:text-slate-400">
+                    项弱口令待整改
                   </span>
                 </div>
               </div>
-            </div>
 
-            <div className="pt-2 border-t border-slate-200/75 dark:border-white/[0.07] flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <span className="font-sans">整改通知进度</span>
-              <span className="font-semibold text-slate-700 dark:text-slate-200">
-                {notifiedCount} / {weakAll.length}
-              </span>
+              <div className="space-y-2">
+                <div className="rounded-xl bg-slate-50/95 dark:bg-white/[0.035] px-3.5 py-2.5 flex items-center justify-between text-[12.5px]">
+                  <span className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-200 font-medium">
+                    <span className="w-2.5 h-2.5 rounded-[3px] bg-amber-500 shrink-0" />
+                    未通知
+                  </span>
+                  <span className="font-mono tabular-nums text-[13.5px] font-bold text-amber-600 dark:text-amber-400">
+                    {unnotifiedCount} 项
+                  </span>
+                </div>
+                <div className="rounded-xl bg-slate-50/95 dark:bg-white/[0.035] px-3.5 py-2.5 flex items-center justify-between text-[12.5px]">
+                  <span className="inline-flex items-center gap-2 text-slate-600 dark:text-slate-300 font-medium">
+                    <span className="w-2.5 h-2.5 rounded-[3px] bg-violet-600 shrink-0" />
+                    已通知
+                  </span>
+                  <span className="font-mono tabular-nums text-[13.5px] font-bold text-violet-700 dark:text-violet-300">
+                    {notifiedCount} 项
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         );
@@ -2784,7 +2813,6 @@ export function WorkbenchView({
         const total = Math.max(1, surfaceAll.length);
         const publicCount = surfaceAll.filter((s) => s.exposed).length;
         const keyVulnFaceCount = surfaceAll.filter((s) => s.keyVulnCount > 0).length;
-        const onlineAgentCount = surfaceAll.filter((s) => s.agentStatus === '在线').length;
         const totalLinkedRisks = surfaceAll.reduce(
           (sum, s) => sum + s.vulnCount + s.weakPasswordCount,
           0,
@@ -2794,61 +2822,60 @@ export function WorkbenchView({
             label: '公网暴露面',
             count: publicCount,
             pct: Math.round((publicCount / total) * 100),
-            bar: 'bg-rose-500',
+            bar: 'from-rose-500 to-rose-400',
             text: 'text-rose-600 dark:text-rose-400',
           },
           {
             label: '含关键漏洞面',
             count: keyVulnFaceCount,
             pct: Math.round((keyVulnFaceCount / total) * 100),
-            bar: 'bg-violet-600',
+            bar: 'from-violet-600 to-indigo-500',
             text: 'text-violet-700 dark:text-violet-300',
           },
         ];
 
         return (
-          <div className="h-full flex flex-col justify-between gap-2.5">
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                  攻击面风险聚合
-                </span>
-                <span className="text-[10.5px] font-mono tabular-nums text-amber-600 dark:text-amber-400 font-semibold">
-                  {totalLinkedRisks} 项隐患
+          <div className="h-full flex flex-col justify-between">
+            <div className="mx-4 pt-3 pb-2 border-b border-slate-100/90 dark:border-white/[0.07] flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <Layers className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0" />
+                <span className="text-[13.5px] font-semibold tracking-tight text-slate-900 dark:text-white font-display truncate">
+                  攻击面聚合
                 </span>
               </div>
-              <div className="mt-1 flex items-baseline gap-1.5">
-                <span className="font-mono tabular-nums text-[22px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
+              <span className="text-[11.5px] font-mono tabular-nums text-amber-600 dark:text-amber-300 font-semibold shrink-0">
+                {totalLinkedRisks} 项隐患
+              </span>
+            </div>
+
+            <div className="px-4 pt-3 pb-4 flex-1 flex flex-col justify-between gap-3.5">
+              <div className="flex items-baseline gap-2">
+                <span className="font-display font-mono tabular-nums text-[30px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
                   {surfaceAll.length}
                 </span>
-                <span className="text-[11.5px] text-slate-500 dark:text-slate-400">处风险面</span>
+                <span className="text-[13px] font-medium text-slate-500 dark:text-slate-400">
+                  处暴露风险面
+                </span>
               </div>
-            </div>
 
-            <div className="space-y-1.5">
-              {bars.map((item) => (
-                <div key={item.label} className="space-y-0.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-slate-600 dark:text-slate-300">{item.label}</span>
-                    <span className={`font-mono tabular-nums font-semibold ${item.text}`}>
-                      {item.count} 处
-                    </span>
+              <div className="space-y-2.5">
+                {bars.map((item) => (
+                  <div key={item.label} className="rounded-xl bg-slate-50/95 dark:bg-white/[0.035] px-3.5 py-2.5 space-y-2">
+                    <div className="flex items-center justify-between text-[12.5px]">
+                      <span className="text-slate-700 dark:text-slate-200 font-medium">{item.label}</span>
+                      <span className={`font-mono tabular-nums text-[13.5px] font-bold ${item.text}`}>
+                        {item.count} 处
+                      </span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-slate-200/75 dark:bg-white/[0.08] overflow-hidden">
+                      <div
+                        className={`h-full rounded-full bg-gradient-to-r ${item.bar} transition-all duration-300`}
+                        style={{ width: `${Math.max(item.count > 0 ? 12 : 0, item.pct)}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="h-1.5 w-full rounded-full bg-slate-200/75 dark:bg-white/[0.06] overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${item.bar} transition-all duration-300`}
-                      style={{ width: `${Math.max(item.count > 0 ? 12 : 0, item.pct)}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="pt-2 border-t border-slate-200/75 dark:border-white/[0.07] flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <span className="font-sans">Agent 在线</span>
-              <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                {onlineAgentCount} / {surfaceAll.length}
-              </span>
+                ))}
+              </div>
             </div>
           </div>
         );
@@ -3008,6 +3035,7 @@ export function WorkbenchView({
         return (
           <AegisTable
             variant="glass"
+            fillHeight
             rowLines={1}
             columns={columns}
             data={pageRows}
@@ -3153,6 +3181,7 @@ export function WorkbenchView({
         return (
           <AegisTable
             variant="glass"
+            fillHeight
             rowLines={2}
             columns={columns}
             data={pageRows}
@@ -3304,6 +3333,7 @@ export function WorkbenchView({
         return (
           <AegisTable
             variant="glass"
+            fillHeight
             rowLines={1}
             columns={columns}
             data={pageRows}
@@ -3520,6 +3550,7 @@ export function WorkbenchView({
         return (
           <AegisTable
             variant="glass"
+            fillHeight
             rowLines={1}
             columns={columns}
             data={pageRows}
@@ -3643,6 +3674,7 @@ export function WorkbenchView({
         return (
           <AegisTable
             variant="glass"
+            fillHeight
             rowLines={1}
             columns={columns}
             data={pageRows}
@@ -3797,6 +3829,7 @@ export function WorkbenchView({
         return (
           <AegisTable
             variant="glass"
+            fillHeight
             rowLines={1}
             columns={columns}
             data={pageRows}
@@ -3961,6 +3994,7 @@ export function WorkbenchView({
         return (
           <AegisTable
             variant="glass"
+            fillHeight
             rowLines={1}
             columns={columns}
             data={pageRows}
@@ -4035,415 +4069,395 @@ export function WorkbenchView({
   const ActiveIcon = activeMeta.icon;
 
   return (
-    <div className="flex-1 flex flex-col gap-2.5 pb-1">
-      {/* ===== 1. 顶部精简概览栏：紧凑标题操作条 + 单行四段式遥测条 ===== */}
-      <section className={`${OVERVIEW_SHELL} px-4 py-2.5 shrink-0`}>
+    <div className="flex-1 min-h-0 lg:overflow-hidden flex flex-col gap-2.5">
+      {/* ===== 1. 顶部融合控制台卡：标题控制条 + 四段式遥测条 + 底部一体式队列 Tab 切换坞 ===== */}
+      <section className={`${OVERVIEW_SHELL} shrink-0`}>
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-violet-400/35 to-transparent dark:via-violet-400/20"
+          className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-violet-400/40 to-transparent dark:via-violet-400/25"
         />
 
-        {/* 1A. 顶栏标题与右上状态控制 */}
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-            <h1 className="text-[16.5px] xl:text-[17.5px] font-semibold tracking-tight text-slate-900 dark:text-white font-display leading-tight">
-              安全运营工作台
-            </h1>
-            <span aria-hidden="true" className="hidden sm:inline text-slate-300 dark:text-slate-700">
-              /
-            </span>
-            <p className="text-[12px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
-              待处置威胁 <span className="font-semibold text-slate-700 dark:text-slate-200">{threatStats.pendingTotal}</span>
-              {' · '}闭环漏洞 <span className="font-semibold text-slate-700 dark:text-slate-200">{openVulnAll.length}</span>
-              {' · '}收敛端口 <span className="font-semibold text-slate-700 dark:text-slate-200">{openPortAll.length}</span>
-            </p>
-          </div>
+        <div className="relative z-10 px-5 pt-2.5 pb-1.5 space-y-1.5">
+          {/* 1A. 顶栏标题与右上状态控制 */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+              <h1 className="text-[16.5px] xl:text-[17.5px] font-semibold tracking-tight text-slate-900 dark:text-white font-display leading-tight">
+                安全运营工作台
+              </h1>
+              <span aria-hidden="true" className="hidden sm:inline text-slate-300 dark:text-slate-700">
+                /
+              </span>
+              <p className="text-[12px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
+                待处置威胁 <span className="font-semibold text-slate-700 dark:text-slate-200">{threatStats.pendingTotal}</span>
+                {' · '}闭环漏洞 <span className="font-semibold text-slate-700 dark:text-slate-200">{openVulnAll.length}</span>
+                {' · '}收敛端口 <span className="font-semibold text-slate-700 dark:text-slate-200">{openPortAll.length}</span>
+              </p>
+            </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* 实时阻断状态条 */}
-            <div
-              role="button"
-              tabIndex={0}
-              title="查看实时阻断记录"
-              onClick={() => setLiveBlockDrawerOpen(true)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setLiveBlockDrawerOpen(true);
-                }
-              }}
-              className={`h-8 flex items-center gap-2 px-2.5 rounded-xl border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 ${
-                blockEnabled
-                  ? 'bg-rose-50/55 hover:bg-rose-50/85 dark:bg-rose-500/[0.08] dark:hover:bg-rose-500/[0.14] border-rose-200/80 dark:border-rose-500/25'
-                  : 'bg-slate-50/90 hover:bg-slate-100/90 dark:bg-white/[0.04] dark:hover:bg-white/[0.07] border-slate-200/85 dark:border-white/[0.09]'
-              }`}
-            >
-              <ShieldBan
-                className={`w-3.5 h-3.5 shrink-0 ${
+            <div className="flex flex-wrap items-center gap-2.5">
+              {/* 实时阻断状态条 */}
+              <div
+                role="button"
+                tabIndex={0}
+                title="查看实时阻断记录"
+                onClick={() => setLiveBlockDrawerOpen(true)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setLiveBlockDrawerOpen(true);
+                  }
+                }}
+                className={`h-8 flex items-center gap-2 px-3 rounded-xl border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 ${
                   blockEnabled
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-slate-400 dark:text-slate-500'
+                    ? 'bg-rose-50/55 hover:bg-rose-50/85 dark:bg-rose-500/[0.08] dark:hover:bg-rose-500/[0.14] border-rose-200/80 dark:border-rose-500/25'
+                    : 'bg-slate-50/90 hover:bg-slate-100/90 dark:bg-white/[0.04] dark:hover:bg-white/[0.07] border-slate-200/85 dark:border-white/[0.09]'
                 }`}
-              />
-              <div className="flex items-center gap-1.5 text-xs whitespace-nowrap">
-                <span className="font-medium text-slate-700 dark:text-slate-200">实时阻断</span>
-                {!blockEnabled ? (
-                  <span className="text-slate-400 dark:text-slate-500">已关闭</span>
+              >
+                <ShieldBan
+                  className={`w-3.5 h-3.5 shrink-0 ${
+                    blockEnabled
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : 'text-slate-400 dark:text-slate-500'
+                  }`}
+                />
+                <div className="flex items-center gap-1.5 text-xs whitespace-nowrap">
+                  <span className="font-medium text-slate-700 dark:text-slate-200">实时阻断</span>
+                  {!blockEnabled ? (
+                    <span className="text-slate-400 dark:text-slate-500">已关闭</span>
+                  ) : (
+                    <span className="font-mono font-semibold text-rose-600 dark:text-rose-400 tabular-nums">
+                      {liveBlocks.length} 条
+                    </span>
+                  )}
+                </div>
+                <div
+                  className="flex items-center shrink-0 pl-0.5"
+                  onClick={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => e.stopPropagation()}
+                >
+                  <AegisSwitch
+                    size="sm"
+                    checked={blockEnabled}
+                    onChange={(checked) => {
+                      setBlockEnabled(checked);
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* 最近扫描状态条 */}
+              <div
+                className={`h-8 flex items-center gap-1.5 px-3 rounded-xl border text-xs whitespace-nowrap ${
+                  isScanOverdue
+                    ? 'bg-amber-50/55 dark:bg-amber-500/[0.08] border-amber-200/85 dark:border-amber-500/25'
+                    : 'bg-slate-50/90 dark:bg-white/[0.04] border-slate-200/85 dark:border-white/[0.09]'
+                }`}
+              >
+                {isScanOverdue ? (
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                 ) : (
-                  <span className="font-mono font-semibold text-rose-600 dark:text-rose-400 tabular-nums">
-                    {liveBlocks.length} 条
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                )}
+                <span className="text-slate-500 dark:text-slate-400">最近扫描</span>
+                <span className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200">
+                  {lastScanAt}
+                </span>
+                {isScanOverdue && (
+                  <span className="hidden md:inline text-[11px] font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
+                    超 {daysSinceLastScan} 天
                   </span>
                 )}
               </div>
-              <div
-                className="flex items-center shrink-0 pl-0.5"
-                onClick={(e) => e.stopPropagation()}
-                onKeyDown={(e) => e.stopPropagation()}
-              >
-                <AegisSwitch
-                  size="sm"
-                  checked={blockEnabled}
-                  onChange={(checked) => {
-                    setBlockEnabled(checked);
-                  }}
-                />
+
+              {/* 独立主 CTA：开始扫描 */}
+              <AegisSplitButton
+                variant="primary"
+                primaryLabel="开始扫描"
+                primaryIcon={<ScanSearch className="w-3.5 h-3.5" />}
+                onPrimaryClick={() => startScan('vuln')}
+                menuHeader="选择快速扫描类型"
+                menuItems={[
+                  {
+                    id: 'scan-vuln',
+                    label: '漏洞专项扫描',
+                    description: '自动匹配指纹与最新高危 CVE POC',
+                    icon: <ShieldAlert className="w-3.5 h-3.5" />,
+                    onClick: () => startScan('vuln'),
+                  },
+                  {
+                    id: 'scan-asset',
+                    label: '资产测绘发现',
+                    description: '探测新主机、开放端口与服务指纹',
+                    icon: <Server className="w-3.5 h-3.5" />,
+                    onClick: () => startScan('asset'),
+                  },
+                  {
+                    id: 'scan-weak',
+                    label: '弱口令核查',
+                    description: '排查数据库、SSH 与远程桌面弱凭证',
+                    icon: <KeyRound className="w-3.5 h-3.5" />,
+                    onClick: () => startScan('weakpass'),
+                  },
+                ]}
+              />
+
+              {learningPhase === 'ended' && (
+                <AegisButton
+                  variant="default"
+                  size="default"
+                  leftIcon={<SlidersHorizontal className="w-3.5 h-3.5 text-violet-600 dark:text-violet-300" />}
+                  onClick={() => openLearningModal(false)}
+                  title="管理基线学习范围与公网访问源列表"
+                >
+                  <span>学习范围</span>
+                  <span className="ml-1 font-mono text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
+                    {publicAccessSources.length}/{maxPublicAccessSources}
+                  </span>
+                </AegisButton>
+              )}
+            </div>
+          </div>
+
+          {/* 学习期状态提示条 */}
+          {learningPhase !== 'ended' && (
+            <div className="rounded-xl bg-gradient-to-r from-violet-50/75 via-slate-50/80 to-indigo-50/60 dark:from-violet-500/[0.10] dark:via-violet-500/[0.06] dark:to-indigo-500/[0.08] border border-violet-200/75 dark:border-violet-400/20 px-3.5 py-1.5 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-violet-600/12 dark:bg-violet-400/20 text-[11px] font-semibold text-violet-700 dark:text-violet-300 shrink-0">
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full bg-violet-600 dark:bg-violet-400 ${
+                      learningPhase === 'learning' ? 'animate-pulse' : ''
+                    }`}
+                  />
+                  <span>{learningPhase === 'learning' ? '基线学习中' : '未开始学习'}</span>
+                </span>
+                <span className="text-[12px] text-slate-700 dark:text-slate-200 truncate">
+                  {learningPhase === 'learning'
+                    ? '新访问将记为正常基线（手动结束前不产生新资产/端口/基线异常待办）'
+                    : '尚未开启基线学习期，点击开始后将自动收敛范围内正常基线'}
+                </span>
+                <span className="hidden xl:inline-block text-[11px] text-slate-400 dark:text-slate-400 font-mono tabular-nums">
+                  · {assetSubnets.length} 子网 · {publicAccessSources.length}/{maxPublicAccessSources} 公网源 · 已确认 {confirmedBaselineCount}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <AegisButton
+                  variant="default"
+                  size="table"
+                  leftIcon={<SlidersHorizontal className="w-3 h-3" />}
+                  onClick={() => openLearningModal(false)}
+                >
+                  学习范围与公网源
+                </AegisButton>
+                {learningPhase === 'learning' ? (
+                  <AegisButton
+                    variant="primary"
+                    size="table"
+                    leftIcon={<Square className="w-3 h-3" />}
+                    onClick={() => openLearningModal(true)}
+                  >
+                    结束学习
+                  </AegisButton>
+                ) : (
+                  <AegisButton
+                    variant="primary"
+                    size="table"
+                    leftIcon={<Play className="w-3 h-3" />}
+                    onClick={() => {
+                      startLearning();
+                      pushToast('info', '已开启学习期', '新的访问会记为正常基线，需手动结束。');
+                    }}
+                  >
+                    开始学习
+                  </AegisButton>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 1B. 无框线紧凑单行四列遥测概览条（轻量低占位，与顶栏控制及底部 Tab 坞清晰分层） */}
+          <div className="border-t border-slate-200/70 dark:border-white/[0.07] pt-1.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/70 dark:divide-white/[0.07]">
+            {/* 指标 1: 风险评级资产 */}
+            <div className="px-3.5 first:pl-0.5 last:pr-0.5 py-0.5 flex items-center justify-between gap-2 min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <ShieldAlert className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
+                <span className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  风险评级资产
+                </span>
+                <span className="ml-0.5 text-[15px] font-bold font-mono tabular-nums tracking-tight text-slate-900 dark:text-white leading-none shrink-0">
+                  {OVERVIEW_STATS.riskRatedAssets.total.toLocaleString()}
+                </span>
+              </div>
+              <div className="hidden xl:flex items-center gap-1 font-mono tabular-nums text-[10.5px] whitespace-nowrap shrink-0">
+                <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                  A {OVERVIEW_STATS.riskRatedAssets.byRating[0].count}
+                </span>
+                <span className="text-slate-300 dark:text-slate-600">·</span>
+                <span className="text-amber-600 dark:text-amber-400 font-medium">
+                  B {OVERVIEW_STATS.riskRatedAssets.byRating[1].count}
+                </span>
+                <span className="text-slate-300 dark:text-slate-600">·</span>
+                <span className="text-slate-400 dark:text-slate-500">
+                  C {OVERVIEW_STATS.riskRatedAssets.byRating[2].count}
+                </span>
               </div>
             </div>
 
-            {/* 最近扫描状态条 */}
-            <div
-              className={`h-8 flex items-center gap-1.5 px-2.5 rounded-xl border text-xs whitespace-nowrap ${
-                isScanOverdue
-                  ? 'bg-amber-50/55 dark:bg-amber-500/[0.08] border-amber-200/85 dark:border-amber-500/25'
-                  : 'bg-slate-50/90 dark:bg-white/[0.04] border-slate-200/85 dark:border-white/[0.09]'
-              }`}
-            >
-              {isScanOverdue ? (
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-              ) : (
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              )}
-              <span className="text-slate-500 dark:text-slate-400">最近扫描</span>
-              <span className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200">
-                {lastScanAt}
-              </span>
-              {isScanOverdue && (
-                <span className="hidden md:inline text-[11px] font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
-                  超 {daysSinceLastScan} 天
+            {/* 指标 2: 漏洞总数 */}
+            <div className="px-3.5 first:pl-0.5 last:pr-0.5 py-0.5 flex items-center justify-between gap-2 min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Activity className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
+                <span className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  漏洞总数
                 </span>
-              )}
+                <span className="ml-0.5 text-[15px] font-bold font-mono tabular-nums tracking-tight text-slate-900 dark:text-white leading-none shrink-0">
+                  {OVERVIEW_STATS.vulnTotal.toLocaleString()}
+                </span>
+              </div>
+              <div className="hidden xl:flex items-center gap-1 font-mono tabular-nums text-[10.5px] whitespace-nowrap shrink-0">
+                <span className="text-rose-600 dark:text-rose-400 font-semibold">
+                  关键 {OVERVIEW_STATS.vulnByLevel[0].count}
+                </span>
+                <span className="text-slate-300 dark:text-slate-600">·</span>
+                <span className="text-slate-500 dark:text-slate-400">
+                  紧急 {OVERVIEW_STATS.vulnByLevel[1].count}
+                </span>
+              </div>
             </div>
 
-            {/* 独立主 CTA：开始扫描 */}
-            <AegisSplitButton
-              variant="primary"
-              primaryLabel="开始扫描"
-              primaryIcon={<ScanSearch className="w-3.5 h-3.5" />}
-              onPrimaryClick={() => startScan('vuln')}
-              menuHeader="选择快速扫描类型"
-              menuItems={[
-                {
-                  id: 'scan-vuln',
-                  label: '漏洞专项扫描',
-                  description: '自动匹配指纹与最新高危 CVE POC',
-                  icon: <ShieldAlert className="w-3.5 h-3.5" />,
-                  onClick: () => startScan('vuln'),
-                },
-                {
-                  id: 'scan-asset',
-                  label: '资产测绘发现',
-                  description: '探测新主机、开放端口与服务指纹',
-                  icon: <Server className="w-3.5 h-3.5" />,
-                  onClick: () => startScan('asset'),
-                },
-                {
-                  id: 'scan-weak',
-                  label: '弱口令核查',
-                  description: '排查数据库、SSH 与远程桌面弱凭证',
-                  icon: <KeyRound className="w-3.5 h-3.5" />,
-                  onClick: () => startScan('weakpass'),
-                },
-              ]}
-            />
-
-            {learningPhase === 'ended' && (
-              <AegisButton
-                variant="default"
-                size="default"
-                leftIcon={<SlidersHorizontal className="w-3.5 h-3.5 text-violet-600 dark:text-violet-300" />}
-                onClick={() => openLearningModal(false)}
-                title="管理基线学习范围与公网访问源列表"
-              >
-                <span>学习范围</span>
-                <span className="ml-1 font-mono text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
-                  {publicAccessSources.length}/{maxPublicAccessSources}
+            {/* 指标 3: 已装 Agent */}
+            <div className="px-3.5 first:pl-0.5 last:pr-0.5 py-0.5 flex items-center justify-between gap-2 min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Cpu className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <span className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  已装 Agent
                 </span>
-              </AegisButton>
-            )}
+                <span className="ml-0.5 text-[15px] font-bold font-mono tabular-nums tracking-tight text-slate-900 dark:text-white leading-none shrink-0">
+                  {OVERVIEW_STATS.agentInstalled.toLocaleString()}
+                </span>
+              </div>
+              <div className="hidden xl:flex items-center gap-1 font-mono tabular-nums text-[10.5px] whitespace-nowrap shrink-0">
+                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                  在线 {agentOnlinePct}%
+                </span>
+                <span className="text-slate-300 dark:text-slate-600">·</span>
+                <span className="text-slate-500 dark:text-slate-400">
+                  覆盖 {OVERVIEW_STATS.agentCoverage}%
+                </span>
+              </div>
+            </div>
+
+            {/* 指标 4: 暴露服务 */}
+            <div className="px-3.5 first:pl-0.5 last:pr-0.5 py-0.5 flex items-center justify-between gap-2 min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <Globe className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                <span className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  暴露服务
+                </span>
+                <span className="ml-0.5 text-[15px] font-bold font-mono tabular-nums tracking-tight text-slate-900 dark:text-white leading-none shrink-0">
+                  {OVERVIEW_STATS.exposedServices.toLocaleString()}
+                </span>
+              </div>
+              <div className="hidden xl:flex items-center gap-1 font-mono tabular-nums text-[10.5px] whitespace-nowrap shrink-0">
+                <span className="text-sky-600 dark:text-sky-400 font-semibold">
+                  公网 {OVERVIEW_STATS.exposedPublic}
+                </span>
+                <span className="text-slate-300 dark:text-slate-600">·</span>
+                <span className="text-slate-500 dark:text-slate-400">
+                  高危 {OVERVIEW_STATS.exposedHighRiskPorts}
+                </span>
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* 学习期状态提示条 */}
-        {learningPhase !== 'ended' && (
-          <div className="relative z-10 mt-2 rounded-xl bg-gradient-to-r from-violet-50/75 via-slate-50/80 to-indigo-50/60 dark:from-violet-500/[0.10] dark:via-violet-500/[0.06] dark:to-indigo-500/[0.08] border border-violet-200/75 dark:border-violet-400/20 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-violet-600/12 dark:bg-violet-400/20 text-[11px] font-semibold text-violet-700 dark:text-violet-300 shrink-0">
-                <span
-                  className={`w-1.5 h-1.5 rounded-full bg-violet-600 dark:bg-violet-400 ${
-                    learningPhase === 'learning' ? 'animate-pulse' : ''
+        {/* 1C. 一体式队列切换 Tab 坞（融合在顶栏底部，无上下边框聚焦线） */}
+        <nav
+          role="tablist"
+          aria-label="待办队列切换"
+          className="relative z-10 border-t border-slate-200/75 dark:border-white/[0.07] bg-slate-100/70 dark:bg-[#0D1322]/75 px-3 py-1.5 flex flex-wrap lg:flex-nowrap items-center gap-1.5"
+        >
+          {moduleTiles.map((tile) => {
+            const Icon = tile.icon;
+            const active = activeQueue === tile.id;
+            return (
+              <button
+                key={tile.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => handleSelectTile(tile.id)}
+                className={`group relative h-7 lg:flex-1 min-w-0 px-3 rounded-lg flex items-center justify-center gap-1.5 text-[12px] whitespace-nowrap transition-all duration-150 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 ${
+                  active
+                    ? 'bg-white dark:bg-[#1E273B] text-slate-900 dark:text-white font-semibold shadow-[0_1px_3px_rgba(15,23,42,0.08),0_3px_10px_-3px_rgba(15,23,42,0.07)] dark:shadow-[0_2px_8px_-2px_rgba(0,0,0,0.45)]'
+                    : 'text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/65 dark:hover:bg-white/[0.06]'
+                }`}
+              >
+                <Icon
+                  className={`w-3.5 h-3.5 shrink-0 transition-colors ${
+                    active
+                      ? 'text-violet-600 dark:text-violet-300'
+                      : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300'
                   }`}
                 />
-                <span>{learningPhase === 'learning' ? '基线学习中' : '未开始学习'}</span>
-              </span>
-              <span className="text-[12px] text-slate-700 dark:text-slate-200 truncate">
-                {learningPhase === 'learning'
-                  ? '新访问将记为正常基线（手动结束前不产生新资产/端口/基线异常待办）'
-                  : '尚未开启基线学习期，点击开始后将自动收敛范围内正常基线'}
-              </span>
-              <span className="hidden xl:inline-block text-[11.5px] text-slate-400 dark:text-slate-400 font-mono tabular-nums">
-                · {assetSubnets.length} 子网 · {publicAccessSources.length}/{maxPublicAccessSources} 公网源 · 已确认 {confirmedBaselineCount}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <AegisButton
-                variant="default"
-                size="table"
-                leftIcon={<SlidersHorizontal className="w-3 h-3" />}
-                onClick={() => openLearningModal(false)}
-              >
-                学习范围与公网源
-              </AegisButton>
-              {learningPhase === 'learning' ? (
-                <AegisButton
-                  variant="primary"
-                  size="table"
-                  leftIcon={<Square className="w-3 h-3" />}
-                  onClick={() => openLearningModal(true)}
+                <span className="truncate">{tile.label}</span>
+                <span
+                  className={`inline-flex items-center justify-center min-w-[18px] h-4 px-1.5 rounded font-mono tabular-nums text-[10.5px] font-semibold leading-none shrink-0 transition-colors ${
+                    active
+                      ? 'bg-gradient-to-b from-violet-600 to-indigo-600 text-white shadow-[0_1px_3px_rgba(124,58,237,0.32)]'
+                      : 'bg-slate-200/80 dark:bg-white/[0.08] text-slate-600 dark:text-slate-300 group-hover:bg-slate-300/85 dark:group-hover:bg-white/[0.12]'
+                  }`}
                 >
-                  结束学习
-                </AegisButton>
-              ) : (
-                <AegisButton
-                  variant="primary"
-                  size="table"
-                  leftIcon={<Play className="w-3 h-3" />}
-                  onClick={() => {
-                    startLearning();
-                    pushToast('info', '已开启学习期', '新的访问会记为正常基线，需手动结束。');
-                  }}
-                >
-                  开始学习
-                </AegisButton>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* 1B. 极简单行四列概览条（超低垂直占位 + 分隔线质感） */}
-        <div className="relative z-10 mt-2 rounded-xl bg-slate-50/75 dark:bg-white/[0.03] border border-slate-200/75 dark:border-white/[0.07] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/75 dark:divide-white/[0.07]">
-          {/* 指标 1: 风险评级资产 */}
-          <div className="px-3 py-1.5 flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="w-5 h-5 rounded-md bg-rose-500/10 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                <ShieldAlert className="w-3 h-3" />
-              </span>
-              <span className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                风险评级资产
-              </span>
-              <span className="text-[14px] font-bold font-mono tabular-nums text-slate-900 dark:text-white leading-none shrink-0">
-                {OVERVIEW_STATS.riskRatedAssets.total.toLocaleString()}
-              </span>
-            </div>
-            <div className="hidden xl:flex items-center gap-1 font-mono tabular-nums text-[11px] whitespace-nowrap shrink-0">
-              <span className="text-rose-600 dark:text-rose-400 font-semibold">
-                A {OVERVIEW_STATS.riskRatedAssets.byRating[0].count}
-              </span>
-              <span className="text-slate-300 dark:text-slate-600">·</span>
-              <span className="text-amber-600 dark:text-amber-400 font-medium">
-                B {OVERVIEW_STATS.riskRatedAssets.byRating[1].count}
-              </span>
-              <span className="text-slate-300 dark:text-slate-600">·</span>
-              <span className="text-slate-400 dark:text-slate-500">
-                C {OVERVIEW_STATS.riskRatedAssets.byRating[2].count}
-              </span>
-            </div>
-          </div>
-
-          {/* 指标 2: 漏洞总数 */}
-          <div className="px-3 py-1.5 flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="w-5 h-5 rounded-md bg-violet-500/10 dark:bg-violet-500/18 text-violet-600 dark:text-violet-300 flex items-center justify-center shrink-0">
-                <Activity className="w-3 h-3" />
-              </span>
-              <span className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                漏洞总数
-              </span>
-              <span className="text-[14px] font-bold font-mono tabular-nums text-slate-900 dark:text-white leading-none shrink-0">
-                {OVERVIEW_STATS.vulnTotal.toLocaleString()}
-              </span>
-            </div>
-            <div className="hidden xl:flex items-center gap-1 font-mono tabular-nums text-[11px] whitespace-nowrap shrink-0">
-              <span className="text-rose-600 dark:text-rose-400 font-semibold">
-                关键 {OVERVIEW_STATS.vulnByLevel[0].count}
-              </span>
-              <span className="text-slate-300 dark:text-slate-600">·</span>
-              <span className="text-slate-400 dark:text-slate-500">
-                紧急 {OVERVIEW_STATS.vulnByLevel[1].count}
-              </span>
-            </div>
-          </div>
-
-          {/* 指标 3: 已装 Agent */}
-          <div className="px-3 py-1.5 flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="w-5 h-5 rounded-md bg-emerald-500/10 dark:bg-emerald-500/16 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <Cpu className="w-3 h-3" />
-              </span>
-              <span className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                已装 Agent
-              </span>
-              <span className="text-[14px] font-bold font-mono tabular-nums text-slate-900 dark:text-white leading-none shrink-0">
-                {OVERVIEW_STATS.agentInstalled.toLocaleString()}
-              </span>
-            </div>
-            <div className="hidden xl:flex items-center gap-1 font-mono tabular-nums text-[11px] whitespace-nowrap shrink-0">
-              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                在线 {agentOnlinePct}%
-              </span>
-              <span className="text-slate-300 dark:text-slate-600">·</span>
-              <span className="text-slate-400 dark:text-slate-500">
-                覆盖 {OVERVIEW_STATS.agentCoverage}%
-              </span>
-            </div>
-          </div>
-
-          {/* 指标 4: 暴露服务 */}
-          <div className="px-3 py-1.5 flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="w-5 h-5 rounded-md bg-sky-500/10 dark:bg-sky-500/16 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-                <Globe className="w-3 h-3" />
-              </span>
-              <span className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                暴露服务
-              </span>
-              <span className="text-[14px] font-bold font-mono tabular-nums text-slate-900 dark:text-white leading-none shrink-0">
-                {OVERVIEW_STATS.exposedServices.toLocaleString()}
-              </span>
-            </div>
-            <div className="hidden xl:flex items-center gap-1 font-mono tabular-nums text-[11px] whitespace-nowrap shrink-0">
-              <span className="text-sky-600 dark:text-sky-400 font-semibold">
-                公网 {OVERVIEW_STATS.exposedPublic}
-              </span>
-              <span className="text-slate-300 dark:text-slate-600">·</span>
-              <span className="text-slate-400 dark:text-slate-500">
-                高危 {OVERVIEW_STATS.exposedHighRiskPorts}
-              </span>
-            </div>
-          </div>
-        </div>
+                  {tile.count}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
       </section>
 
-      {/* ===== 2. 队列切换 Tab 栏（干净单行分段导航 + 小数字徽标 + 强聚焦态） ===== */}
-      <nav
-        role="tablist"
-        aria-label="待办队列切换"
-        className="flex flex-wrap lg:flex-nowrap items-center gap-1 p-1 rounded-xl bg-slate-100/85 dark:bg-[#111623]/90 border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)] shrink-0"
-      >
-        {moduleTiles.map((tile) => {
-          const Icon = tile.icon;
-          const active = activeQueue === tile.id;
-          return (
-            <button
-              key={tile.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => handleSelectTile(tile.id)}
-              className={`group relative overflow-hidden h-9 lg:flex-1 min-w-0 px-3 rounded-[9px] border flex items-center justify-center gap-1.5 text-[12.5px] transition-all cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/70 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-100 dark:focus-visible:ring-offset-[#111623] ${
-                active
-                  ? 'bg-white dark:bg-[#1E2538] border-violet-300/90 dark:border-violet-400/45 text-slate-900 dark:text-white font-semibold shadow-[0_2px_8px_-2px_rgba(124,58,237,0.22),0_1px_2px_rgba(15,23,42,0.06)] dark:shadow-[0_4px_12px_-2px_rgba(0,0,0,0.45)]'
-                  : 'border-transparent text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-white/[0.05]'
-              }`}
-            >
-              {active && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-4 bottom-0 h-[2px] rounded-full bg-gradient-to-r from-violet-600 via-indigo-500 to-violet-500"
-                />
-              )}
-              <Icon
-                className={`w-3.5 h-3.5 shrink-0 transition-colors ${
-                  active
-                    ? 'text-violet-600 dark:text-violet-300'
-                    : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300'
-                }`}
-              />
-              <span className="truncate">{tile.label}</span>
-              <span
-                className={`inline-flex items-center justify-center min-w-[19px] h-[18px] px-1.5 rounded-md font-mono tabular-nums text-[11px] font-semibold leading-none shrink-0 transition-colors ${
-                  active
-                    ? 'bg-violet-600 text-white dark:bg-violet-500 shadow-2xs'
-                    : 'bg-slate-200/80 dark:bg-white/[0.08] text-slate-600 dark:text-slate-300 group-hover:bg-slate-200 dark:group-hover:bg-white/[0.12]'
-                }`}
-              >
-                {tile.count}
-              </span>
-            </button>
-          );
-        })}
-      </nav>
-
-      {/* ===== 3. 全宽主内容流：重点待办聚焦卡 + 队列详情列表 ===== */}
+      {/* ===== 3. 全宽主内容流：独立指标可视化卡 + 重点待办卡 + 自适应队列详情列表 ===== */}
       <div className="flex-1 min-h-0 flex flex-col gap-2.5">
-        {/* 3A. 重点待办聚焦卡（左侧队列语义可视化 + 右侧焦点待办详情） */}
-        <section className={`${FOCUS_TODO_SHELL} p-4 shrink-0`}>
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-[2.5px] bg-gradient-to-r from-violet-600 via-indigo-500 to-violet-400/25 dark:from-violet-400 dark:via-indigo-400 dark:to-transparent"
-          />
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200/75 dark:border-white/[0.08]">
-            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gradient-to-r from-violet-600 to-indigo-600 text-white text-[11px] font-semibold tracking-wide shadow-xs shrink-0">
-                优先处置
-              </span>
-              <h2 className="text-[15.5px] font-semibold tracking-tight text-slate-900 dark:text-white font-display leading-tight shrink-0">
-                {activeMeta.label} · 重点待办
-              </h2>
-              <p className="text-[12px] text-slate-500 dark:text-slate-400 truncate min-w-0">
-                {activeMeta.hint}
-              </p>
-            </div>
-            {spotlightModel && (
-              <span className="px-2 py-0.5 rounded-md bg-slate-100/90 dark:bg-white/[0.06] text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
-                第 1 项 / 共 {activeItemsList.length} 项
-              </span>
-            )}
-          </div>
+        {/* 3A. 左侧独立可视化卡片 + 右侧独立重点待办卡片 */}
+        <div className="flex flex-col lg:flex-row gap-3 items-stretch shrink-0">
+          {/* 左侧独立卡片：当前 Tab 队列指标可视化 */}
+          <aside
+            aria-label={`${activeMeta.label}指标概览`}
+            className={`${VIZ_CARD_SHELL} lg:w-[276px] xl:w-[304px] shrink-0`}
+          >
+            {renderQueueSemanticViz()}
+          </aside>
 
-          <div className="mt-3 flex flex-col lg:flex-row gap-3 items-stretch">
-            {/* 左侧小空间：当前 Tab 队列语义指标可视化 */}
-            <aside
-              aria-label={`${activeMeta.label}指标概览`}
-              className="lg:w-[210px] xl:w-[236px] 2xl:w-[252px] shrink-0 rounded-xl bg-slate-50/90 dark:bg-[#121724]/90 border border-slate-200/80 dark:border-white/[0.08] p-3.5"
-            >
-              {renderQueueSemanticViz()}
-            </aside>
+          {/* 右侧独立卡片：重点待办焦点与处置闭环 */}
+          <section className={`${FOCUS_TODO_SHELL} flex-1 min-w-0 flex flex-col`}>
+            <div className="mx-4 sm:mx-5 pt-3 pb-2 border-b border-slate-100/90 dark:border-white/[0.07] flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <ActiveIcon className="w-4 h-4 text-violet-600 dark:text-violet-300 shrink-0" />
+                <h2 className="text-[13.5px] font-semibold tracking-tight text-slate-900 dark:text-white font-display leading-tight truncate">
+                  {activeMeta.label} · 重点待办
+                </h2>
+              </div>
+            </div>
 
             {spotlightModel ? (
-              <div className="flex-1 min-w-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
-                {/* 左栏：品牌紫轻磨砂焦点主卡 */}
-                <div className="lg:col-span-5 min-w-0 rounded-xl bg-gradient-to-br from-[#F6F2FF] via-[#FAF8FF] to-[#F3F6FF] dark:from-[#211C3B]/85 dark:via-[#191F34]/85 dark:to-[#151D31]/85 border border-violet-200/80 dark:border-violet-400/22 p-3.5 flex items-start gap-3">
-                  <div
-                    aria-hidden="true"
-                    className="w-9 h-9 rounded-xl bg-gradient-to-b from-violet-600 to-indigo-700 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_6px_16px_-4px_rgba(124,58,237,0.42)] flex items-center justify-center shrink-0 mt-0.5"
-                  >
-                    <ActiveIcon className="w-4 h-4" />
-                  </div>
+              <div className="flex-1 min-w-0 p-3.5 sm:px-5 sm:pb-4 sm:pt-3 grid grid-cols-1 xl:grid-cols-12 gap-3.5 items-stretch">
+                {/* 左主区：焦点横幅 + 精简无图标属性区 + 底部操作栏 */}
+                <div className="xl:col-span-8 min-w-0 flex flex-col justify-between gap-2.5">
+                  {/* 焦点横幅：渐变徽标 + 级别标签 + 标题摘要 */}
+                  <div className="relative overflow-hidden rounded-xl bg-gradient-to-r from-violet-50/85 via-indigo-50/45 to-slate-50/40 dark:from-[#221D40]/85 dark:via-[#1B2138]/80 dark:to-[#171E32]/65 border border-violet-200/55 dark:border-violet-400/20 px-3.5 py-2.5 flex items-center gap-3">
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-y-0 right-0 w-36 aegis-dot-grid opacity-35"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="relative z-10 w-9 h-9 rounded-xl bg-gradient-to-b from-violet-600 to-indigo-700 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_5px_14px_-4px_rgba(124,58,237,0.4)] flex items-center justify-center shrink-0"
+                    >
+                      <ActiveIcon className="w-4 h-4" />
+                    </div>
 
-                  <div className="min-w-0 flex-1 flex flex-col justify-between gap-2.5 h-full">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <div className="relative z-10 min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
                         {spotlightModel.severityNode}
                         <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
                           ·
@@ -4451,10 +4465,19 @@ export function WorkbenchView({
                         <span className="font-mono tabular-nums font-medium text-slate-500 dark:text-slate-400 truncate">
                           {spotlightModel.kicker}
                         </span>
-                        {spotlightModel.statusBadge}
+                        {spotlightModel.statusBadge && (
+                          <>
+                            <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                              ·
+                            </span>
+                            {spotlightModel.statusBadge}
+                          </>
+                        )}
                       </div>
+
                       <h3
-                        className={`mt-1.5 text-[15.5px] font-semibold font-display leading-snug tracking-tight line-clamp-2 ${
+                        title={spotlightModel.title}
+                        className={`mt-0.5 text-[15.5px] font-semibold font-display leading-snug tracking-tight truncate ${
                           spotlightModel.titleMuted
                             ? 'text-slate-400 dark:text-slate-500 italic font-normal'
                             : 'text-slate-900 dark:text-white'
@@ -4462,133 +4485,155 @@ export function WorkbenchView({
                       >
                         {spotlightModel.title}
                       </h3>
-                      {spotlightModel.noticeBanner ?? (
-                        <p className="mt-1 text-[12.5px] text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
+
+                      {spotlightModel.noticeBanner ? (
+                        <div className="mt-1">{spotlightModel.noticeBanner}</div>
+                      ) : (
+                        <p
+                          title={spotlightModel.summary}
+                          className="mt-0.5 text-[12px] text-slate-600 dark:text-slate-300 leading-snug line-clamp-1 max-w-3xl"
+                        >
                           {spotlightModel.summary}
                         </p>
                       )}
                     </div>
-
-                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                      {spotlightModel.actionsOrder === 'secondary-first' ? (
-                        <>
-                          {spotlightModel.secondaryAction && (
-                            <AegisButton
-                              variant={spotlightModel.secondaryAction.variant ?? 'default'}
-                              size="default"
-                              className={spotlightModel.secondaryAction.className}
-                              leftIcon={spotlightModel.secondaryAction.icon}
-                              disabled={spotlightModel.secondaryAction.disabled}
-                              onClick={spotlightModel.secondaryAction.onClick}
-                            >
-                              {spotlightModel.secondaryAction.label}
-                            </AegisButton>
-                          )}
-                          {spotlightModel.primaryAction && (
-                            <AegisButton
-                              variant={spotlightModel.primaryAction.variant ?? 'primary'}
-                              size="default"
-                              className={spotlightModel.primaryAction.className}
-                              leftIcon={spotlightModel.primaryAction.icon}
-                              disabled={spotlightModel.primaryAction.disabled}
-                              onClick={spotlightModel.primaryAction.onClick}
-                            >
-                              {spotlightModel.primaryAction.label}
-                            </AegisButton>
-                          )}
-                        </>
-                      ) : (
-                        <>
-                          {spotlightModel.primaryAction && (
-                            <AegisButton
-                              variant={spotlightModel.primaryAction.variant ?? 'primary'}
-                              size="default"
-                              className={spotlightModel.primaryAction.className}
-                              leftIcon={spotlightModel.primaryAction.icon}
-                              disabled={spotlightModel.primaryAction.disabled}
-                              onClick={spotlightModel.primaryAction.onClick}
-                            >
-                              {spotlightModel.primaryAction.label}
-                            </AegisButton>
-                          )}
-                          {spotlightModel.secondaryAction && (
-                            <AegisButton
-                              variant={spotlightModel.secondaryAction.variant ?? 'default'}
-                              size="default"
-                              className={spotlightModel.secondaryAction.className}
-                              leftIcon={spotlightModel.secondaryAction.icon}
-                              disabled={spotlightModel.secondaryAction.disabled}
-                              onClick={spotlightModel.secondaryAction.onClick}
-                            >
-                              {spotlightModel.secondaryAction.label}
-                            </AegisButton>
-                          )}
-                        </>
-                      )}
-                    </div>
                   </div>
-                </div>
 
-                {/* 中栏：结构化规格区域 */}
-                <div className="lg:col-span-4 min-w-0 overflow-hidden rounded-xl bg-white dark:bg-[#131824] border border-slate-200/85 dark:border-white/[0.09] shadow-[0_1px_2px_rgba(15,23,42,0.03)] divide-y divide-slate-200/65 dark:divide-white/[0.06] px-3.5 py-0.5 flex flex-col justify-center">
-                  {spotlightModel.specs.map((spec) => (
-                    <div
-                      key={spec.label}
-                      className="py-1.5 flex items-start justify-between gap-2.5 min-w-0"
-                    >
-                      <span className="text-[12px] text-slate-500 dark:text-slate-400 shrink-0 leading-[1.4] whitespace-nowrap">
-                        {spec.label}
-                      </span>
-                      <div className="min-w-0 flex items-start justify-end gap-1.5 text-right">
-                        {spec.icon && (
-                          <span className="shrink-0 mt-[2px] [&_svg]:!text-slate-400 dark:[&_svg]:!text-slate-500">
-                            {spec.icon}
-                          </span>
-                        )}
-                        <div className="min-w-0">
+                  {/* 精简 2x2 结构化属性矩阵（去除图标，弱化视觉占位） */}
+                  <dl className="rounded-xl border border-slate-200/70 dark:border-white/[0.07] bg-slate-50/55 dark:bg-white/[0.02] grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 divide-slate-200/60 dark:divide-white/[0.06] overflow-hidden">
+                    {spotlightModel.specs.map((spec, specIdx) => (
+                      <div
+                        key={spec.label}
+                        className={`px-3 py-2 min-w-0 flex flex-col justify-center ${
+                          specIdx < 2 ? 'sm:border-b border-slate-200/60 dark:border-white/[0.06]' : ''
+                        } ${
+                          specIdx % 2 === 0 ? 'sm:border-r border-slate-200/60 dark:border-white/[0.06]' : ''
+                        }`}
+                      >
+                        <dt className="text-[10.5px] font-medium text-slate-400 dark:text-slate-500 leading-none">
+                          {spec.label}
+                        </dt>
+                        <dd className="mt-1 flex items-baseline gap-1.5 min-w-0 leading-tight">
                           <span
-                            className={`block text-[12px] font-semibold truncate leading-[1.4] ${
+                            title={spec.value}
+                            className={`text-[12.5px] font-semibold truncate ${
                               spec.mono ? 'font-mono tabular-nums' : ''
                             } ${spec.toneClass || 'text-slate-800 dark:text-slate-100'}`}
                           >
                             {spec.value}
                           </span>
                           {spec.subValue && (
-                            <span className="block mt-0.5 text-[11px] text-slate-400 dark:text-slate-500 truncate leading-tight">
-                              {spec.subValue}
+                            <span
+                              title={spec.subValue}
+                              className="text-[11px] font-normal text-slate-400 dark:text-slate-500 truncate min-w-0"
+                            >
+                              · {spec.subValue}
                             </span>
                           )}
-                        </div>
+                        </dd>
                       </div>
-                    </div>
-                  ))}
+                    ))}
+                  </dl>
+
+                  {/* 底部操作条 */}
+                  <div className="pt-1.5 border-t border-slate-100 dark:border-white/[0.07] flex flex-wrap items-center justify-end gap-2.5">
+                    {spotlightModel.actionsOrder === 'secondary-first' ? (
+                      <>
+                        {spotlightModel.secondaryAction && (
+                          <AegisButton
+                            variant={spotlightModel.secondaryAction.variant ?? 'default'}
+                            size="default"
+                            className={`${spotlightModel.secondaryAction.className ?? ''} !h-[30px] !px-3.5 !text-[12px]`}
+                            leftIcon={spotlightModel.secondaryAction.icon}
+                            disabled={spotlightModel.secondaryAction.disabled}
+                            onClick={spotlightModel.secondaryAction.onClick}
+                          >
+                            {spotlightModel.secondaryAction.label}
+                          </AegisButton>
+                        )}
+                        {spotlightModel.primaryAction && (
+                          <AegisButton
+                            variant={spotlightModel.primaryAction.variant ?? 'primary'}
+                            size="default"
+                            className={`${spotlightModel.primaryAction.className ?? ''} !h-[30px] !px-3.5 !text-[12px]`}
+                            leftIcon={spotlightModel.primaryAction.icon}
+                            disabled={spotlightModel.primaryAction.disabled}
+                            onClick={spotlightModel.primaryAction.onClick}
+                          >
+                            {spotlightModel.primaryAction.label}
+                          </AegisButton>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        {spotlightModel.primaryAction && (
+                          <AegisButton
+                            variant={spotlightModel.primaryAction.variant ?? 'primary'}
+                            size="default"
+                            className={`${spotlightModel.primaryAction.className ?? ''} !h-[30px] !px-3.5 !text-[12px]`}
+                            leftIcon={spotlightModel.primaryAction.icon}
+                            disabled={spotlightModel.primaryAction.disabled}
+                            onClick={spotlightModel.primaryAction.onClick}
+                          >
+                            {spotlightModel.primaryAction.label}
+                          </AegisButton>
+                        )}
+                        {spotlightModel.secondaryAction && (
+                          <AegisButton
+                            variant={spotlightModel.secondaryAction.variant ?? 'default'}
+                            size="default"
+                            className={`${spotlightModel.secondaryAction.className ?? ''} !h-[30px] !px-3.5 !text-[12px]`}
+                            leftIcon={spotlightModel.secondaryAction.icon}
+                            disabled={spotlightModel.secondaryAction.disabled}
+                            onClick={spotlightModel.secondaryAction.onClick}
+                          >
+                            {spotlightModel.secondaryAction.label}
+                          </AegisButton>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </div>
 
-                {/* 右栏：1-2-3 处置建议区域 */}
-                <div className="lg:col-span-3 min-w-0 overflow-hidden rounded-xl bg-[#F8F6FF]/90 dark:bg-violet-500/[0.07] border border-violet-200/65 dark:border-violet-400/18 p-3.5 flex flex-col justify-center gap-2">
-                  <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-violet-900 dark:text-violet-200 shrink-0">
-                    <ListChecks className="w-3.5 h-3.5 text-violet-600 dark:text-violet-300 shrink-0" />
-                    <span>{spotlightModel.adviceTitle ?? '处置建议'}</span>
-                  </div>
-                  <ol className="space-y-1.5">
-                    {spotlightModel.adviceSteps.map((stepText, idx) => (
-                      <li
-                        key={idx}
-                        className="flex items-start gap-2 text-[11.5px] text-slate-700 dark:text-slate-200 leading-relaxed"
-                      >
-                        <span className="mt-0.5 w-[17px] h-[17px] rounded-full bg-violet-600/12 dark:bg-violet-400/20 text-violet-700 dark:text-violet-300 font-mono text-[10px] font-semibold flex items-center justify-center shrink-0">
-                          {idx + 1}
+                {/* 右区：独立带边框与渐变底色的处置建议卡片 */}
+                <div className="xl:col-span-4 min-w-0 rounded-xl border border-violet-200/80 dark:border-violet-400/20 bg-gradient-to-br from-violet-50/85 via-slate-50/90 to-indigo-50/70 dark:from-violet-500/[0.11] dark:via-[#182136]/92 dark:to-indigo-500/[0.07] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] p-3.5 flex flex-col justify-between gap-2.5">
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-violet-200/50 dark:border-white/[0.07]">
+                      <div className="flex items-center gap-2 text-[13px] font-semibold text-slate-800 dark:text-slate-100">
+                        <span className="w-5 h-5 rounded-md bg-violet-500/15 dark:bg-violet-400/20 text-violet-600 dark:text-violet-300 flex items-center justify-center shrink-0">
+                          <ListChecks className="w-3.5 h-3.5" />
                         </span>
-                        <span className="min-w-0 break-words">{stepText}</span>
-                      </li>
-                    ))}
-                  </ol>
+                        <span>{spotlightModel.adviceTitle ?? '处置建议'}</span>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-md bg-white/85 dark:bg-white/[0.08] border border-violet-200/60 dark:border-violet-400/20 text-violet-700 dark:text-violet-300 text-[11px] font-mono tabular-nums font-semibold">
+                        3 步闭环
+                      </span>
+                    </div>
+
+                    <ol className="relative space-y-2.5">
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-[10px] top-3 bottom-3 w-px bg-gradient-to-b from-violet-300/90 via-violet-200/70 to-transparent dark:from-violet-500/45 dark:via-white/10 dark:to-transparent"
+                      />
+                      {spotlightModel.adviceSteps.map((stepText, idx) => (
+                        <li
+                          key={idx}
+                          className="relative z-10 flex items-start gap-2.5 text-[12px] text-slate-700 dark:text-slate-200 leading-relaxed"
+                        >
+                          <span className="w-5 h-5 rounded-full border border-violet-200/90 dark:border-violet-400/35 bg-white dark:bg-[#192235] text-violet-600 dark:text-violet-300 font-mono tabular-nums text-[10.5px] font-bold flex items-center justify-center shrink-0 shadow-[0_1px_2px_rgba(124,58,237,0.12)] mt-0.5">
+                            {idx + 1}
+                          </span>
+                          <span className="min-w-0 break-words">{stepText}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
                 </div>
               </div>
             ) : (
-              <div className="flex-1 py-6 flex flex-col items-center justify-center text-center rounded-xl border border-dashed border-slate-200/80 dark:border-white/[0.08]">
-                <ShieldCheck className="w-7 h-7 text-slate-300 dark:text-slate-600 mb-2" />
-                <p className="text-[13px] text-slate-500 dark:text-slate-400">
+              <div className="m-4 flex-1 py-7 flex flex-col items-center justify-center text-center rounded-xl border border-dashed border-slate-200/80 dark:border-white/[0.08]">
+                <ShieldCheck className="w-6 h-6 text-slate-300 dark:text-slate-600 mb-2" />
+                <p className="text-[12.5px] text-slate-500 dark:text-slate-400">
                   当前筛选条件下暂无焦点待办
                 </p>
                 {(queueSearch || quickFilterOnly || riskFilter !== 'all') && (
@@ -4607,21 +4652,21 @@ export function WorkbenchView({
                 )}
               </div>
             )}
-          </div>
-        </section>
+          </section>
+        </div>
 
-        {/* 3B. 队列详情列表（克制支撑容器，保持高度自适应） */}
-        <section className={`${QUEUE_PANEL_SHELL} p-4 flex-1 flex flex-col justify-between gap-3`}>
-          <div className="flex-1 flex flex-col gap-3 min-w-0">
-            <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
+        {/* 3B. 队列详情列表（单屏高度自适应：遵循规范行高 48px/64px，剩余空间由表内滚动承接） */}
+        <section className={`${QUEUE_PANEL_SHELL} p-3 flex-1 min-h-0 flex flex-col justify-between gap-2`}>
+          <div className="flex-1 min-h-0 flex flex-col gap-2 min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-slate-100 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300 shrink-0">
-                  <ActiveIcon className="w-3.5 h-3.5" />
+                <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-slate-100 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300 shrink-0">
+                  <ActiveIcon className="w-3 h-3" />
                 </span>
-                <h2 className="text-[14px] font-semibold tracking-tight text-slate-800 dark:text-slate-100 font-display">
+                <h2 className="text-[13.5px] font-semibold tracking-tight text-slate-800 dark:text-slate-100 font-display">
                   {activeMeta.label}列表
                 </h2>
-                <span className="font-mono tabular-nums text-[12px] text-slate-400 dark:text-slate-500">
+                <span className="font-mono tabular-nums text-[11.5px] text-slate-400 dark:text-slate-500">
                   其余 {totalFilteredCount} 项
                 </span>
               </div>
@@ -4688,7 +4733,7 @@ export function WorkbenchView({
                       onClick={() =>
                         onNavigate?.(moduleLink.primary, moduleLink.secondary)
                       }
-                      className="inline-flex items-center gap-0.5 pl-1.5 text-xs font-medium text-violet-600 dark:text-violet-300 hover:text-violet-700 dark:hover:text-violet-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-0.5 pl-1 text-[12px] font-medium text-violet-600 dark:text-violet-300 hover:text-violet-700 dark:hover:text-violet-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <span>{moduleLink.label}</span>
                       <ChevronRight className="w-3.5 h-3.5 shrink-0" />
@@ -4699,7 +4744,7 @@ export function WorkbenchView({
             </div>
 
             {selectedRowKeys.length > 0 && (
-              <div className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-violet-500/[0.07] dark:bg-violet-500/[0.12] border border-violet-500/20 text-xs shrink-0">
+              <div className="flex items-center justify-between gap-3 px-3 py-1.5 rounded-lg bg-violet-500/[0.07] dark:bg-violet-500/[0.12] border border-violet-500/20 text-xs shrink-0">
                 <span className="font-medium text-slate-700 dark:text-slate-200 tabular-nums">
                   已选择 <strong className="font-mono text-violet-700 dark:text-violet-300">{selectedRowKeys.length}</strong> 项待办记录
                 </span>
@@ -4722,13 +4767,13 @@ export function WorkbenchView({
               </div>
             )}
 
-            <div className="flex-1 flex flex-col min-w-0">
+            <div className="flex-1 min-h-0 flex flex-col min-w-0">
               {renderQueueTable()}
             </div>
           </div>
 
           {totalFilteredCount > 0 && (
-            <div className="shrink-0 pt-1">
+            <div className="shrink-0">
               <AegisPagination
                 variant="minimal"
                 currentPage={safePage}
