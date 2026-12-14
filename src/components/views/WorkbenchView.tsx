@@ -599,14 +599,19 @@ export function WorkbenchView({
     if (!el || typeof ResizeObserver === 'undefined') return;
 
     const updateFitRows = (availableHeight: number) => {
+      if (availableHeight <= 0) return;
       if (window.innerWidth < 1024) {
-        setTablePageSize((prev) => (prev === 5 ? prev : 5));
+        React.startTransition(() => {
+          setTablePageSize((prev) => (prev === 5 ? prev : 5));
+        });
         return;
       }
       // 表头 40px + 外框上下边框 2px；单行 48px，策略阻断日志双行 64px
       const rowHeight = activeQueue === 'policy-blocks' ? 64 : 48;
       const fit = Math.max(2, Math.min(8, Math.floor((availableHeight - 42) / rowHeight)));
-      setTablePageSize((prev) => (prev === fit ? prev : fit));
+      React.startTransition(() => {
+        setTablePageSize((prev) => (prev === fit ? prev : fit));
+      });
     };
 
     updateFitRows(el.clientHeight);

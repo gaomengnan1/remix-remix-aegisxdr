@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Activity,
   AlertTriangle,
@@ -1355,7 +1356,7 @@ export function SystemStatusView({ onNavigate }: SystemStatusViewProps) {
       </div>
 
       {/* 故障排查放大浮窗（支持右下角拖拉任意宽高缩放） */}
-      {consoleExpanded && (
+      {consoleExpanded && createPortal(
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4"
           onMouseDown={(e) => {
@@ -1524,7 +1525,8 @@ export function SystemStatusView({ onNavigate }: SystemStatusViewProps) {
               </svg>
             </div>
           </section>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* 弹窗 1：上传产品整体授权 */}

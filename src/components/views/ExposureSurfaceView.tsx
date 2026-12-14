@@ -716,12 +716,17 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
     const el = tableFitRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     const updateFitRows = (availableHeight: number) => {
+      if (availableHeight <= 0) return;
       if (window.innerWidth < 1024) {
-        setPageSize((prev) => (prev === 5 ? prev : 5));
+        React.startTransition(() => {
+          setPageSize((prev) => (prev === 5 ? prev : 5));
+        });
         return;
       }
       const fit = Math.max(2, Math.min(12, Math.floor((availableHeight - 42) / 60)));
-      setPageSize((prev) => (prev === fit ? prev : fit));
+      React.startTransition(() => {
+        setPageSize((prev) => (prev === fit ? prev : fit));
+      });
     };
     updateFitRows(el.clientHeight);
     const observer = new ResizeObserver((entries) => {

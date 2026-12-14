@@ -3,14 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import React, { useEffect, useMemo, useState, useTransition } from 'react';
 import { LanXiaoHuAssistant } from './components/common/LanXiaoHuAssistant';
 import { SettingsModal } from './components/common/SettingsModal';
 import { SecondaryUnderlay } from './components/layout/SecondaryUnderlay';
 import {
   NETWORK_GOVERNANCE_APP_PATH,
   TopCapsuleNav,
+  TopCapsuleRightActions,
 } from './components/layout/TopCapsuleNav';
 import { AssetsView } from './components/views/AssetsView';
 import { ConfigView } from './components/views/ConfigView';
@@ -70,10 +70,20 @@ export default function App() {
 }
 
 function AppShell() {
-  const prefersReducedMotion = useReducedMotion();
+  const [, startNavTransition] = useTransition();
   const [activePrimaryId, setActivePrimaryId] = useState<PrimaryMenuId>('assets');
   const [lastDrawerPrimaryId, setLastDrawerPrimaryId] = useState<PrimaryMenuId>('assets');
   const [secondarySelectionByPrimary, setSecondarySelectionByPrimary] = useState<
+    Partial<Record<PrimaryMenuId, SecondaryMenuId>>
+  >({
+    'risk-governance': 'two-high-one-weak',
+    risk: 'vuln-intel',
+    assets: 'asset-list',
+    objects: 'obj-asset-subnet',
+    config: 'system-status',
+  });
+  const [renderedPrimaryId, setRenderedPrimaryId] = useState<PrimaryMenuId>('assets');
+  const [renderedSecondaryByPrimary, setRenderedSecondaryByPrimary] = useState<
     Partial<Record<PrimaryMenuId, SecondaryMenuId>>
   >({
     'risk-governance': 'two-high-one-weak',
@@ -107,8 +117,18 @@ function AppShell() {
     underlayPrimary.secondaryItems[0]?.id ||
     'vuln-intel';
 
+  const renderedPrimaryMeta = useMemo(
+    () => MENU_STRUCTURE.find((m) => m.id === renderedPrimaryId) || MENU_STRUCTURE[0],
+    [renderedPrimaryId]
+  );
+  const renderedSecondaryId: SecondaryMenuId =
+    renderedSecondaryByPrimary[renderedPrimaryMeta.id] ||
+    renderedPrimaryMeta.secondaryItems[0]?.id ||
+    'vuln-intel';
+
   const isDrawerRevealed = activePrimary.hasSubmenu;
   const drawerWidth = isSidebarCollapsed ? DRAWER_COLLAPSED_WIDTH : DRAWER_EXPANDED_WIDTH;
+  const activeOffset = isDrawerRevealed ? drawerWidth : 0;
 
   const handleSelectPrimary = (id: PrimaryMenuId) => {
     const target = MENU_STRUCTURE.find((m) => m.id === id);
@@ -123,53 +143,93 @@ function AppShell() {
         }));
       }
     }
+    startNavTransition(() => {
+      setRenderedPrimaryId(id);
+      if (target.hasSubmenu && !renderedSecondaryByPrimary[id] && target.secondaryItems[0]) {
+        setRenderedSecondaryByPrimary((prev) => ({
+          ...prev,
+          [id]: target.secondaryItems[0].id,
+        }));
+      }
+    });
   };
 
   const handleSelectSecondary = (subId: SecondaryMenuId) => {
+    const targetPrimary = activePrimaryId;
     setSecondarySelectionByPrimary((prev) => ({
       ...prev,
-      [activePrimaryId]: subId,
+      [targetPrimary]: subId,
     }));
+    startNavTransition(() => {
+      setRenderedSecondaryByPrimary((prev) => ({
+        ...prev,
+        [targetPrimary]: subId,
+      }));
+    });
   };
 
   const handleNavigate = (primary: PrimaryMenuId, secondary?: SecondaryMenuId) => {
-    handleSelectPrimary(primary);
+    const target = MENU_STRUCTURE.find((m) => m.id === primary);
+    if (!target) return;
+    setActivePrimaryId(primary);
+    if (target.hasSubmenu) {
+      setLastDrawerPrimaryId(primary);
+    }
     if (secondary) {
       setSecondarySelectionByPrimary((prev) => ({
         ...prev,
         [primary]: secondary,
       }));
+    } else if (target.hasSubmenu && !secondarySelectionByPrimary[primary] && target.secondaryItems[0]) {
+      setSecondarySelectionByPrimary((prev) => ({
+        ...prev,
+        [primary]: target.secondaryItems[0].id,
+      }));
     }
+    startNavTransition(() => {
+      setRenderedPrimaryId(primary);
+      if (secondary) {
+        setRenderedSecondaryByPrimary((prev) => ({
+          ...prev,
+          [primary]: secondary,
+        }));
+      } else if (target.hasSubmenu && !renderedSecondaryByPrimary[primary] && target.secondaryItems[0]) {
+        setRenderedSecondaryByPrimary((prev) => ({
+          ...prev,
+          [primary]: target.secondaryItems[0].id,
+        }));
+      }
+    });
   };
 
   const renderPageContent = () => {
-    switch (activePrimaryId) {
+    switch (renderedPrimaryId) {
       case 'workbench':
         return <WorkbenchView onNavigate={handleNavigate} />;
       case 'risk-governance':
         return (
           <RiskGovernanceView
-            activeSubId={secondarySelectionByPrimary['risk-governance'] || 'two-high-one-weak'}
+            activeSubId={renderedSecondaryByPrimary['risk-governance'] || 'two-high-one-weak'}
             onNavigate={handleNavigate}
           />
         );
       case 'risk':
         return (
           <RiskDiscoveryView
-            activeSubId={secondarySelectionByPrimary.risk || 'vuln-intel'}
+            activeSubId={renderedSecondaryByPrimary.risk || 'vuln-intel'}
             onNavigate={handleNavigate}
           />
         );
       case 'assets':
         return (
           <AssetsView
-            activeSubId={secondarySelectionByPrimary.assets || 'asset-list'}
+            activeSubId={renderedSecondaryByPrimary.assets || 'asset-list'}
           />
         );
       case 'objects':
         return (
           <ObjectsView
-            activeSubId={secondarySelectionByPrimary.objects || 'obj-asset-subnet'}
+            activeSubId={renderedSecondaryByPrimary.objects || 'obj-asset-subnet'}
           />
         );
       case 'incident':
@@ -177,7 +237,7 @@ function AppShell() {
       case 'config':
         return (
           <ConfigView
-            activeSubId={secondarySelectionByPrimary.config || 'system-status'}
+            activeSubId={renderedSecondaryByPrimary.config || 'system-status'}
             onNavigate={handleNavigate}
           />
         );
@@ -232,38 +292,22 @@ function AppShell() {
         theme={theme}
       />
 
-      {/* Unified Foreground Glass Board ("大玻璃板"): Top Capsule Nav + Main Body slide together */}
-      <motion.div
-        initial={false}
-        animate={{
-          left: isDrawerRevealed ? drawerWidth : 0,
+      {/* Unified Foreground Glass Board ("大玻璃板"): Top Capsule Nav + Main Body slide together on GPU translate3d */}
+      <div
+        style={{
+          transform: `translate3d(${activeOffset}px, 0, 0)`,
           borderTopLeftRadius: isDrawerRevealed ? 22 : 0,
           borderBottomLeftRadius: isDrawerRevealed ? 22 : 0,
+          willChange: 'transform, border-radius',
         }}
-        transition={
-          prefersReducedMotion
-            ? { duration: 0 }
-            : {
-                type: 'spring',
-                stiffness: 220,
-                damping: 28,
-                mass: 0.9,
-              }
-        }
-        style={{ willChange: 'left, border-radius' }}
-        className="absolute inset-y-0 right-0 z-10 flex flex-col bg-[#F4F7FB] dark:bg-[#111827]"
+        className="glass-board-transition absolute inset-y-0 left-0 w-screen z-10 flex flex-col bg-[#F4F7FB] dark:bg-[#111827] transition-[transform,border-radius] duration-[360ms] ease-[cubic-bezier(0.32,0.72,0,1)]"
       >
         {/* Curved left elevated cast shadow following the 22px corner radius */}
-        <motion.div
+        <div
           aria-hidden="true"
-          initial={false}
-          animate={{ opacity: isDrawerRevealed ? 1 : 0 }}
-          transition={
-            prefersReducedMotion
-              ? { duration: 0 }
-              : { duration: 0.35, ease: [0.32, 0.72, 0, 1] }
-          }
-          className="pointer-events-none absolute inset-0 z-0 rounded-l-[22px]"
+          className={`glass-board-transition pointer-events-none absolute inset-0 z-0 rounded-l-[inherit] transition-opacity duration-[360ms] ease-[cubic-bezier(0.32,0.72,0,1)] ${
+            isDrawerRevealed ? 'opacity-100' : 'opacity-0'
+          }`}
           style={{
             boxShadow:
               theme === 'dark'
@@ -273,12 +317,11 @@ function AppShell() {
         />
 
         {/* Curved corner inset rim highlight that follows the 22px corners and feathers out cleanly */}
-        <motion.div
+        <div
           aria-hidden="true"
-          initial={false}
-          animate={{ opacity: isDrawerRevealed ? 1 : 0 }}
-          transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.28 }}
-          className="pointer-events-none absolute inset-0 z-30 rounded-l-[22px]"
+          className={`glass-board-transition pointer-events-none absolute inset-0 z-30 rounded-l-[inherit] transition-opacity duration-[360ms] ease-[cubic-bezier(0.32,0.72,0,1)] ${
+            isDrawerRevealed ? 'opacity-100' : 'opacity-0'
+          }`}
           style={{
             borderLeft:
               theme === 'dark'
@@ -301,9 +344,7 @@ function AppShell() {
 
         {/* Inner clipped glass board content */}
         <div
-          className={`relative z-10 flex-1 min-h-0 flex flex-col overflow-hidden transition-[border-radius] duration-300 ${
-            isDrawerRevealed ? 'rounded-l-[22px]' : 'rounded-none'
-          }`}
+          className="relative z-10 flex-1 min-h-0 flex flex-col overflow-hidden rounded-l-[inherit]"
           style={{
             background:
               theme === 'dark'
@@ -311,124 +352,134 @@ function AppShell() {
                 : 'radial-gradient(ellipse 65% 28% at 32% 0%, rgba(221, 214, 254, 0.36) 0%, rgba(244, 247, 251, 0) 72%), #F4F7FB',
           }}
         >
+          <div
+            className="relative flex-1 min-h-0 flex flex-col"
+            style={{ width: activeOffset > 0 ? `calc(100% - ${activeOffset}px)` : '100%' }}
+          >
+            {/* Top Floating Frosted Capsule Navigation Bar (Left capsule glides with board) */}
+            <TopCapsuleNav
+              activePrimaryId={activePrimaryId}
+              onSelectPrimary={handleSelectPrimary}
+              onNavigate={handleNavigate}
+              theme={theme}
+              onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onLogout={() => setIsLoggedOut(true)}
+              userName="林致远"
+              renderRightCapsule={false}
+            />
 
-          {/* Top Floating Frosted Capsule Navigation Bar */}
-          <TopCapsuleNav
-            activePrimaryId={activePrimaryId}
-            onSelectPrimary={handleSelectPrimary}
-            onNavigate={handleNavigate}
-            theme={theme}
-            onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-            onOpenSettings={() => setSettingsOpen(true)}
-            onLogout={() => setIsLoggedOut(true)}
-            userName="林致远"
-          />
-
-          {/* Core Content Viewport scrolling smoothly underneath the frosted capsule */}
-          {(() => {
-            const isViewportLockedPage = false;
-            const isWorkbenchPage = activePrimaryId === 'workbench';
-            const isIncidentPage = activePrimaryId === 'incident';
-            const assetsSubId = secondarySelectionByPrimary.assets || 'asset-list';
-            const isAssetListPage =
-              activePrimaryId === 'assets' && assetsSubId === 'asset-list';
-            const isVulnListPage =
-              activePrimaryId === 'assets' && assetsSubId === 'vuln-list';
-            const isPolicyListPage =
-              activePrimaryId === 'assets' && assetsSubId === 'policy-table';
-            const isNetworkTrafficPage =
-              activePrimaryId === 'assets' && assetsSubId === 'network-traffic';
-            const isAssetsLedgerPage =
-              isAssetListPage || isVulnListPage || isPolicyListPage;
-            const isObjectsPage = activePrimaryId === 'objects';
-            const isScanTaskPage =
-              activePrimaryId === 'risk' &&
-              (secondarySelectionByPrimary.risk || 'vuln-intel') === 'scan-tasks';
-            const isVulnIntelPage =
-              activePrimaryId === 'risk' &&
-              (secondarySelectionByPrimary.risk || 'vuln-intel') === 'vuln-intel';
-            const riskGovSubId =
-              secondarySelectionByPrimary['risk-governance'] || 'two-high-one-weak';
-            const isExposurePage =
-              activePrimaryId === 'risk-governance' && riskGovSubId === 'exposure';
-            const isTwoHighOneWeakPage =
-              activePrimaryId === 'risk-governance' && riskGovSubId === 'two-high-one-weak';
-            const isAttackSurfacePage =
-              activePrimaryId === 'risk-governance' && riskGovSubId === 'attack-surface';
-            const isThreatAlertsPage =
-              activePrimaryId === 'risk-governance' && riskGovSubId === 'alert-logs';
-            const isBlockLogsPage =
-              activePrimaryId === 'risk-governance' &&
-              (riskGovSubId === 'block-logs' ||
-                riskGovSubId === 'block-logs-policy' ||
-                riskGovSubId === 'block-logs-ndr');
-            const isStrictLockedListPage =
-              isVulnIntelPage ||
-              isTwoHighOneWeakPage ||
-              isAttackSurfacePage ||
-              isThreatAlertsPage ||
-              isBlockLogsPage;
-            const isFillHeightPage =
-              isViewportLockedPage ||
-              isWorkbenchPage ||
-              isIncidentPage ||
-              isAssetsLedgerPage ||
-              isNetworkTrafficPage ||
-              isObjectsPage ||
-              isScanTaskPage ||
-              isExposurePage ||
-              isStrictLockedListPage;
-            return (
-              <main
-                className={
-                  isFillHeightPage
-                    ? `flex-1 min-h-0 ${
-                        isStrictLockedListPage
-                          ? 'overflow-hidden'
-                          : 'overflow-y-auto lg:overflow-hidden workspace-scroll'
-                      } flex flex-col ${
-                        isNetworkTrafficPage
-                          ? 'px-4 lg:px-5 pb-3 pt-[82px]'
-                          : isIncidentPage ||
-                              isAssetsLedgerPage ||
-                              isObjectsPage ||
-                              isScanTaskPage ||
-                              isExposurePage ||
-                              isStrictLockedListPage
-                            ? 'px-6 lg:px-10 pb-4 pt-[86px]'
-                            : isWorkbenchPage
-                              ? 'px-6 lg:px-10 pb-4 pt-[86px]'
-                              : 'px-6 lg:px-10 pb-5 pt-[86px]'
-                      }`
-                    : 'flex-1 min-h-0 overflow-y-auto workspace-scroll px-10 pb-10 pt-[90px]'
-                }
-              >
-                <motion.div
-                  key={`${activePrimaryId}-${activeSecondaryId}`}
-                  initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={
-                    prefersReducedMotion
-                      ? { duration: 0 }
-                      : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
-                  }
+            {/* Core Content Viewport scrolling smoothly underneath the frosted capsule */}
+            {(() => {
+              const isViewportLockedPage = false;
+              const isWorkbenchPage = renderedPrimaryId === 'workbench';
+              const isIncidentPage = renderedPrimaryId === 'incident';
+              const assetsSubId = renderedSecondaryByPrimary.assets || 'asset-list';
+              const isAssetListPage =
+                renderedPrimaryId === 'assets' && assetsSubId === 'asset-list';
+              const isVulnListPage =
+                renderedPrimaryId === 'assets' && assetsSubId === 'vuln-list';
+              const isPolicyListPage =
+                renderedPrimaryId === 'assets' && assetsSubId === 'policy-table';
+              const isNetworkTrafficPage =
+                renderedPrimaryId === 'assets' && assetsSubId === 'network-traffic';
+              const isAssetsLedgerPage =
+                isAssetListPage || isVulnListPage || isPolicyListPage;
+              const isObjectsPage = renderedPrimaryId === 'objects';
+              const isScanTaskPage =
+                renderedPrimaryId === 'risk' &&
+                (renderedSecondaryByPrimary.risk || 'vuln-intel') === 'scan-tasks';
+              const isVulnIntelPage =
+                renderedPrimaryId === 'risk' &&
+                (renderedSecondaryByPrimary.risk || 'vuln-intel') === 'vuln-intel';
+              const riskGovSubId =
+                renderedSecondaryByPrimary['risk-governance'] || 'two-high-one-weak';
+              const isExposurePage =
+                renderedPrimaryId === 'risk-governance' && riskGovSubId === 'exposure';
+              const isTwoHighOneWeakPage =
+                renderedPrimaryId === 'risk-governance' && riskGovSubId === 'two-high-one-weak';
+              const isAttackSurfacePage =
+                renderedPrimaryId === 'risk-governance' && riskGovSubId === 'attack-surface';
+              const isThreatAlertsPage =
+                renderedPrimaryId === 'risk-governance' && riskGovSubId === 'alert-logs';
+              const isBlockLogsPage =
+                renderedPrimaryId === 'risk-governance' &&
+                (riskGovSubId === 'block-logs' ||
+                  riskGovSubId === 'block-logs-policy' ||
+                  riskGovSubId === 'block-logs-ndr');
+              const isStrictLockedListPage =
+                isVulnIntelPage ||
+                isTwoHighOneWeakPage ||
+                isAttackSurfacePage ||
+                isThreatAlertsPage ||
+                isBlockLogsPage;
+              const isFillHeightPage =
+                isViewportLockedPage ||
+                isWorkbenchPage ||
+                isIncidentPage ||
+                isAssetsLedgerPage ||
+                isNetworkTrafficPage ||
+                isObjectsPage ||
+                isScanTaskPage ||
+                isExposurePage ||
+                isStrictLockedListPage;
+              return (
+                <main
                   className={
                     isFillHeightPage
-                      ? `w-full flex-1 min-h-0 flex flex-col ${
+                      ? `flex-1 min-h-0 ${
                           isStrictLockedListPage
                             ? 'overflow-hidden'
-                            : 'lg:overflow-hidden'
+                            : 'overflow-y-auto lg:overflow-hidden workspace-scroll'
+                        } flex flex-col ${
+                          isNetworkTrafficPage
+                            ? 'px-4 lg:px-5 pb-3 pt-[82px]'
+                            : isIncidentPage ||
+                                isAssetsLedgerPage ||
+                                isObjectsPage ||
+                                isScanTaskPage ||
+                                isExposurePage ||
+                                isStrictLockedListPage
+                              ? 'px-6 lg:px-10 pb-4 pt-[86px]'
+                              : isWorkbenchPage
+                                ? 'px-6 lg:px-10 pb-4 pt-[86px]'
+                                : 'px-6 lg:px-10 pb-5 pt-[86px]'
                         }`
-                      : 'w-full'
+                      : 'flex-1 min-h-0 overflow-y-auto workspace-scroll px-10 pb-10 pt-[90px]'
                   }
                 >
-                  {renderPageContent()}
-                </motion.div>
-              </main>
-            );
-          })()}
+                  <div
+                    key={`${renderedPrimaryId}-${renderedSecondaryId}`}
+                    className={
+                      isFillHeightPage
+                        ? `animate-page-settle w-full flex-1 min-h-0 flex flex-col ${
+                            isStrictLockedListPage
+                              ? 'overflow-hidden'
+                              : 'lg:overflow-hidden'
+                          }`
+                        : 'animate-page-settle w-full'
+                    }
+                  >
+                    {renderPageContent()}
+                  </div>
+                </main>
+              );
+            })()}
+          </div>
         </div>
-      </motion.div>
+      </div>
+
+      {/* Stationary Top-Right Capsule (pinned to viewport right edge so GPU board slide never shifts it) */}
+      <div className="pointer-events-none absolute top-5 right-10 z-20">
+        <TopCapsuleRightActions
+          activePrimaryId={activePrimaryId}
+          onNavigate={handleNavigate}
+          theme={theme}
+          onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+          onLogout={() => setIsLoggedOut(true)}
+          userName="林致远"
+        />
+      </div>
 
       {/* Global Bottom-Right AI Assistant: 澜小弧 */}
       <LanXiaoHuAssistant

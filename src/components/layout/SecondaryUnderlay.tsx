@@ -96,17 +96,11 @@ export function SecondaryUnderlay({
   const PrimaryIcon = PRIMARY_ICONS[activePrimary.id] ?? LayoutGrid;
 
   return (
-    <motion.aside
+    <aside
       aria-label="二级导航菜单"
       aria-hidden={!isRevealed}
-      initial={false}
-      animate={{ width: isCollapsed ? 72 : 212 }}
-      transition={
-        prefersReducedMotion
-          ? { duration: 0 }
-          : { type: 'spring', stiffness: 220, damping: 28, mass: 0.9 }
-      }
-      className={`fixed inset-y-0 left-0 z-0 text-slate-200 flex flex-col select-none overflow-hidden transition-colors duration-300 ${
+      style={{ width: isCollapsed ? 72 : 212 }}
+      className={`glass-board-transition fixed inset-y-0 left-0 z-0 text-slate-200 flex flex-col select-none overflow-hidden transition-[width,background-color] duration-[360ms] ease-[cubic-bezier(0.32,0.72,0,1)] ${
         theme === 'dark' ? 'bg-[#232632]' : 'bg-[#191F2E]'
       }`}
     >
@@ -131,20 +125,13 @@ export function SecondaryUnderlay({
         />
       )}
 
-      <motion.div
-        initial={false}
-        animate={{
-          opacity: isRevealed ? 1 : 0.25,
-          x: prefersReducedMotion ? 0 : isRevealed ? 0 : -18,
-          scale: prefersReducedMotion ? 1 : isRevealed ? 1 : 0.97,
-        }}
-        transition={
-          prefersReducedMotion
-            ? { duration: 0 }
-            : { type: 'spring', stiffness: 280, damping: 30, mass: 0.85 }
-        }
-        className={`relative z-10 flex flex-col h-full pt-5 pb-5 ${
+      <div
+        className={`glass-board-transition relative z-10 flex flex-col h-full pt-5 pb-5 transition-[opacity,transform] duration-[360ms] ease-[cubic-bezier(0.32,0.72,0,1)] ${
           isCollapsed ? 'px-2.5' : 'px-3'
+        } ${
+          isRevealed
+            ? 'opacity-100 translate-x-0'
+            : 'opacity-45 -translate-x-3 pointer-events-none'
         }`}
       >
         {/* Module Header inside revealed drawer (vertically aligned with TopCapsuleNav) */}
@@ -201,7 +188,7 @@ export function SecondaryUnderlay({
                 onClick={() => onSelectSecondary(item.id)}
                 title={isCollapsed ? item.label : undefined}
                 aria-label={item.label}
-                className={`group relative flex items-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/65 ${
+                className={`group relative flex items-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/65 ${
                   isCollapsed
                     ? 'w-11 h-11 mx-auto justify-center rounded-xl'
                     : 'w-full text-left px-2.5 py-2 rounded-xl gap-2.5'
@@ -213,9 +200,13 @@ export function SecondaryUnderlay({
               >
                 {isActive && (
                   <motion.span
-                    layoutId="secondary-active-bg"
-                    transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-                    className="absolute inset-0 rounded-xl bg-white/[0.11] backdrop-blur-md ring-1 ring-white/18 shadow-[inset_0_1px_0_rgba(255,255,255,0.20),0_4px_14px_-2px_rgba(0,0,0,0.32)]"
+                    layoutId={`secondary-active-bg-${activePrimary.id}`}
+                    transition={
+                      prefersReducedMotion
+                        ? { duration: 0 }
+                        : { type: 'spring', stiffness: 480, damping: 36, mass: 0.7 }
+                    }
+                    className="absolute inset-0 rounded-xl bg-white/[0.11] ring-1 ring-white/18 shadow-[inset_0_1px_0_rgba(255,255,255,0.20),0_4px_14px_-2px_rgba(0,0,0,0.32)]"
                   />
                 )}
                 <Icon
@@ -245,7 +236,7 @@ export function SecondaryUnderlay({
             </p>
           </div>
         )}
-      </motion.div>
-    </motion.aside>
+      </div>
+    </aside>
   );
 }
