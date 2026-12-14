@@ -160,6 +160,40 @@ const INITIAL_EASM_TASKS: EasmScanTask[] = [
   },
 ];
 
+const EASM_PORT_MODE_LABEL: Record<EasmScanTask['portMode'], string> = {
+  top100: 'Top 100',
+  all: '全端口',
+  custom: '自定义端口',
+};
+
+function easmTaskStatusMeta(status: EasmScanTask['status']) {
+  if (status === 'completed') {
+    return {
+      label: '已完成',
+      dot: 'bg-emerald-500',
+      text: 'text-emerald-700 dark:text-emerald-400',
+      chip: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 ring-1 ring-inset ring-emerald-500/15',
+      bar: 'bg-emerald-500',
+    };
+  }
+  if (status === 'running') {
+    return {
+      label: '进行中',
+      dot: 'bg-violet-500',
+      text: 'text-violet-700 dark:text-violet-300',
+      chip: 'bg-violet-500/10 text-violet-700 dark:text-violet-300 ring-1 ring-inset ring-violet-500/20',
+      bar: 'bg-violet-600 dark:bg-violet-400',
+    };
+  }
+  return {
+    label: '异常',
+    dot: 'bg-rose-500',
+    text: 'text-rose-600 dark:text-rose-400',
+    chip: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 ring-1 ring-inset ring-rose-500/20',
+    bar: 'bg-rose-500',
+  };
+}
+
 const PASSIVE_STATUS_META: Record<
   PassiveNdrStatus,
   {
@@ -408,16 +442,10 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
   const [easmTaskFilter, setEasmTaskFilter] = useState<'all' | 'running' | 'completed' | 'failed'>('all');
   const [easmDockVisible, setEasmDockVisible] = useState(true);
   const [easmDockExpanded, setEasmDockExpanded] = useState(false);
-  const [easmTasksExpanded, setEasmTasksExpanded] = useState(true);
   const [allTasksDrawerOpen, setAllTasksDrawerOpen] = useState(false);
   const [taskHistorySearch, setTaskHistorySearch] = useState('');
   const [taskHistoryStatus, setTaskHistoryStatus] = useState<'all' | EasmScanTask['status']>('all');
   const [taskHistoryPage, setTaskHistoryPage] = useState(1);
-  const [hoveredPortTooltip, setHoveredPortTooltip] = useState<{
-    text: string;
-    top: number;
-    left: number;
-  } | null>(null);
 
   // Filters, sort, selection & pagination
   const [searchQuery, setSearchQuery] = useState('');
@@ -1267,7 +1295,7 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
           },
           ...prev,
         ]);
-        pushToast('error', 'EASM 扫描发起失败（已告警）', '可在「EASM 扫描任务」抽屉中查看报错并重试。');
+        pushToast('error', 'EASM 扫描发起失败（已告警）', '可在「全部记录」中查看报错并重试。');
         return;
       }
 
@@ -1289,10 +1317,9 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
         ...prev,
       ]);
       setEasmDrawerOpen(false);
-      setEasmTasksExpanded(true);
       setEasmDockVisible(true);
       setEasmDockExpanded(false);
-      pushToast('info', `EASM 任务 ${taskId} 已发起`, '可在上方 EASM 扫描任务列表中实时查看进度。');
+      pushToast('info', `EASM 任务 ${taskId} 已发起`, '可在右下角浮窗或全部记录中查看进度。');
       runEasmTaskLifecycle(taskId, easmIpRange.trim(), probeTag);
     }, 500);
   };
@@ -1311,7 +1338,6 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
           : t
       )
     );
-    setEasmTasksExpanded(true);
     setEasmDockVisible(true);
     pushToast('info', `重试任务 ${task.id}`);
     runEasmTaskLifecycle(task.id, task.ipRange, task.probeTag);
@@ -1608,19 +1634,16 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
     const rest = scanTasks.filter((t) => t.status !== 'running');
     return [...running, ...rest];
   }, [scanTasks]);
-  const MAX_INLINE_SCAN_TASKS = 6;
-  const inlineScanTasks = useMemo(
-    () => orderedScanTasks.slice(0, MAX_INLINE_SCAN_TASKS),
-    [orderedScanTasks],
-  );
   const filteredTaskHistory = useMemo(() => {
     const q = taskHistorySearch.trim().toLowerCase();
     return orderedScanTasks.filter((t) => {
       if (taskHistoryStatus !== 'all' && t.status !== taskHistoryStatus) return false;
       if (!q) return true;
       return (
+        t.id.toLowerCase().includes(q) ||
         t.ipRange.toLowerCase().includes(q) ||
         t.portLabel.toLowerCase().includes(q) ||
+        t.probeTag.toLowerCase().includes(q) ||
         t.stageText.toLowerCase().includes(q) ||
         (t.errorMessage || '').toLowerCase().includes(q)
       );
@@ -1638,13 +1661,11 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
     setTaskHistoryPage(1);
   }, [taskHistorySearch, taskHistoryStatus]);
 
-  const showPortHoverTooltip = (el: HTMLElement, text: string) => {
-    const rect = el.getBoundingClientRect();
-    setHoveredPortTooltip({
-      text,
-      top: rect.bottom + 6,
-      left: Math.max(12, Math.min(rect.left, window.innerWidth - 340)),
-    });
+  const openAllTasksDrawer = (status: 'all' | EasmScanTask['status'] = 'all') => {
+    setTaskHistorySearch('');
+    setTaskHistoryStatus(status);
+    setTaskHistoryPage(1);
+    setAllTasksDrawerOpen(true);
   };
   const filteredDrawerTasks = useMemo(
     () =>
@@ -1902,191 +1923,99 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
 
         <article
           id="exposure-easm-tasks"
-          className="rounded-2xl bg-white/82 dark:bg-[#172136]/75 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] overflow-hidden"
+          className="rounded-2xl bg-white/82 dark:bg-[#172136]/75 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] px-3.5 py-2 flex flex-wrap items-center gap-x-4 gap-y-2"
         >
-          <header
-            className={`px-4 py-2 flex items-center justify-between gap-3 ${
-              easmTasksExpanded ? 'border-b border-slate-200/70 dark:border-white/[0.07]' : ''
-            }`}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <Radar
+              className={`w-3.5 h-3.5 shrink-0 ${
+                runningTasksCount > 0
+                  ? 'animate-spin text-violet-600 dark:text-violet-400'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+              style={runningTasksCount > 0 ? { animationDuration: '2.6s' } : undefined}
+            />
+            <h2 className="text-xs font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+              EASM 扫描任务
+            </h2>
+          </div>
+
+          <div
+            className="order-last sm:order-none flex-1 min-w-[140px] h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden flex"
+            role="img"
+            aria-label={`进行中 ${runningTasksCount}，已完成 ${completedTasksCount}，异常 ${failedTasksCount}`}
           >
-            <div className="flex items-center gap-2 min-w-0">
-              <Radar
-                className={`w-3.5 h-3.5 shrink-0 ${
-                  runningTasksCount > 0
-                    ? 'animate-spin text-violet-600 dark:text-violet-400'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-                style={runningTasksCount > 0 ? { animationDuration: '2.6s' } : undefined}
-              />
-              <h2 className="text-xs font-semibold text-slate-900 dark:text-white whitespace-nowrap">
-                EASM 扫描任务
-              </h2>
-              <span className="text-slate-300 dark:text-slate-600 hidden sm:inline" aria-hidden="true">
-                ·
-              </span>
-              <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
-                共 {scanTasks.length} 个 · {runningTasksCount} 进行中 · {completedTasksCount} 已完成 ·{' '}
-                {failedTasksCount} 异常
-              </p>
-            </div>
-            <div className="flex items-center gap-3 shrink-0">
-              {scanTasks.length > 3 && (
+            {scanTasks.length > 0 &&
+              (
+                [
+                  { key: 'running', count: runningTasksCount, bar: 'bg-violet-500' },
+                  { key: 'completed', count: completedTasksCount, bar: 'bg-emerald-500' },
+                  { key: 'failed', count: failedTasksCount, bar: 'bg-rose-500' },
+                ] as const
+              ).map(
+                (segment) =>
+                  segment.count > 0 && (
+                    <span
+                      key={segment.key}
+                      className={`h-full min-w-[6px] ${segment.bar}`}
+                      style={{ flex: `${segment.count} 1 0%` }}
+                    />
+                  )
+              )}
+          </div>
+
+          <div className="flex items-center gap-1 shrink-0">
+            {(
+              [
+                {
+                  key: 'running' as const,
+                  label: '进行中',
+                  count: runningTasksCount,
+                  active: 'text-violet-700 dark:text-violet-300',
+                },
+                {
+                  key: 'completed' as const,
+                  label: '已完成',
+                  count: completedTasksCount,
+                  active: 'text-emerald-700 dark:text-emerald-400',
+                },
+                {
+                  key: 'failed' as const,
+                  label: '异常',
+                  count: failedTasksCount,
+                  active: 'text-rose-600 dark:text-rose-400',
+                },
+              ] as const
+            ).map((item, index) => (
+              <span key={item.key} className="inline-flex items-center">
+                {index > 0 && (
+                  <span className="mx-1.5 text-slate-300 dark:text-slate-600" aria-hidden="true">
+                    ·
+                  </span>
+                )}
                 <button
                   type="button"
-                  onClick={() => setAllTasksDrawerOpen(true)}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap"
+                  onClick={() => openAllTasksDrawer(item.key)}
+                  className={`inline-flex items-baseline gap-1 text-[11px] tabular-nums transition-colors ${
+                    item.count > 0
+                      ? `${item.active} hover:underline`
+                      : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'
+                  }`}
                 >
-                  <span>全部记录 ({scanTasks.length})</span>
-                  <ArrowUpRight className="w-3 h-3" />
+                  <span>{item.label}</span>
+                  <span className="font-semibold">{item.count}</span>
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setEasmTasksExpanded((prev) => !prev)}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition-colors whitespace-nowrap"
-              >
-                <span>{easmTasksExpanded ? '收起' : '展开'}</span>
-                {easmTasksExpanded ? (
-                  <ChevronUp className="w-3.5 h-3.5" />
-                ) : (
-                  <ChevronDown className="w-3.5 h-3.5" />
-                )}
-              </button>
-            </div>
-          </header>
-
-          {easmTasksExpanded &&
-            (inlineScanTasks.length === 0 ? (
-              <p className="px-4 py-4 text-center text-xs text-slate-500 dark:text-slate-400">
-                暂无 EASM 扫描任务
-              </p>
-            ) : (
-              <>
-                <div
-                  onScroll={() => setHoveredPortTooltip(null)}
-                  className="max-h-[122px] overflow-y-auto workspace-scroll divide-y divide-slate-200/70 dark:divide-white/[0.07]"
-                >
-                  {inlineScanTasks.map((task) => {
-                    const statusMeta =
-                      task.status === 'completed'
-                        ? {
-                            label: '已完成',
-                            dot: 'bg-emerald-500',
-                            cls: 'text-emerald-700 dark:text-emerald-400',
-                          }
-                        : task.status === 'running'
-                          ? {
-                              label: '进行中',
-                              dot: 'bg-violet-500',
-                              cls: 'text-violet-700 dark:text-violet-300',
-                            }
-                          : {
-                              label: '异常中断',
-                              dot: 'bg-rose-500',
-                              cls: 'text-rose-600 dark:text-rose-400',
-                            };
-                    return (
-                      <div
-                        key={task.id}
-                        className="min-h-[40px] px-4 py-2 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-4 gap-y-1.5 hover:bg-slate-900/[0.015] dark:hover:bg-white/[0.02] transition-colors"
-                      >
-                        <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-2.5 gap-y-1 min-w-0 flex-1">
-                          <span
-                            className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 ${statusMeta.cls}`}
-                          >
-                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusMeta.dot}`} />
-                            {statusMeta.label}
-                          </span>
-                          <span className="font-mono text-xs font-semibold text-slate-900 dark:text-white whitespace-nowrap shrink-0">
-                            {task.ipRange}
-                          </span>
-                          <div className="inline-flex items-center gap-1 min-w-0 max-w-[220px] sm:max-w-[250px] shrink-0">
-                            <span className="text-[11px] text-slate-400 dark:text-slate-500 shrink-0">
-                              端口
-                            </span>
-                            <span
-                              tabIndex={0}
-                              onMouseEnter={(e) => showPortHoverTooltip(e.currentTarget, task.portLabel)}
-                              onMouseLeave={() => setHoveredPortTooltip(null)}
-                              onFocus={(e) => showPortHoverTooltip(e.currentTarget, task.portLabel)}
-                              onBlur={() => setHoveredPortTooltip(null)}
-                              className="truncate text-xs font-mono text-slate-600 dark:text-slate-300 cursor-default hover:text-slate-900 dark:hover:text-white transition-colors"
-                            >
-                              {task.portLabel}
-                            </span>
-                          </div>
-                          <span className="hidden md:inline text-slate-300 dark:text-slate-600 shrink-0" aria-hidden="true">
-                            ·
-                          </span>
-                          <p
-                            title={task.errorMessage || task.stageText}
-                            className={`text-xs truncate min-w-0 flex-1 ${
-                              task.status === 'failed'
-                                ? 'text-rose-600 dark:text-rose-400'
-                                : 'text-slate-500 dark:text-slate-400'
-                            }`}
-                          >
-                            {task.errorMessage || task.stageText}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-3 shrink-0 ml-auto">
-                          <div className="flex items-center gap-2 shrink-0">
-                            <div className="w-16 h-1.5 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden shrink-0">
-                              <div
-                                className={`h-full rounded-full transition-all duration-300 ${
-                                  task.status === 'failed'
-                                    ? 'bg-rose-500'
-                                    : task.status === 'completed'
-                                      ? 'bg-emerald-500'
-                                      : 'bg-violet-600 dark:bg-violet-400'
-                                }`}
-                                style={{ width: `${task.progress}%` }}
-                              />
-                            </div>
-                            <span className="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-200 tabular-nums w-8 text-right shrink-0">
-                              {task.progress}%
-                            </span>
-                          </div>
-                          {task.status === 'failed' && (
-                            <AegisButton
-                              variant="danger"
-                              size="table"
-                              leftIcon={<RotateCcw className="w-3 h-3" />}
-                              onClick={() => handleRetryEasmTask(task)}
-                            >
-                              重试
-                            </AegisButton>
-                          )}
-                          {task.status === 'completed' && task.foundCount > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => setSourceFilter('easm')}
-                              className="text-[11px] font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap shrink-0"
-                            >
-                              定位资产
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-                {scanTasks.length > MAX_INLINE_SCAN_TASKS && (
-                  <div className="px-4 py-1.5 border-t border-slate-200/60 dark:border-white/[0.06] bg-slate-50/50 dark:bg-white/[0.015] flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                    <span>
-                      当前仅展示最近 {MAX_INLINE_SCAN_TASKS} 条活动任务，历史归档共 {scanTasks.length} 条
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setAllTasksDrawerOpen(true)}
-                      className="font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap"
-                    >
-                      在任务记录抽屉中查看全部 →
-                    </button>
-                  </div>
-                )}
-              </>
+              </span>
             ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => openAllTasksDrawer('all')}
+            className="ml-auto inline-flex items-center gap-1 text-[11px] font-medium text-violet-700 dark:text-violet-300 hover:underline whitespace-nowrap shrink-0"
+          >
+            <span>全部记录</span>
+            <ArrowUpRight className="w-3 h-3" />
+          </button>
         </article>
       </section>
 
@@ -4400,16 +4329,16 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
       <AegisDrawer
         open={allTasksDrawerOpen}
         onClose={() => setAllTasksDrawerOpen(false)}
-        size="lg"
+        size="xl"
         title="EASM 扫描任务记录"
-        subtitle={`共 ${scanTasks.length} 条主动补盲扫描记录 · 支持检索与状态筛选`}
+        subtitle="按状态查看扫描进度、端口范围与执行结果"
         footerLeft={
           <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
             进行中 {runningTasksCount} · 已完成 {completedTasksCount} · 异常 {failedTasksCount}
           </span>
         }
         footer={
-          <div className="flex items-center gap-2">
+          <>
             <AegisButton variant="default" onClick={() => setAllTasksDrawerOpen(false)}>
               关闭
             </AegisButton>
@@ -4418,16 +4347,16 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
               leftIcon={<Plus className="w-3.5 h-3.5" />}
               onClick={openEasmAuthDrawer}
             >
-              新建 EASM 扫描
+              新建扫描
             </AegisButton>
-          </div>
+          </>
         }
       >
-        <div className="space-y-4">
-          <div className="space-y-2.5">
+        <div className="space-y-3">
+          <div className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/80 dark:bg-white/[0.03] p-3 space-y-2.5">
             <AegisInput
               prefixIcon={<Search className="w-3.5 h-3.5" />}
-              placeholder="搜索网段、端口或描述信息..."
+              placeholder="搜索任务编号、网段、端口或探针标记..."
               value={taskHistorySearch}
               onChange={(e) => setTaskHistorySearch(e.target.value)}
             />
@@ -4444,8 +4373,8 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
                   { id: 'failed', label: '异常', count: failedTasksCount },
                 ]}
               />
-              <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500 tabular-nums">
-                命中 {filteredTaskHistory.length} 条
+              <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500 tabular-nums whitespace-nowrap">
+                {filteredTaskHistory.length}/{scanTasks.length}
               </span>
             </div>
           </div>
@@ -4461,61 +4390,116 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
               }}
             />
           ) : (
-            <div className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] overflow-hidden divide-y divide-slate-200/70 dark:divide-white/[0.07] bg-white/80 dark:bg-white/[0.02]">
-              {pagedTaskHistory.map((task) => (
-                <div
-                  key={task.id}
-                  className="px-4 py-3.5 space-y-2 hover:bg-slate-900/[0.012] dark:hover:bg-white/[0.02]"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
-                        {task.status === 'completed' ? '已完成' : task.status === 'running' ? '进行中' : '异常中断'}
-                      </span>
-                      <span className="font-mono text-[13px] font-semibold text-slate-900 dark:text-white truncate">
-                        {task.ipRange}
+            <div className="space-y-2.5">
+              {pagedTaskHistory.map((task) => {
+                const statusMeta = easmTaskStatusMeta(task.status);
+                const resultText = task.errorMessage || task.stageText;
+                return (
+                  <article
+                    key={task.id}
+                    className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-white/85 dark:bg-white/[0.02] px-3.5 py-3 space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 space-y-1.5">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`inline-flex items-center gap-1 h-5 px-1.5 rounded-md text-[11px] font-medium shrink-0 ${statusMeta.chip}`}
+                          >
+                            {task.status === 'running' ? (
+                              <Radar
+                                className="w-3 h-3 animate-spin shrink-0"
+                                style={{ animationDuration: '2.4s' }}
+                              />
+                            ) : (
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusMeta.dot}`} />
+                            )}
+                            {statusMeta.label}
+                          </span>
+                          <span className="font-mono text-[13px] font-semibold text-slate-900 dark:text-white truncate">
+                            {task.ipRange}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-slate-400 dark:text-slate-500">
+                          <span className="font-mono text-slate-500 dark:text-slate-400">{task.id}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="tabular-nums">{task.startedAt}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono">{task.probeTag}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{EASM_PORT_MODE_LABEL[task.portMode]}</span>
+                        </div>
+                      </div>
+                      <span
+                        className={`font-mono text-sm font-semibold tabular-nums shrink-0 ${statusMeta.text}`}
+                      >
+                        {task.progress}%
                       </span>
                     </div>
-                    <span className="font-mono text-[11px] text-slate-400 tabular-nums">
-                      {task.progress}% · {task.startedAt}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 break-words">
-                    端口 {task.portLabel}
-                  </p>
-                  <div className="flex items-start justify-between gap-3">
-                    <p
-                      className={`text-xs leading-relaxed ${
-                        task.status === 'failed' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'
-                      }`}
-                    >
-                      {task.errorMessage || task.stageText}
-                    </p>
-                    {task.status === 'failed' && (
-                      <AegisButton
-                        variant="danger"
-                        size="table"
-                        leftIcon={<RotateCcw className="w-3 h-3" />}
-                        onClick={() => handleRetryEasmTask(task)}
+
+                    <div className="h-1 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${statusMeta.bar}`}
+                        style={{ width: `${task.progress}%` }}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-[52px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
+                      <span className="text-[11px] text-slate-400 dark:text-slate-500 pt-0.5">端口</span>
+                      <p
+                        title={task.portLabel}
+                        className="font-mono text-[12px] leading-relaxed text-slate-700 dark:text-slate-200 break-all line-clamp-2"
                       >
-                        重试
-                      </AegisButton>
-                    )}
-                    {task.status === 'completed' && task.foundCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSourceFilter('easm');
-                          setAllTasksDrawerOpen(false);
-                        }}
-                        className="text-[11px] font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap shrink-0"
+                        {task.portLabel}
+                      </p>
+                      <span className="text-[11px] text-slate-400 dark:text-slate-500 pt-0.5">结果</span>
+                      <p
+                        className={`leading-relaxed ${
+                          task.status === 'failed'
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : 'text-slate-600 dark:text-slate-300'
+                        }`}
                       >
-                        定位资产
-                      </button>
+                        {resultText}
+                      </p>
+                    </div>
+
+                    {(task.foundCount > 0 || task.mergedCount > 0 || task.status === 'failed') && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                        <p className="text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
+                          {task.foundCount > 0 || task.mergedCount > 0
+                            ? `发现 ${task.foundCount} · 合并入库 ${task.mergedCount}`
+                            : ''}
+                        </p>
+                        <div className="flex items-center gap-2 ml-auto">
+                          {task.status === 'failed' && (
+                            <AegisButton
+                              variant="danger"
+                              size="table"
+                              leftIcon={<RotateCcw className="w-3 h-3" />}
+                              onClick={() => handleRetryEasmTask(task)}
+                            >
+                              重试
+                            </AegisButton>
+                          )}
+                          {task.status === 'completed' && task.foundCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSourceFilter('easm');
+                                setAllTasksDrawerOpen(false);
+                              }}
+                              className="inline-flex items-center gap-1 h-7 px-2 rounded-lg text-[11px] font-medium text-violet-700 dark:text-violet-300 bg-violet-500/10 hover:bg-violet-500/16 transition-colors whitespace-nowrap"
+                            >
+                              定位资产
+                              <ArrowUpRight className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     )}
-                  </div>
-                </div>
-              ))}
+                  </article>
+                );
+              })}
             </div>
           )}
           {filteredTaskHistory.length > taskHistoryPageSize && (
@@ -4530,26 +4514,6 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
           )}
         </div>
       </AegisDrawer>
-
-      {hoveredPortTooltip &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            role="tooltip"
-            style={{
-              position: 'fixed',
-              top: hoveredPortTooltip.top,
-              left: hoveredPortTooltip.left,
-            }}
-            className="z-[960] max-w-xs rounded-xl border border-slate-200/90 dark:border-white/[0.12] bg-white/96 dark:bg-[#141D2F]/96 backdrop-blur-xl shadow-lg px-3 py-2 pointer-events-none space-y-1"
-          >
-            <p className="text-[10px] font-medium text-slate-400 dark:text-slate-500">全部扫描端口</p>
-            <p className="font-mono text-[11px] text-slate-800 dark:text-slate-100 leading-relaxed break-words">
-              {hoveredPortTooltip.text}
-            </p>
-          </div>,
-          document.body,
-        )}
 
       {/* MODAL: 手动添加暴露面（仅限从已有资产 IP 与已有端口中选择） */}
       <AegisModal

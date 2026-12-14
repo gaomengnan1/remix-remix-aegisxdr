@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronRight,
   ClipboardPlus,
+  Crosshair,
   Clock,
   Copy,
   Cpu,
@@ -3347,6 +3348,7 @@ export function WorkbenchView({
       case 'attack-surface': {
         const total = Math.max(1, surfaceAll.length);
         const publicCount = surfaceAll.filter((s) => s.exposed).length;
+        const highPortCount = surfaceAll.filter((s) => s.highRiskPort).length;
         const keyVulnFaceCount = surfaceAll.filter((s) => s.keyVulnCount > 0).length;
         const totalLinkedRisks = surfaceAll.reduce(
           (sum, s) => sum + s.vulnCount + s.weakPasswordCount,
@@ -3354,18 +3356,25 @@ export function WorkbenchView({
         );
         const bars = [
           {
-            label: '公网暴露面',
+            label: '公网暴露',
             count: publicCount,
             pct: Math.round((publicCount / total) * 100),
             bar: 'from-rose-500 to-rose-400',
             text: 'text-rose-600 dark:text-rose-400',
           },
           {
-            label: '含关键漏洞面',
+            label: '高危端口',
+            count: highPortCount,
+            pct: Math.round((highPortCount / total) * 100),
+            bar: 'from-violet-500 to-violet-400',
+            text: 'text-violet-600 dark:text-violet-400',
+          },
+          {
+            label: '含关键漏洞',
             count: keyVulnFaceCount,
             pct: Math.round((keyVulnFaceCount / total) * 100),
-            bar: 'from-violet-600 to-indigo-500',
-            text: 'text-violet-700 dark:text-violet-300',
+            bar: 'from-amber-500 to-orange-400',
+            text: 'text-amber-600 dark:text-amber-400',
           },
         ];
 
@@ -3373,12 +3382,12 @@ export function WorkbenchView({
           <div className="h-full flex flex-col justify-between">
             <div className="mx-4 pt-3 pb-2 border-b border-slate-100/90 dark:border-white/[0.07] flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
-                <Layers className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0" />
+                <Crosshair className="w-4 h-4 text-rose-600 dark:text-rose-300 shrink-0" />
                 <span className="text-[13.5px] font-semibold tracking-tight text-slate-900 dark:text-white font-display truncate">
                   攻击面聚合
                 </span>
               </div>
-              <span className="text-[11.5px] font-mono tabular-nums text-amber-600 dark:text-amber-300 font-semibold shrink-0">
+              <span className="text-[11.5px] font-mono tabular-nums text-rose-600 dark:text-rose-300 font-semibold shrink-0">
                 {totalLinkedRisks} 项隐患
               </span>
             </div>
@@ -3393,9 +3402,9 @@ export function WorkbenchView({
                 </span>
               </div>
 
-              <div className="space-y-2.5">
+              <div className="space-y-1.5">
                 {bars.map((item) => (
-                  <div key={item.label} className="rounded-xl bg-slate-50/95 dark:bg-white/[0.035] px-3.5 py-2.5 space-y-2">
+                  <div key={item.label} className="rounded-xl bg-slate-50/95 dark:bg-white/[0.035] px-3.5 py-1.5 space-y-1">
                     <div className="flex items-center justify-between text-[12.5px]">
                       <span className="text-slate-700 dark:text-slate-200 font-medium">{item.label}</span>
                       <span className={`font-mono tabular-nums text-[13.5px] font-bold ${item.text}`}>
