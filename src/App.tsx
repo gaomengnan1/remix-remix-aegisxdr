@@ -407,6 +407,9 @@ function AppShell() {
                 (riskGovSubId === 'block-logs' ||
                   riskGovSubId === 'block-logs-policy' ||
                   riskGovSubId === 'block-logs-ndr');
+              const isSystemStatusPage =
+                renderedPrimaryId === 'config' &&
+                (renderedSecondaryByPrimary.config || 'system-status') === 'system-status';
               const isStrictLockedListPage =
                 isVulnIntelPage ||
                 isTwoHighOneWeakPage ||
@@ -421,7 +424,8 @@ function AppShell() {
                 isObjectsPage ||
                 isScanTaskPage ||
                 isExposurePage ||
-                isStrictLockedListPage;
+                isStrictLockedListPage ||
+                isSystemStatusPage;
               return (
                 <main
                   className={
@@ -438,7 +442,8 @@ function AppShell() {
                                 isObjectsPage ||
                                 isScanTaskPage ||
                                 isExposurePage ||
-                                isStrictLockedListPage
+                                isStrictLockedListPage ||
+                                isSystemStatusPage
                               ? 'px-6 lg:px-10 pb-4 pt-[86px]'
                               : 'px-6 lg:px-10 pb-5 pt-[86px]'
                         }`
