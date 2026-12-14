@@ -2,18 +2,20 @@ import React, { useMemo, useState } from 'react';
 import {
   Cpu,
   FlaskConical,
+  RotateCcw,
   Search,
   SlidersHorizontal,
   Upload,
 } from 'lucide-react';
 import { useAuditLog } from '../../context/AuditLogContext';
-import { AegisSelect as FilterSelect } from '../aegis/AegisSelect';
 import { useAegisToast } from '../aegis/AegisToast';
 import { PageHeader } from '../common/SecurityPrimitives';
 import {
   AegisButton,
+  AegisEmptyState,
   AegisInput,
   AegisModal,
+  AegisPagination,
   AegisSelect,
   AegisSwitch,
   AegisTable,
@@ -131,6 +133,9 @@ export function ModelManagementView() {
   const [models, setModels] = useState<DetectionModelRecord[]>(INITIAL_MODELS);
   const [keyword, setKeyword] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'enabled' | 'disabled'>('all');
+  const [modeFilter, setModeFilter] = useState<'all' | DetectionModelRecord['runtimeMode']>('all');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   // Config Modal
   const [editingModel, setEditingModel] = useState<DetectionModelRecord | null>(null);
@@ -152,6 +157,7 @@ export function ModelManagementView() {
     return models.filter((m) => {
       if (statusFilter === 'enabled' && !m.enabled) return false;
       if (statusFilter === 'disabled' && m.enabled) return false;
+      if (modeFilter !== 'all' && m.runtimeMode !== modeFilter) return false;
       if (!q) return true;
       return (
         m.name.toLowerCase().includes(q) ||
@@ -159,7 +165,23 @@ export function ModelManagementView() {
         m.version.toLowerCase().includes(q)
       );
     });
-  }, [models, keyword, statusFilter]);
+  }, [models, keyword, statusFilter, modeFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredModels.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedModels = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredModels.slice(start, start + pageSize);
+  }, [filteredModels, safePage, pageSize]);
+
+  const hasFilters = Boolean(keyword.trim()) || statusFilter !== 'all' || modeFilter !== 'all';
+
+  const resetFilters = () => {
+    setKeyword('');
+    setStatusFilter('all');
+    setModeFilter('all');
+    setPage(1);
+  };
 
   const handleToggleModel = (model: DetectionModelRecord, next: boolean) => {
     setModels((prev) =>
@@ -325,15 +347,29 @@ export function ModelManagementView() {
       ),
     },
     {
+      key: 'performance',
+      header: '准确率 / 延迟',
+      render: (row) => (
+        <div className="font-mono text-[12px] tabular-nums space-y-0.5">
+          <div className="text-slate-800 dark:text-slate-200 font-medium">
+            准确率 {row.accuracy}
+          </div>
+          <div className="text-[11px] text-slate-400 dark:text-slate-500">
+            平均延迟 {row.avgLatencyMs} ms
+          </div>
+        </div>
+      ),
+    },
+    {
       key: 'metrics',
-      header: '阈值 / 准确率 / 延迟',
+      header: '阈值 / 批处理 / 算力',
       render: (row) => (
         <div className="font-mono text-[12px] tabular-nums space-y-0.5">
           <div className="text-slate-800 dark:text-slate-200">
-            阈值 {row.threshold.toFixed(2)} · 准确率 {row.accuracy}
+            阈值 {row.threshold.toFixed(2)} · Batch {row.batchSize}
           </div>
-          <div className="text-[11px] text-slate-400 dark:text-slate-500">
-            延迟 {row.avgLatencyMs} ms · {row.computeResource}
+          <div className="text-[11px] text-slate-400 dark:text-slate-500 truncate max-w-[200px]">
+            {row.computeResource}
           </div>
         </div>
       ),
@@ -342,7 +378,7 @@ export function ModelManagementView() {
       key: 'updatedAt',
       header: '最近更新',
       render: (row) => (
-        <span className="font-mono text-[12px] tabular-nums text-slate-500 dark:text-slate-400">
+        <span className="font-mono text-[12px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
           {row.updatedAt}
         </span>
       ),
@@ -351,21 +387,31 @@ export function ModelManagementView() {
       key: 'enabled',
       header: '运行状态',
       render: (row) => (
-        <div onClick={(e) => e.stopPropagation()}>
+        <div
+          className="inline-flex items-center gap-2"
+          onClick={(e) => e.stopPropagation()}
+        >
           <AegisSwitch
+            size="sm"
             checked={row.enabled}
             onChange={(checked) => handleToggleModel(row, checked)}
-            label={row.enabled ? '运行中' : '已停用'}
           />
+          <span
+            className={`text-[12px] font-medium whitespace-nowrap ${
+              row.enabled
+                ? 'text-emerald-600 dark:text-emerald-400'
+                : 'text-slate-400 dark:text-slate-500'
+            }`}
+          >
+            {row.enabled ? '运行中' : '已停用'}
+          </span>
         </div>
       ),
     },
   ];
 
-  const activeCount = models.filter((m) => m.enabled).length;
-
   return (
-    <div className="space-y-4">
+    <div className="flex-1 min-h-0 flex flex-col gap-3">
       <PageHeader
         title="模型管理"
         subtitle="管理 NDR 流量基线、加密威胁指纹、Web 语义检测及研判大模型的版本与推理参数"
@@ -381,60 +427,129 @@ export function ModelManagementView() {
         }
       />
 
-      {/* 过滤栏 */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
-          <div className="relative w-full sm:w-72">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
+      {/* 磨砂过滤工具栏（无顶部概览卡片） */}
+      <div className="shrink-0 rounded-2xl bg-white/86 dark:bg-[#172136]/80 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_8px_24px_-16px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_28px_-16px_rgba(0,0,0,0.55)] p-3 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
+          <div className="flex-1 min-w-[220px] max-w-sm">
+            <AegisInput
+              prefixIcon={<Search className="w-3.5 h-3.5" />}
               value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
+              onChange={(e) => {
+                setKeyword(e.target.value);
+                setPage(1);
+              }}
               placeholder="搜索模型名称、能力域或版本..."
-              className="w-full h-8 pl-8 pr-3 rounded-[10px] bg-white/90 dark:bg-slate-900/80 border border-slate-200/90 dark:border-white/[0.1] text-[12.5px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-violet-500"
             />
           </div>
 
-          <FilterSelect
-            groupLabel="运行状态"
-            value={statusFilter}
-            onChange={(v) => setStatusFilter(v as 'all' | 'enabled' | 'disabled')}
-            options={[
-              { value: 'all', label: '状态：全部' },
-              { value: 'enabled', label: '仅运行中' },
-              { value: 'disabled', label: '已停用' },
-            ]}
-          />
+          <div className="w-32 shrink-0">
+            <AegisSelect
+              variant="standard"
+              active={statusFilter !== 'all'}
+              value={statusFilter}
+              onChange={(v) => {
+                setStatusFilter(v as 'all' | 'enabled' | 'disabled');
+                setPage(1);
+              }}
+              options={[
+                { value: 'all', label: '状态：全部' },
+                { value: 'enabled', label: '仅运行中' },
+                { value: 'disabled', label: '已停用' },
+              ]}
+            />
+          </div>
+
+          <div className="w-40 shrink-0">
+            <AegisSelect
+              variant="standard"
+              active={modeFilter !== 'all'}
+              value={modeFilter}
+              onChange={(v) => {
+                setModeFilter(v as 'all' | DetectionModelRecord['runtimeMode']);
+                setPage(1);
+              }}
+              options={[
+                { value: 'all', label: '模式：全部' },
+                { value: '本地推理引擎', label: '本地推理引擎' },
+                { value: '私有化大模型服务', label: '私有化大模型服务' },
+              ]}
+            />
+          </div>
+
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="inline-flex items-center gap-1 h-[31px] px-2.5 text-[12px] font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>重置</span>
+            </button>
+          )}
         </div>
 
-        <span className="font-mono text-[12px] tabular-nums text-slate-500 dark:text-slate-400">
-          运行中 {activeCount} / {models.length}
+        <span className="font-mono text-[12px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+          {hasFilters ? `命中 ${filteredModels.length} / ${models.length}` : `共 ${models.length} 个模型`}
         </span>
       </div>
 
-      {/* 模型清单表 */}
-      <AegisTable
-        variant="glass"
-        rowLines={2}
-        columns={columns}
-        data={filteredModels}
-        rowKey={(row) => row.id}
-        emptyText="暂无匹配的模型记录"
-        rowActions={(row) => [
-          {
-            id: 'test',
-            label: '推理测试',
-            icon: <FlaskConical className="w-3 h-3" />,
-            onClick: () => handleTestModel(row),
-          },
-          {
-            id: 'config',
-            label: '参数配置',
-            icon: <SlidersHorizontal className="w-3 h-3" />,
-            onClick: () => openConfigModal(row),
-          },
-        ]}
-      />
+      {/* 模型清单表 + 胶囊分页 */}
+      <div className="flex-1 min-h-0 flex flex-col gap-3">
+        {filteredModels.length === 0 ? (
+          <div className="flex-1 min-h-0 flex flex-col justify-center">
+            <AegisEmptyState
+              variant="glass"
+              title="暂无匹配的模型记录"
+              description="当前筛选条件未命中任何检测模型，可重置筛选条件查看全部。"
+              actionLabel={hasFilters ? '重置全部筛选' : undefined}
+              onAction={hasFilters ? resetFilters : undefined}
+            />
+          </div>
+        ) : (
+          <>
+            <div className="flex-1 min-h-0 flex flex-col">
+              <AegisTable
+                variant="glass"
+                fillHeight
+                rowLines={2}
+                columns={columns}
+                data={pagedModels}
+                rowKey={(row) => row.id}
+                rowActions={(row) => [
+                  {
+                    id: 'test',
+                    label: '推理测试',
+                    icon: <FlaskConical className="w-3 h-3" />,
+                    onClick: () => handleTestModel(row),
+                  },
+                  {
+                    id: 'config',
+                    label: '参数配置',
+                    icon: <SlidersHorizontal className="w-3 h-3" />,
+                    onClick: () => openConfigModal(row),
+                  },
+                ]}
+              />
+            </div>
+
+            <div className="shrink-0">
+              <AegisPagination
+                variant="capsule-bar"
+                currentPage={safePage}
+                totalPages={totalPages}
+                totalItems={filteredModels.length}
+                pageSize={pageSize}
+                pageSizeOptions={[10, 20, 50]}
+                onPageChange={setPage}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }}
+              />
+            </div>
+          </>
+        )}
+      </div>
 
       {/* 参数配置弹窗 */}
       <AegisModal

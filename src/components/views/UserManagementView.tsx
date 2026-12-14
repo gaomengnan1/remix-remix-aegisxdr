@@ -5,20 +5,23 @@ import {
   KeyRound,
   Lock,
   Plus,
+  RotateCcw,
   Search,
   Shield,
   ShieldCheck,
   UserCheck,
   UserCog,
+  Users,
 } from 'lucide-react';
 import { useAuditLog } from '../../context/AuditLogContext';
-import { AegisSelect as FilterSelect } from '../aegis/AegisSelect';
 import { useAegisToast } from '../aegis/AegisToast';
 import { PageHeader } from '../common/SecurityPrimitives';
 import {
   AegisButton,
+  AegisEmptyState,
   AegisInput,
   AegisModal,
+  AegisPagination,
   AegisSelect,
   AegisSwitch,
   AegisTable,
@@ -58,11 +61,29 @@ interface RoleDefinition {
   permissions: RolePermissionRow[];
 }
 
-const ROLE_DOT_COLOR: Record<SystemRoleName, string> = {
-  超级管理员: 'bg-violet-500',
-  系统管理员: 'bg-sky-500',
-  安全管理员: 'bg-emerald-500',
-  审计管理员: 'bg-amber-500',
+const ROLE_META: Record<
+  SystemRoleName,
+  {
+    icon: React.ComponentType<{ className?: string }>;
+    iconClass: string;
+  }
+> = {
+  超级管理员: {
+    icon: Shield,
+    iconClass: 'text-violet-600 dark:text-violet-300',
+  },
+  系统管理员: {
+    icon: UserCog,
+    iconClass: 'text-sky-600 dark:text-sky-400',
+  },
+  安全管理员: {
+    icon: ShieldCheck,
+    iconClass: 'text-emerald-600 dark:text-emerald-400',
+  },
+  审计管理员: {
+    icon: UserCheck,
+    iconClass: 'text-amber-600 dark:text-amber-400',
+  },
 };
 
 const INITIAL_USERS: UserAccountRecord[] = [
@@ -207,10 +228,12 @@ export function UserManagementView() {
   const [roles, setRoles] = useState<RoleDefinition[]>(INITIAL_ROLES);
   const [selectedRoleName, setSelectedRoleName] = useState<SystemRoleName>('系统管理员');
 
-  // Filters
+  // Filters & Pagination
   const [keyword, setKeyword] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | SystemRoleName>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'enabled' | 'disabled'>('all');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   // Create / Edit User Modal
   const [userModalOpen, setUserModalOpen] = useState(false);
@@ -248,6 +271,13 @@ export function UserManagementView() {
       );
     });
   }, [users, keyword, roleFilter, statusFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedUsers = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredUsers.slice(start, start + pageSize);
+  }, [filteredUsers, safePage, pageSize]);
 
   const roleMemberCounts = useMemo(() => {
     const counts: Record<SystemRoleName, number> = {
@@ -483,13 +513,23 @@ export function UserManagementView() {
     });
   };
 
+  const hasUserFilters =
+    Boolean(keyword.trim()) || roleFilter !== 'all' || statusFilter !== 'all';
+
+  const resetUserFilters = () => {
+    setKeyword('');
+    setRoleFilter('all');
+    setStatusFilter('all');
+    setPage(1);
+  };
+
   const userColumns: AegisTableColumn<UserAccountRecord>[] = [
     {
       key: 'username',
       header: '账号 / 姓名',
       render: (row) => (
         <div className="min-w-0 py-0.5">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <span className="font-mono text-[13px] font-semibold text-slate-900 dark:text-white">
               {row.username}
             </span>
@@ -506,12 +546,16 @@ export function UserManagementView() {
     {
       key: 'role',
       header: '所属角色',
-      render: (row) => (
-        <span className="inline-flex items-center gap-2 text-[13px] font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
-          <span className={`w-2 h-2 rounded-full shrink-0 ${ROLE_DOT_COLOR[row.role]}`} />
-          <span>{row.role}</span>
-        </span>
-      ),
+      render: (row) => {
+        const meta = ROLE_META[row.role];
+        const RoleIcon = meta.icon;
+        return (
+          <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
+            <RoleIcon className={`w-3.5 h-3.5 shrink-0 ${meta.iconClass}`} />
+            <span>{row.role}</span>
+          </span>
+        );
+      },
     },
     {
       key: 'department',
@@ -543,19 +587,33 @@ export function UserManagementView() {
       key: 'enabled',
       header: '状态',
       render: (row) => (
-        <div onClick={(e) => e.stopPropagation()}>
+        <div
+          className="inline-flex items-center gap-2"
+          onClick={(e) => e.stopPropagation()}
+        >
           <AegisSwitch
+            size="sm"
             checked={row.enabled}
             onChange={(checked) => handleToggleUserStatus(row, checked)}
-            label={row.enabled ? '启用' : '停用'}
           />
+          <span
+            className={`text-[12px] font-medium whitespace-nowrap ${
+              row.enabled
+                ? 'text-emerald-600 dark:text-emerald-400'
+                : 'text-slate-400 dark:text-slate-500'
+            }`}
+          >
+            {row.enabled ? '启用' : '停用'}
+          </span>
         </div>
       ),
     },
   ];
 
+  const SelectedRoleIcon = ROLE_META[selectedRole.name].icon;
+
   return (
-    <div className="space-y-4">
+    <div className="flex-1 min-h-0 flex flex-col gap-3">
       <PageHeader
         title="用户管理"
         subtitle="管理控制台登录账号与基于三权分立的「超级 / 系统 / 安全 / 审计管理员」权限矩阵"
@@ -582,36 +640,60 @@ export function UserManagementView() {
         }
       />
 
-      <AegisTabs
-        variant="underline"
-        value={activeTab}
-        onChange={(v) => setActiveTab(v)}
-        items={[
-          { id: 'users', label: '用户管理', count: users.length },
-          { id: 'roles', label: '角色管理', count: roles.length },
-        ]}
-      />
+      {/* 统一分段 Tab 与过滤工具栏（无顶部概览卡片） */}
+      <div className="shrink-0 rounded-2xl bg-white/86 dark:bg-[#172136]/80 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_8px_24px_-16px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_28px_-16px_rgba(0,0,0,0.55)] p-3 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <AegisTabs
+            variant="segmented"
+            size="compact"
+            value={activeTab}
+            onChange={(v) => setActiveTab(v)}
+            ariaLabel="用户与角色管理切换"
+            items={[
+              { id: 'users', label: '用户管理', icon: Users, count: users.length },
+              { id: 'roles', label: '角色管理', icon: ShieldCheck, count: roles.length },
+            ]}
+          />
 
-      {activeTab === 'users' ? (
-        <div className="space-y-4">
-          {/* 过滤工具栏 */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
-              <div className="relative w-full sm:w-72">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={keyword}
-                  onChange={(e) => setKeyword(e.target.value)}
-                  placeholder="搜索账号、姓名、部门或手机号..."
-                  className="w-full h-8 pl-8 pr-3 rounded-[10px] bg-white/90 dark:bg-slate-900/80 border border-slate-200/90 dark:border-white/[0.1] text-[12.5px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-violet-500"
-                />
-              </div>
+          {activeTab === 'users' ? (
+            <span className="font-mono text-[12px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              {hasUserFilters
+                ? `命中 ${filteredUsers.length} / ${users.length}`
+                : `共 ${filteredUsers.length} 个账号`}
+            </span>
+          ) : (
+            <span className="text-[12px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              三权分立权限矩阵 · 当前：
+              <strong className="font-semibold text-slate-800 dark:text-slate-100">
+                {selectedRole.name}
+              </strong>
+            </span>
+          )}
+        </div>
 
-              <FilterSelect
-                groupLabel="角色筛选"
+        {activeTab === 'users' && (
+          <div className="pt-2.5 border-t border-slate-200/70 dark:border-white/[0.06] flex flex-wrap items-center gap-2">
+            <div className="flex-1 min-w-[220px] max-w-sm">
+              <AegisInput
+                prefixIcon={<Search className="w-3.5 h-3.5" />}
+                value={keyword}
+                onChange={(e) => {
+                  setKeyword(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="搜索账号、姓名、部门或手机号..."
+              />
+            </div>
+
+            <div className="w-36 shrink-0">
+              <AegisSelect
+                variant="standard"
+                active={roleFilter !== 'all'}
                 value={roleFilter}
-                onChange={(v) => setRoleFilter(v as 'all' | SystemRoleName)}
+                onChange={(v) => {
+                  setRoleFilter(v as 'all' | SystemRoleName);
+                  setPage(1);
+                }}
                 options={[
                   { value: 'all', label: '角色：全部' },
                   { value: '超级管理员', label: '超级管理员' },
@@ -620,11 +702,17 @@ export function UserManagementView() {
                   { value: '审计管理员', label: '审计管理员' },
                 ]}
               />
+            </div>
 
-              <FilterSelect
-                groupLabel="状态筛选"
+            <div className="w-32 shrink-0">
+              <AegisSelect
+                variant="standard"
+                active={statusFilter !== 'all'}
                 value={statusFilter}
-                onChange={(v) => setStatusFilter(v as 'all' | 'enabled' | 'disabled')}
+                onChange={(v) => {
+                  setStatusFilter(v as 'all' | 'enabled' | 'disabled');
+                  setPage(1);
+                }}
                 options={[
                   { value: 'all', label: '状态：全部' },
                   { value: 'enabled', label: '仅启用' },
@@ -633,72 +721,108 @@ export function UserManagementView() {
               />
             </div>
 
-            <span className="text-[12px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-              共 {filteredUsers.length} 个账号
-            </span>
+            {hasUserFilters && (
+              <button
+                type="button"
+                onClick={resetUserFilters}
+                className="inline-flex items-center gap-1 h-[31px] px-2.5 text-[12px] font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>重置</span>
+              </button>
+            )}
           </div>
+        )}
+      </div>
 
-          {/* 用户表格 */}
-          <AegisTable
-            variant="glass"
-            rowLines={2}
-            columns={userColumns}
-            data={filteredUsers}
-            rowKey={(row) => row.id}
-            emptyText="暂无匹配的账号记录"
-            rowActions={(row) => [
-              {
-                id: 'edit',
-                label: '编辑',
-                onClick: () => openEditUser(row),
-              },
-              {
-                id: 'reset-pwd',
-                label: '重置密码',
-                onClick: () => {
-                  setResetTarget(row);
-                  setNewPassword('Aegis@2026!Sec');
-                },
-              },
-              {
-                id: 'delete',
-                label: '删除',
-                tone: 'danger',
-                hidden: (r) => Boolean(r.builtIn),
-                onClick: () => setDeleteTarget(row),
-              },
-            ]}
-          />
+      {activeTab === 'users' ? (
+        <div className="flex-1 min-h-0 flex flex-col gap-3">
+          {/* 用户表格 + 胶囊分页 */}
+          {filteredUsers.length === 0 ? (
+            <div className="flex-1 min-h-0 flex flex-col justify-center">
+              <AegisEmptyState
+                variant="glass"
+                title="暂无匹配的账号记录"
+                description="当前搜索或筛选条件未命中系统账号，可重置筛选条件查看全部。"
+                actionLabel={hasUserFilters ? '重置全部筛选' : undefined}
+                onAction={hasUserFilters ? resetUserFilters : undefined}
+              />
+            </div>
+          ) : (
+            <>
+              <div className="flex-1 min-h-0 flex flex-col">
+                <AegisTable
+                  variant="glass"
+                  fillHeight
+                  rowLines={2}
+                  columns={userColumns}
+                  data={pagedUsers}
+                  rowKey={(row) => row.id}
+                  rowActions={(row) => [
+                    {
+                      id: 'edit',
+                      label: '编辑',
+                      onClick: () => openEditUser(row),
+                    },
+                    {
+                      id: 'reset-pwd',
+                      label: '重置密码',
+                      onClick: () => {
+                        setResetTarget(row);
+                        setNewPassword('Aegis@2026!Sec');
+                      },
+                    },
+                    {
+                      id: 'delete',
+                      label: '删除',
+                      tone: 'danger',
+                      hidden: (r) => Boolean(r.builtIn),
+                      onClick: () => setDeleteTarget(row),
+                    },
+                  ]}
+                />
+              </div>
+
+              <div className="shrink-0">
+                <AegisPagination
+                  variant="capsule-bar"
+                  currentPage={safePage}
+                  totalPages={totalPages}
+                  totalItems={filteredUsers.length}
+                  pageSize={pageSize}
+                  pageSizeOptions={[10, 20, 50]}
+                  onPageChange={setPage}
+                  onPageSizeChange={(size) => {
+                    setPageSize(size);
+                    setPage(1);
+                  }}
+                />
+              </div>
+            </>
+          )}
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="flex-1 min-h-0 flex flex-col gap-3">
           {/* 4 角色卡片选区（三权分立 + 超级管理员） */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
+          <div className="shrink-0 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
             {roles.map((role) => {
               const isSelected = role.name === selectedRole.name;
-              const Icon =
-                role.name === '超级管理员'
-                  ? Shield
-                  : role.name === '系统管理员'
-                    ? UserCog
-                    : role.name === '安全管理员'
-                      ? ShieldCheck
-                      : UserCheck;
+              const Icon = ROLE_META[role.name].icon;
               return (
                 <button
                   key={role.name}
                   type="button"
                   onClick={() => setSelectedRoleName(role.name)}
-                  className={`text-left p-4 rounded-2xl border transition-all cursor-pointer ${
+                  className={`text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
                     isSelected
                       ? 'bg-white dark:bg-[#1A243C] border-violet-500/70 dark:border-violet-400/60 shadow-[0_6px_20px_-8px_rgba(124,58,237,0.28)]'
                       : 'bg-white/85 dark:bg-[#161F33]/80 border-slate-200/85 dark:border-white/[0.08] hover:border-violet-300 dark:hover:border-white/20'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <span
-                        className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
                           isSelected
                             ? 'bg-violet-600 text-white'
                             : 'bg-slate-100 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300'
@@ -706,21 +830,21 @@ export function UserManagementView() {
                       >
                         <Icon className="w-4 h-4" />
                       </span>
-                      <div>
-                        <div className="text-[14px] font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
-                          <span>{role.name}</span>
-                          {role.immutable && <Lock className="w-3 h-3 text-slate-400" />}
+                      <div className="min-w-0">
+                        <div className="text-[13.5px] font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                          <span className="truncate">{role.name}</span>
+                          {role.immutable && <Lock className="w-3 h-3 text-slate-400 shrink-0" />}
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                           {role.badgeDesc}
                         </div>
                       </div>
                     </div>
-                    <span className="font-mono text-[12px] font-semibold tabular-nums text-violet-600 dark:text-violet-300">
+                    <span className="font-mono text-[12px] font-semibold tabular-nums text-violet-600 dark:text-violet-300 shrink-0">
                       {roleMemberCounts[role.name]} 人
                     </span>
                   </div>
-                  <p className="mt-3 text-[12px] text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
+                  <p className="mt-2.5 text-[11.5px] text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
                     {role.dutySummary}
                   </p>
                 </button>
@@ -728,17 +852,19 @@ export function UserManagementView() {
             })}
           </div>
 
-          {/* 选中角色权限矩阵 */}
-          <section className={`${CARD_SURFACE} overflow-hidden`}>
-            <div className="px-5 py-4 border-b border-slate-200/75 dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
+          {/* 选中角色权限矩阵（自适应剩余视口高度，内部滚动） */}
+          <section className={`${CARD_SURFACE} flex-1 min-h-0 flex flex-col overflow-hidden`}>
+            <div className="shrink-0 px-5 py-3 border-b border-slate-200/75 dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className={`w-2.5 h-2.5 rounded-full ${ROLE_DOT_COLOR[selectedRole.name]}`} />
-                  <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white font-display">
+                  <SelectedRoleIcon
+                    className={`w-4 h-4 shrink-0 ${ROLE_META[selectedRole.name].iconClass}`}
+                  />
+                  <h2 className="text-[14.5px] font-semibold text-slate-900 dark:text-white font-display">
                     {selectedRole.name} · 模块权限矩阵
                   </h2>
                 </div>
-                <p className="mt-1 text-[12px] text-slate-500 dark:text-slate-400">
+                <p className="mt-0.5 text-[11.5px] text-slate-500 dark:text-slate-400">
                   {selectedRole.triadBoundary}
                 </p>
               </div>
@@ -747,18 +873,18 @@ export function UserManagementView() {
               </span>
             </div>
 
-            <div className="divide-y divide-slate-200/70 dark:divide-white/[0.06]">
-              <div className="grid grid-cols-12 px-5 py-2.5 bg-slate-50/80 dark:bg-white/[0.025] text-[12px] font-medium text-slate-500 dark:text-slate-400">
-                <div className="col-span-6">功能模块域</div>
-                <div className="col-span-2 text-center">菜单与查看</div>
-                <div className="col-span-2 text-center">新增 / 配置 / 处置</div>
-                <div className="col-span-2 text-center">数据导出</div>
-              </div>
+            <div className="shrink-0 h-10 grid grid-cols-12 items-center px-5 bg-slate-100/55 dark:bg-white/[0.035] border-b border-slate-200/80 dark:border-white/[0.07] text-xs font-medium tracking-[0.015em] text-slate-500 dark:text-slate-400 select-none">
+              <div className="col-span-6">功能模块域</div>
+              <div className="col-span-2 text-center">菜单与查看</div>
+              <div className="col-span-2 text-center">新增 / 配置 / 处置</div>
+              <div className="col-span-2 text-center">数据导出</div>
+            </div>
 
+            <div className="flex-1 min-h-0 overflow-y-auto workspace-scroll divide-y divide-slate-200/70 dark:divide-white/[0.06]">
               {selectedRole.permissions.map((perm) => (
                 <div
                   key={perm.moduleKey}
-                  className="grid grid-cols-12 px-5 py-3.5 items-center hover:bg-slate-50/70 dark:hover:bg-white/[0.02] transition-colors"
+                  className="h-12 grid grid-cols-12 px-5 items-center hover:bg-slate-900/[0.025] dark:hover:bg-white/[0.04] transition-colors"
                 >
                   <div className="col-span-6 text-[13px] font-medium text-slate-800 dark:text-slate-200">
                     {perm.moduleLabel}

@@ -1,26 +1,31 @@
 import React, { useMemo, useState } from 'react';
 import {
-  FileText,
-  Monitor,
+  CheckCircle2,
+  Clock,
+  Eye,
+  Package,
   PackagePlus,
   RefreshCw,
   Rocket,
+  RotateCcw,
   Search,
   Trash2,
-  Wifi,
-  X,
+  XCircle,
 } from 'lucide-react';
+import { useAuditLog } from '../../context/AuditLogContext';
+import { useAegisToast } from '../aegis/AegisToast';
 import { PageHeader } from '../common/SecurityPrimitives';
-import { AegisEmptyState } from '../aegis/AegisEmptyState';
-import { AegisSelect } from '../aegis/AegisSelect';
 import {
   AegisButton,
+  AegisDrawer,
+  AegisEmptyState,
   AegisInput,
   AegisModal,
+  AegisPagination,
+  AegisSelect,
+  AegisTable,
+  AegisTableColumn,
   AegisTabs,
-  AegisToastItem,
-  AegisToastTone,
-  AegisToastViewport,
   AegisUpload,
   AegisUploadFileItem,
 } from '../ui';
@@ -44,6 +49,8 @@ interface UpgradeOperation {
   version: string;
   createdAt: string;
   status: 'pending' | 'running' | 'success' | 'failed';
+  targetAgentIds?: string;
+  timeoutSec?: string;
 }
 
 const INITIAL_PACKAGES: AgentPackage[] = [
@@ -111,6 +118,8 @@ const INITIAL_OPS: UpgradeOperation[] = [
     version: '1.1.34',
     createdAt: '2026-12-08 10:12:08',
     status: 'success',
+    targetAgentIds: '全部在线 Agent',
+    timeoutSec: '300',
   },
   {
     id: 'OP-20261207-03',
@@ -119,6 +128,8 @@ const INITIAL_OPS: UpgradeOperation[] = [
     version: '1.1.34',
     createdAt: '2026-12-07 18:44:21',
     status: 'running',
+    targetAgentIds: 'agt-win-01, agt-win-04',
+    timeoutSec: '300',
   },
   {
     id: 'OP-20261206-02',
@@ -127,6 +138,8 @@ const INITIAL_OPS: UpgradeOperation[] = [
     version: '1.1.28',
     createdAt: '2026-12-06 14:03:55',
     status: 'failed',
+    targetAgentIds: 'agt-arm-02',
+    timeoutSec: '180',
   },
 ];
 
@@ -142,60 +155,68 @@ const BEAT_FIELDS = [
 ] as const;
 
 const PLATFORM_OPTIONS = [
-  { value: 'all', label: '全部平台' },
+  { value: 'all', label: '平台：全部' },
   { value: 'linux-amd64', label: 'linux-amd64' },
   { value: 'linux-arm64', label: 'linux-arm64' },
   { value: 'windows-amd64', label: 'windows-amd64' },
 ];
 
-const STATUS_META: Record<
+const OP_STATUS_META: Record<
   UpgradeOperation['status'],
-  { label: string; className: string }
+  {
+    label: string;
+    textClass: string;
+    icon: React.ComponentType<{ className?: string }>;
+    spin?: boolean;
+  }
 > = {
   pending: {
     label: '待执行',
-    className: 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300',
+    textClass: 'text-slate-500 dark:text-slate-400',
+    icon: Clock,
   },
   running: {
     label: '进行中',
-    className: 'bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
+    textClass: 'text-sky-600 dark:text-sky-400',
+    icon: RefreshCw,
+    spin: true,
   },
   success: {
     label: '成功',
-    className: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+    textClass: 'text-emerald-600 dark:text-emerald-400',
+    icon: CheckCircle2,
   },
   failed: {
     label: '失败',
-    className: 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300',
+    textClass: 'text-rose-600 dark:text-rose-400',
+    icon: XCircle,
   },
 };
 
-function FilterField({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className="flex flex-col gap-1 min-w-[140px]">
-      <span className="text-[11px] text-[var(--c-text-muted)]">{label}</span>
-      {children}
-    </label>
-  );
-}
-
 export function AgentManagementView() {
+  const { pushToast } = useAegisToast();
+  const { addLog } = useAuditLog();
+
   const [tab, setTab] = useState<AgentTab>('packages');
   const [packages, setPackages] = useState(INITIAL_PACKAGES);
   const [operations, setOperations] = useState(INITIAL_OPS);
   const [nameFilter, setNameFilter] = useState('');
   const [versionFilter, setVersionFilter] = useState('');
   const [platformFilter, setPlatformFilter] = useState('all');
+  const [pkgPage, setPkgPage] = useState(1);
+  const [pkgPageSize, setPkgPageSize] = useState(10);
+
+  const [opKeyword, setOpKeyword] = useState('');
+  const [opStatusFilter, setOpStatusFilter] = useState<'all' | UpgradeOperation['status']>('all');
+  const [opPage, setOpPage] = useState(1);
+  const [opPageSize, setOpPageSize] = useState(10);
+
+  const [refreshingService, setRefreshingService] = useState(false);
+
   const [uploadOpen, setUploadOpen] = useState(false);
   const [actionOpen, setActionOpen] = useState(false);
+  const [activeOperation, setActiveOperation] = useState<UpgradeOperation | null>(null);
   const [uploadFiles, setUploadFiles] = useState<AegisUploadFileItem[]>([]);
-  const [toasts, setToasts] = useState<AegisToastItem[]>([]);
 
   const [actionType, setActionType] = useState('upgrade');
   const [targetPlatform, setTargetPlatform] = useState('');
@@ -207,36 +228,76 @@ export function AgentManagementView() {
   const [startAt, setStartAt] = useState('');
   const [expireAt, setExpireAt] = useState('');
 
-  const pushToast = (tone: AegisToastTone, title: string, description?: string) => {
-    const id = `agent-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    setToasts((prev) => [
-      ...prev.slice(-3),
-      {
-        id,
-        variant: description ? 'aurora-pill-detail' : 'aurora-pill',
-        tone,
-        title,
-        description,
-      },
-    ]);
-    window.setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3600);
-  };
-
   const filteredPackages = useMemo(() => {
     const nameQ = nameFilter.trim().toLowerCase();
     const verQ = versionFilter.trim().toLowerCase();
     return packages.filter((row) => {
-      if (nameQ && !row.name.toLowerCase().includes(nameQ)) return false;
+      if (
+        nameQ &&
+        !row.name.toLowerCase().includes(nameQ) &&
+        !row.sha256.toLowerCase().includes(nameQ)
+      ) {
+        return false;
+      }
       if (verQ && !row.version.toLowerCase().includes(verQ)) return false;
       if (platformFilter !== 'all' && row.platform !== platformFilter) return false;
       return true;
     });
   }, [packages, nameFilter, versionFilter, platformFilter]);
 
+  const filteredOperations = useMemo(() => {
+    const q = opKeyword.trim().toLowerCase();
+    return operations.filter((row) => {
+      if (opStatusFilter !== 'all' && row.status !== opStatusFilter) return false;
+      if (!q) return true;
+      return (
+        row.id.toLowerCase().includes(q) ||
+        row.platform.toLowerCase().includes(q) ||
+        row.version.toLowerCase().includes(q) ||
+        (row.targetAgentIds || '').toLowerCase().includes(q)
+      );
+    });
+  }, [operations, opKeyword, opStatusFilter]);
+
+  const pkgTotalPages = Math.max(1, Math.ceil(filteredPackages.length / pkgPageSize));
+  const safePkgPage = Math.min(pkgPage, pkgTotalPages);
+  const pagedPackages = useMemo(() => {
+    const start = (safePkgPage - 1) * pkgPageSize;
+    return filteredPackages.slice(start, start + pkgPageSize);
+  }, [filteredPackages, safePkgPage, pkgPageSize]);
+
+  const opTotalPages = Math.max(1, Math.ceil(filteredOperations.length / opPageSize));
+  const safeOpPage = Math.min(opPage, opTotalPages);
+  const pagedOperations = useMemo(() => {
+    const start = (safeOpPage - 1) * opPageSize;
+    return filteredOperations.slice(start, start + opPageSize);
+  }, [filteredOperations, safeOpPage, opPageSize]);
+
   const versionOptions = useMemo(() => {
     const set = new Set(packages.map((p) => p.version));
-    return [{ value: '', label: '全部版本' }, ...Array.from(set).map((v) => ({ value: v, label: v }))];
+    return [
+      { value: '', label: '版本：全部' },
+      ...Array.from(set).map((v) => ({ value: v, label: v })),
+    ];
   }, [packages]);
+
+  const hasPackageFilters =
+    Boolean(nameFilter.trim()) || Boolean(versionFilter) || platformFilter !== 'all';
+
+  const hasOperationFilters = Boolean(opKeyword.trim()) || opStatusFilter !== 'all';
+
+  const resetPackageFilters = () => {
+    setNameFilter('');
+    setVersionFilter('');
+    setPlatformFilter('all');
+    setPkgPage(1);
+  };
+
+  const resetOperationFilters = () => {
+    setOpKeyword('');
+    setOpStatusFilter('all');
+    setOpPage(1);
+  };
 
   const resetActionForm = () => {
     setActionType('upgrade');
@@ -250,42 +311,64 @@ export function AgentManagementView() {
     setExpireAt('');
   };
 
+  const handleRefreshService = () => {
+    setRefreshingService(true);
+    window.setTimeout(() => {
+      setRefreshingService(false);
+      pushToast({
+        tone: 'success',
+        title: 'Agent 服务状态已刷新',
+        description: '控制通道心跳正常 · 核心版本 v1.1.34',
+      });
+    }, 320);
+  };
+
   const handleCreateAction = () => {
     if (!targetPlatform) {
-      pushToast('warning', '请选择目标平台');
+      pushToast({ tone: 'warning', title: '请选择目标平台' });
       return;
     }
     const id = `OP-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${String(
       operations.length + 1
     ).padStart(2, '0')}`;
     const stamp = new Date().toISOString().slice(0, 19).replace('T', ' ');
-    setOperations((prev) => [
-      {
-        id,
-        os: targetPlatform.startsWith('windows') ? 'Windows' : 'Linux',
-        platform: targetPlatform,
-        version: agentVersion || '—',
-        createdAt: stamp,
-        status: 'pending',
-      },
-      ...prev,
-    ]);
+    const nextOp: UpgradeOperation = {
+      id,
+      os: targetPlatform.startsWith('windows') ? 'Windows' : 'Linux',
+      platform: targetPlatform,
+      version: agentVersion || '—',
+      createdAt: stamp,
+      status: 'pending',
+      targetAgentIds: targetAgentIds.trim() || '全部在线 Agent',
+      timeoutSec: timeoutSec.trim() || '300',
+    };
+    setOperations((prev) => [nextOp, ...prev]);
+    addLog({
+      module: 'Agent 管理',
+      action: '创建升级动作',
+      target: `${id} (${targetPlatform})`,
+      highSensitivity: true,
+      detail: `编排 Agent 升级任务，目标版本 ${agentVersion || '沿用当前'}，超时 ${
+        timeoutSec || '300'
+      }s`,
+    });
     setActionOpen(false);
     resetActionForm();
     setTab('operations');
-    pushToast('success', '升级动作已创建', id);
+    pushToast({ tone: 'success', title: '升级动作已创建', description: id });
   };
 
   const handleUploadConfirm = () => {
     if (uploadFiles.length === 0) {
-      pushToast('warning', '请先选择升级包文件');
+      pushToast({ tone: 'warning', title: '请先选择升级包文件' });
       return;
     }
     const file = uploadFiles[0];
+    const pkgName = file.name.replace(/\.(tar\.gz|zip|msi|rpm|deb)$/i, '') || 'agent-package';
     setPackages((prev) => [
       {
         id: `pkg-${Date.now()}`,
-        name: file.name.replace(/\.(tar\.gz|zip|msi|rpm|deb)$/i, '') || 'agent-package',
+        name: pkgName,
         version: '0.1.0',
         platform: 'linux-amd64',
         size: file.size,
@@ -294,16 +377,146 @@ export function AgentManagementView() {
       },
       ...prev,
     ]);
+    addLog({
+      module: 'Agent 管理',
+      action: '上传升级包',
+      target: file.name,
+      highSensitivity: true,
+      detail: `上传 Agent / Beat 升级包「${file.name}」(${file.size})`,
+    });
     setUploadOpen(false);
     setUploadFiles([]);
-    pushToast('success', '升级包已上传', file.name);
+    pushToast({ tone: 'success', title: '升级包已上传', description: file.name });
   };
 
+  const packageColumns: AegisTableColumn<AgentPackage>[] = [
+    {
+      key: 'name',
+      header: '包名',
+      render: (row) => (
+        <span className="font-mono text-[13px] font-semibold text-slate-900 dark:text-white">
+          {row.name}
+        </span>
+      ),
+    },
+    {
+      key: 'version',
+      header: '版本',
+      render: (row) => (
+        <span className="font-mono text-[12.5px] font-semibold tabular-nums text-violet-600 dark:text-violet-300">
+          {row.version}
+        </span>
+      ),
+    },
+    {
+      key: 'platform',
+      header: '目标平台',
+      render: (row) => (
+        <span className="font-mono text-[12.5px] text-slate-600 dark:text-slate-300">
+          {row.platform}
+        </span>
+      ),
+    },
+    {
+      key: 'size',
+      header: '文件大小',
+      align: 'right',
+      render: (row) => (
+        <span className="font-mono text-[12.5px] tabular-nums text-slate-700 dark:text-slate-200">
+          {row.size}
+        </span>
+      ),
+    },
+    {
+      key: 'sha256',
+      header: 'SHA256 摘要',
+      render: (row) => (
+        <span
+          className="font-mono text-[12px] tabular-nums text-slate-500 dark:text-slate-400 block max-w-[260px] truncate"
+          title={row.sha256}
+        >
+          {row.sha256}
+        </span>
+      ),
+    },
+    {
+      key: 'uploadedAt',
+      header: '上传时间',
+      render: (row) => (
+        <span className="font-mono text-[12px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+          {row.uploadedAt}
+        </span>
+      ),
+    },
+  ];
+
+  const operationColumns: AegisTableColumn<UpgradeOperation>[] = [
+    {
+      key: 'id',
+      header: '操作 ID',
+      render: (row) => (
+        <span className="font-mono text-[12.5px] font-semibold tabular-nums text-slate-900 dark:text-white">
+          {row.id}
+        </span>
+      ),
+    },
+    {
+      key: 'os',
+      header: '操作系统',
+      render: (row) => (
+        <span className="text-[13px] text-slate-700 dark:text-slate-200">{row.os}</span>
+      ),
+    },
+    {
+      key: 'platform',
+      header: '服务平台',
+      render: (row) => (
+        <span className="font-mono text-[12.5px] text-slate-600 dark:text-slate-300">
+          {row.platform}
+        </span>
+      ),
+    },
+    {
+      key: 'version',
+      header: '目标版本',
+      render: (row) => (
+        <span className="font-mono text-[12.5px] font-medium tabular-nums text-slate-800 dark:text-slate-200">
+          {row.version}
+        </span>
+      ),
+    },
+    {
+      key: 'createdAt',
+      header: '创建时间',
+      render: (row) => (
+        <span className="font-mono text-[12px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+          {row.createdAt}
+        </span>
+      ),
+    },
+    {
+      key: 'status',
+      header: '状态',
+      render: (row) => {
+        const meta = OP_STATUS_META[row.status];
+        const Icon = meta.icon;
+        return (
+          <span
+            className={`inline-flex items-center gap-1.5 text-[12.5px] font-semibold whitespace-nowrap ${meta.textClass}`}
+          >
+            <Icon className={`w-3.5 h-3.5 shrink-0 ${meta.spin ? 'animate-spin' : ''}`} />
+            <span>{meta.label}</span>
+          </span>
+        );
+      },
+    },
+  ];
+
   return (
-    <div className="space-y-4">
+    <div className="flex-1 min-h-0 flex flex-col gap-3">
       <PageHeader
         title="Agent 管理"
-        subtitle="上传、查看和管理服务及 Agent 升级包，编排升级动作"
+        subtitle="上传、查看和管理服务及 Agent 升级包，检查控制通道运行态并编排升级动作"
         actions={
           tab === 'packages' ? (
             <AegisButton
@@ -315,320 +528,328 @@ export function AgentManagementView() {
               上传升级包
             </AegisButton>
           ) : (
-            <AegisButton
-              variant="primary"
-              size="default"
-              leftIcon={<Rocket className="w-3.5 h-3.5" />}
-              onClick={() => setActionOpen(true)}
-            >
-              升级
-            </AegisButton>
+            <div className="flex items-center gap-2">
+              <AegisButton
+                variant="default"
+                size="default"
+                leftIcon={
+                  <RefreshCw className={`w-3.5 h-3.5 ${refreshingService ? 'animate-spin' : ''}`} />
+                }
+                onClick={handleRefreshService}
+              >
+                服务刷新
+              </AegisButton>
+              <AegisButton
+                variant="primary"
+                size="default"
+                leftIcon={<Rocket className="w-3.5 h-3.5" />}
+                onClick={() => setActionOpen(true)}
+              >
+                发起升级
+              </AegisButton>
+            </div>
           )
         }
       />
 
-      <AegisTabs
-        variant="underline"
-        value={tab}
-        onChange={setTab}
-        ariaLabel="Agent 管理切换"
-        items={[
-          { id: 'packages', label: '升级包管理', count: filteredPackages.length },
-          { id: 'operations', label: '升级操作', count: operations.length },
-        ]}
-      />
+      {/* 统一分段 Tab 与过滤工具栏（无顶部概览卡片） */}
+      <div className="shrink-0 rounded-2xl bg-white/86 dark:bg-[#172136]/80 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_8px_24px_-16px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_28px_-16px_rgba(0,0,0,0.55)] p-3 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <AegisTabs
+            variant="segmented"
+            size="compact"
+            value={tab}
+            onChange={setTab}
+            ariaLabel="Agent 管理切换"
+            items={[
+              { id: 'packages', label: '升级包管理', icon: Package, count: packages.length },
+              { id: 'operations', label: '升级操作', icon: Rocket, count: operations.length },
+            ]}
+          />
 
-      {tab === 'packages' ? (
-        <div className="space-y-3">
-          <div className="rounded-[var(--r-lg)] border border-[var(--c-border)] bg-[var(--c-bg-card)] p-3.5">
-            <div className="flex flex-wrap items-end gap-2.5">
-              <FilterField label="包名">
-                <div className="relative w-[180px]">
-                  <Search className="w-3.5 h-3.5 text-[var(--c-text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    value={nameFilter}
-                    onChange={(e) => setNameFilter(e.target.value)}
-                    placeholder="搜索包名"
-                    className="w-full h-8 pl-8 pr-7 rounded-[var(--r-md)] border border-[var(--c-border)] bg-[var(--c-bg-input)] text-[12px] text-[var(--c-text)] placeholder:text-[var(--c-text-muted)] focus:outline-none focus:border-[var(--c-primary)]"
-                  />
-                  {nameFilter ? (
-                    <button
-                      type="button"
-                      aria-label="清空包名"
-                      onClick={() => setNameFilter('')}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--c-text-muted)] hover:text-[var(--c-text)]"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  ) : null}
-                </div>
-              </FilterField>
-
-              <FilterField label="版本">
-                <AegisSelect
-                  value={versionFilter}
-                  onChange={setVersionFilter}
-                  groupLabel="版本"
-                  options={versionOptions}
-                  className="w-[140px]"
-                />
-              </FilterField>
-
-              <FilterField label="平台">
-                <AegisSelect
-                  value={platformFilter}
-                  onChange={setPlatformFilter}
-                  groupLabel="平台"
-                  options={PLATFORM_OPTIONS}
-                  className="w-[150px]"
-                />
-              </FilterField>
-
-              <AegisButton
-                variant="default"
-                size="table"
-                onClick={() => {
-                  setNameFilter('');
-                  setVersionFilter('');
-                  setPlatformFilter('all');
-                }}
-              >
-                重置
-              </AegisButton>
-
-              <p className="ml-auto text-[12px] text-[var(--c-text-muted)] pb-1.5">
-                共{' '}
-                <span className="font-mono tabular-nums text-[var(--c-text)]">
-                  {filteredPackages.length}
-                </span>{' '}
-                个升级包
-              </p>
-            </div>
-          </div>
-
-          <div className="rounded-[var(--r-lg)] border border-[var(--c-border)] bg-[var(--c-bg-card)] overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse min-w-[980px]">
-                <thead>
-                  <tr className="border-b border-[var(--c-border)] bg-[var(--c-table-head)] text-[12px] font-medium text-[var(--c-text-muted)]">
-                    <th className="px-4 py-3 min-w-[140px]">包名</th>
-                    <th className="px-3 py-3 w-[100px]">版本</th>
-                    <th className="px-3 py-3 w-[140px]">平台</th>
-                    <th className="px-3 py-3 w-[100px] text-right">文件大小</th>
-                    <th className="px-3 py-3 min-w-[220px]">SHA256</th>
-                    <th className="px-3 py-3 w-[160px]">上传时间</th>
-                    <th className="px-4 py-3 w-[88px] text-right">操作</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--c-border-light)] text-[13px]">
-                  {filteredPackages.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="p-0">
-                        <AegisEmptyState
-                          variant="no-results"
-                          size="md"
-                          title="暂无升级包"
-                          description="可调整筛选条件，或上传新的升级包。"
-                        />
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredPackages.map((row) => (
-                      <tr key={row.id} className="hover:bg-[var(--c-bg-hover)]/60 transition-colors">
-                        <td className="px-4 py-3.5 align-middle">
-                          <span className="font-mono text-[12.5px] text-[var(--c-text)]">{row.name}</span>
-                        </td>
-                        <td className="px-3 py-3.5 align-middle">
-                          <span className="inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
-                            {row.version}
-                          </span>
-                        </td>
-                        <td className="px-3 py-3.5 align-middle">
-                          <span className="font-mono text-[12px] text-[var(--c-text-muted)]">
-                            {row.platform}
-                          </span>
-                        </td>
-                        <td className="px-3 py-3.5 align-middle text-right">
-                          <span className="font-mono tabular-nums text-[12px] text-[var(--c-text)]">
-                            {row.size}
-                          </span>
-                        </td>
-                        <td className="px-3 py-3.5 align-middle">
-                          <span
-                            className="font-mono text-[11px] tabular-nums text-[var(--c-text-muted)] truncate block max-w-[260px]"
-                            title={row.sha256}
-                          >
-                            {row.sha256}
-                          </span>
-                        </td>
-                        <td className="px-3 py-3.5 align-middle">
-                          <span className="font-mono text-[12px] tabular-nums text-[var(--c-text-muted)]">
-                            {row.uploadedAt}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3.5 align-middle text-right">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPackages((prev) => prev.filter((p) => p.id !== row.id));
-                              pushToast('success', '已删除升级包', row.name);
-                            }}
-                            className="inline-flex items-center gap-1 text-[12px] text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            删除
-                          </button>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          <section className="rounded-[var(--r-lg)] border border-[var(--c-border)] bg-[var(--c-bg-card)] p-4">
-            <div className="flex items-center justify-between gap-3 mb-3">
-              <div>
-                <h3 className="text-[14px] font-semibold text-[var(--c-text)]">当前服务状态</h3>
-                <p className="text-[12px] text-[var(--c-text-muted)] mt-0.5">
-                  Agent 核心版本、平台与连通状态
-                </p>
-              </div>
-              <AegisButton
-                variant="default"
-                size="table"
-                leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
-                onClick={() => pushToast('success', '服务状态已刷新')}
-              >
-                服务刷新
-              </AegisButton>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div className="rounded-xl border border-[var(--c-border)] bg-slate-50/70 dark:bg-white/[0.03] p-3.5">
-                <div className="flex items-center gap-2 text-[11px] text-[var(--c-text-muted)]">
-                  <FileText className="w-3.5 h-3.5" />
-                  版本信息
-                </div>
-                <p className="mt-2 text-[20px] font-semibold font-mono tabular-nums text-[var(--c-text)]">
-                  v1.1.34
-                </p>
-                <p className="mt-1 text-[11px] text-[var(--c-text-muted)]">agent-core 当前生产版本</p>
-              </div>
-              <div className="rounded-xl border border-[var(--c-border)] bg-slate-50/70 dark:bg-white/[0.03] p-3.5">
-                <div className="flex items-center gap-2 text-[11px] text-[var(--c-text-muted)]">
-                  <Monitor className="w-3.5 h-3.5" />
-                  平台信息
-                </div>
-                <p className="mt-2 text-[15px] font-semibold text-[var(--c-text)]">linux-amd64</p>
-                <p className="mt-1 font-mono text-[11px] text-[var(--c-text-muted)]">
-                  build · 2026.11.28
-                </p>
-              </div>
-              <div className="rounded-xl border border-[var(--c-border)] bg-slate-50/70 dark:bg-white/[0.03] p-3.5">
-                <div className="flex items-center gap-2 text-[11px] text-[var(--c-text-muted)]">
-                  <Wifi className="w-3.5 h-3.5" />
-                  连接状态
-                </div>
-                <p className="mt-2 text-[15px] font-semibold text-emerald-600 dark:text-emerald-400">
-                  已连接
-                </p>
-                <p className="mt-1 text-[11px] text-[var(--c-text-muted)]">控制通道心跳正常</p>
-              </div>
-            </div>
-          </section>
-
-          <div className="rounded-[var(--r-lg)] border border-[var(--c-border)] bg-[var(--c-bg-card)] overflow-hidden">
-            <div className="px-4 py-3 border-b border-[var(--c-border)] flex items-center justify-between">
-              <h3 className="text-[14px] font-semibold text-[var(--c-text)]">升级操作记录</h3>
-              <span className="text-[12px] text-[var(--c-text-muted)]">
-                共{' '}
-                <span className="font-mono tabular-nums text-[var(--c-text)]">{operations.length}</span>{' '}
-                条
+          {tab === 'packages' ? (
+            <span className="font-mono text-[12px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              {hasPackageFilters
+                ? `命中 ${filteredPackages.length} / ${packages.length}`
+                : `共 ${filteredPackages.length} 个升级包`}
+            </span>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3 text-[12px] text-slate-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                控制通道已连接
+              </span>
+              <span className="hidden sm:inline text-slate-300 dark:text-slate-700">|</span>
+              <span className="font-mono tabular-nums whitespace-nowrap">
+                核心 v1.1.34 · linux-amd64
+              </span>
+              <span className="hidden sm:inline text-slate-300 dark:text-slate-700">|</span>
+              <span className="font-mono tabular-nums whitespace-nowrap">
+                共 {filteredOperations.length} 条任务
               </span>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse min-w-[860px]">
-                <thead>
-                  <tr className="border-b border-[var(--c-border)] bg-[var(--c-table-head)] text-[12px] font-medium text-[var(--c-text-muted)]">
-                    <th className="px-4 py-3 min-w-[140px]">操作 ID</th>
-                    <th className="px-3 py-3 w-[100px]">操作系统</th>
-                    <th className="px-3 py-3 w-[140px]">服务平台</th>
-                    <th className="px-3 py-3 w-[100px]">版本</th>
-                    <th className="px-3 py-3 w-[160px]">创建时间</th>
-                    <th className="px-3 py-3 w-[96px]">状态</th>
-                    <th className="px-4 py-3 w-[88px] text-right">操作</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--c-border-light)] text-[13px]">
-                  {operations.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="p-0">
-                        <AegisEmptyState
-                          variant="no-data"
-                          size="md"
-                          title="暂无升级操作"
-                          description="点击右上角「升级」创建新的升级动作。"
-                        />
-                      </td>
-                    </tr>
-                  ) : (
-                    operations.map((row) => {
-                      const status = STATUS_META[row.status];
-                      return (
-                        <tr key={row.id} className="hover:bg-[var(--c-bg-hover)]/60 transition-colors">
-                          <td className="px-4 py-3.5 align-middle">
-                            <span className="font-mono text-[12.5px] tabular-nums text-[var(--c-text)]">
-                              {row.id}
-                            </span>
-                          </td>
-                          <td className="px-3 py-3.5 align-middle text-[var(--c-text)]">{row.os}</td>
-                          <td className="px-3 py-3.5 align-middle">
-                            <span className="font-mono text-[12px] text-[var(--c-text-muted)]">
-                              {row.platform}
-                            </span>
-                          </td>
-                          <td className="px-3 py-3.5 align-middle">
-                            <span className="font-mono tabular-nums text-[var(--c-text)]">
-                              {row.version}
-                            </span>
-                          </td>
-                          <td className="px-3 py-3.5 align-middle">
-                            <span className="font-mono text-[12px] tabular-nums text-[var(--c-text-muted)]">
-                              {row.createdAt}
-                            </span>
-                          </td>
-                          <td className="px-3 py-3.5 align-middle">
-                            <span
-                              className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${status.className}`}
-                            >
-                              {status.label}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3.5 align-middle text-right">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                pushToast('info', '查看升级详情', `${row.id} · ${row.platform}`)
-                              }
-                              className="text-[12px] text-[var(--c-primary)] hover:underline cursor-pointer"
-                            >
-                              详情
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
+          )}
+        </div>
+
+        <div className="pt-2.5 border-t border-slate-200/70 dark:border-white/[0.06] flex flex-wrap items-center gap-2">
+          {tab === 'packages' ? (
+            <>
+              <div className="flex-1 min-w-[220px] max-w-sm">
+                <AegisInput
+                  prefixIcon={<Search className="w-3.5 h-3.5" />}
+                  value={nameFilter}
+                  onChange={(e) => {
+                    setNameFilter(e.target.value);
+                    setPkgPage(1);
+                  }}
+                  placeholder="搜索包名或 SHA256 摘要..."
+                />
+              </div>
+
+              <div className="w-36 shrink-0">
+                <AegisSelect
+                  variant="standard"
+                  active={Boolean(versionFilter)}
+                  value={versionFilter}
+                  onChange={(v) => {
+                    setVersionFilter(v);
+                    setPkgPage(1);
+                  }}
+                  options={versionOptions}
+                />
+              </div>
+
+              <div className="w-40 shrink-0">
+                <AegisSelect
+                  variant="standard"
+                  active={platformFilter !== 'all'}
+                  value={platformFilter}
+                  onChange={(v) => {
+                    setPlatformFilter(v);
+                    setPkgPage(1);
+                  }}
+                  options={PLATFORM_OPTIONS}
+                />
+              </div>
+
+              {hasPackageFilters && (
+                <button
+                  type="button"
+                  onClick={resetPackageFilters}
+                  className="inline-flex items-center gap-1 h-[31px] px-2.5 text-[12px] font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>重置</span>
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="flex-1 min-w-[220px] max-w-sm">
+                <AegisInput
+                  prefixIcon={<Search className="w-3.5 h-3.5" />}
+                  value={opKeyword}
+                  onChange={(e) => {
+                    setOpKeyword(e.target.value);
+                    setOpPage(1);
+                  }}
+                  placeholder="搜索操作 ID、平台或目标 Agent..."
+                />
+              </div>
+
+              <div className="w-32 shrink-0">
+                <AegisSelect
+                  variant="standard"
+                  active={opStatusFilter !== 'all'}
+                  value={opStatusFilter}
+                  onChange={(v) => {
+                    setOpStatusFilter(v as 'all' | UpgradeOperation['status']);
+                    setOpPage(1);
+                  }}
+                  options={[
+                    { value: 'all', label: '状态：全部' },
+                    { value: 'pending', label: '待执行' },
+                    { value: 'running', label: '进行中' },
+                    { value: 'success', label: '成功' },
+                    { value: 'failed', label: '失败' },
+                  ]}
+                />
+              </div>
+
+              {hasOperationFilters && (
+                <button
+                  type="button"
+                  onClick={resetOperationFilters}
+                  className="inline-flex items-center gap-1 h-[31px] px-2.5 text-[12px] font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>重置</span>
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {tab === 'packages' ? (
+        <div className="flex-1 min-h-0 flex flex-col gap-3">
+          {filteredPackages.length === 0 ? (
+            <div className="flex-1 min-h-0 flex flex-col justify-center">
+              <AegisEmptyState
+                variant="glass"
+                title="暂无匹配的升级包"
+                description="当前筛选条件未命中升级包记录，可重置筛选或上传新包。"
+                actionLabel={hasPackageFilters ? '重置全部筛选' : '上传升级包'}
+                onAction={hasPackageFilters ? resetPackageFilters : () => setUploadOpen(true)}
+              />
             </div>
-          </div>
+          ) : (
+            <>
+              <div className="flex-1 min-h-0 flex flex-col">
+                <AegisTable
+                  variant="glass"
+                  fillHeight
+                  rowLines={1}
+                  columns={packageColumns}
+                  data={pagedPackages}
+                  rowKey={(row) => row.id}
+                  rowActions={(row) => [
+                    {
+                      id: 'delete',
+                      label: '删除',
+                      tone: 'danger',
+                      icon: <Trash2 className="w-3 h-3" />,
+                      onClick: () => {
+                        setPackages((prev) => prev.filter((p) => p.id !== row.id));
+                        addLog({
+                          module: 'Agent 管理',
+                          action: '删除升级包',
+                          target: `${row.name} (${row.version})`,
+                          highSensitivity: true,
+                          detail: `移除 ${row.platform} 升级包「${row.name}」`,
+                        });
+                        pushToast({ tone: 'success', title: '已删除升级包', description: row.name });
+                      },
+                    },
+                  ]}
+                />
+              </div>
+              <div className="shrink-0">
+                <AegisPagination
+                  variant="capsule-bar"
+                  currentPage={safePkgPage}
+                  totalPages={pkgTotalPages}
+                  totalItems={filteredPackages.length}
+                  pageSize={pkgPageSize}
+                  pageSizeOptions={[10, 20, 50]}
+                  onPageChange={setPkgPage}
+                  onPageSizeChange={(size) => {
+                    setPkgPageSize(size);
+                    setPkgPage(1);
+                  }}
+                />
+              </div>
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="flex-1 min-h-0 flex flex-col gap-3">
+          {filteredOperations.length === 0 ? (
+            <div className="flex-1 min-h-0 flex flex-col justify-center">
+              <AegisEmptyState
+                variant="glass"
+                title={hasOperationFilters ? '暂无匹配的升级操作' : '暂无升级操作'}
+                description={
+                  hasOperationFilters
+                    ? '当前筛选条件未命中升级操作记录，可重置筛选后查看。'
+                    : '点击右上角「发起升级」即可下发 Agent 或 Beat 升级动作。'
+                }
+                actionLabel={hasOperationFilters ? '重置全部筛选' : '发起升级'}
+                onAction={hasOperationFilters ? resetOperationFilters : () => setActionOpen(true)}
+              />
+            </div>
+          ) : (
+            <>
+              <div className="flex-1 min-h-0 flex flex-col">
+                <AegisTable
+                  variant="glass"
+                  fillHeight
+                  rowLines={1}
+                  columns={operationColumns}
+                  data={pagedOperations}
+                  rowKey={(row) => row.id}
+                  onRowClick={(row) => setActiveOperation(row)}
+                  rowActions={[
+                    {
+                      id: 'detail',
+                      label: '详情',
+                      icon: <Eye className="w-3 h-3" />,
+                      onClick: (row) => setActiveOperation(row),
+                    },
+                  ]}
+                />
+              </div>
+              <div className="shrink-0">
+                <AegisPagination
+                  variant="capsule-bar"
+                  currentPage={safeOpPage}
+                  totalPages={opTotalPages}
+                  totalItems={filteredOperations.length}
+                  pageSize={opPageSize}
+                  pageSizeOptions={[10, 20, 50]}
+                  onPageChange={setOpPage}
+                  onPageSizeChange={(size) => {
+                    setOpPageSize(size);
+                    setOpPage(1);
+                  }}
+                />
+              </div>
+            </>
+          )}
         </div>
       )}
+
+      {/* 升级任务详情抽屉 */}
+      <AegisDrawer
+        open={Boolean(activeOperation)}
+        onClose={() => setActiveOperation(null)}
+        size="md"
+        title={activeOperation ? `升级任务详情 · ${activeOperation.id}` : '升级任务详情'}
+        subtitle={
+          activeOperation ? `${activeOperation.platform} · ${activeOperation.createdAt}` : undefined
+        }
+        footer={
+          <AegisButton variant="default" onClick={() => setActiveOperation(null)}>
+            关闭
+          </AegisButton>
+        }
+      >
+        {activeOperation && (
+          <div className="space-y-4">
+            <div className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] divide-y divide-slate-200/70 dark:divide-white/[0.06] overflow-hidden">
+              {[
+                ['操作 ID', activeOperation.id],
+                ['操作系统', activeOperation.os],
+                ['目标平台', activeOperation.platform],
+                ['目标版本', activeOperation.version],
+                ['下发范围', activeOperation.targetAgentIds || '全部在线 Agent'],
+                ['超时时间', `${activeOperation.timeoutSec || '300'} 秒`],
+                ['创建时间', activeOperation.createdAt],
+                ['执行状态', OP_STATUS_META[activeOperation.status].label],
+              ].map(([k, v]) => (
+                <div key={k} className="px-4 py-2.5 flex items-center justify-between gap-4">
+                  <span className="text-[12px] text-slate-500 dark:text-slate-400 shrink-0">
+                    {k}
+                  </span>
+                  <span className="font-mono text-[12.5px] text-slate-900 dark:text-white text-right break-all">
+                    {v}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </AegisDrawer>
 
       {/* 上传升级包 */}
       <AegisModal
@@ -686,7 +907,7 @@ export function AgentManagementView() {
           resetActionForm();
         }}
         size="wide"
-        title="新增动作"
+        title="发起升级动作"
         subtitle="配置 Agent / Beat 升级目标与执行窗口"
         footer={
           <>
@@ -706,76 +927,63 @@ export function AgentManagementView() {
         }
       >
         <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div className="sm:col-span-2">
-              <label className="block text-[12px] font-medium text-[var(--c-text)] mb-1.5">
-                动作类型 <span className="text-rose-500">*</span>
-              </label>
               <AegisSelect
+                label="动作类型"
+                required
+                variant="standard"
                 value={actionType}
                 onChange={setActionType}
-                groupLabel="动作类型"
                 options={[{ value: 'upgrade', label: '升级' }]}
-                className="w-full"
               />
             </div>
-            <div>
-              <label className="block text-[12px] font-medium text-[var(--c-text)] mb-1.5">
-                目标平台 <span className="text-rose-500">*</span>
-              </label>
-              <AegisSelect
-                value={targetPlatform}
-                onChange={setTargetPlatform}
-                groupLabel="目标平台"
-                options={[
-                  { value: '', label: '请选择目标平台' },
-                  { value: 'linux-amd64', label: 'linux-amd64' },
-                  { value: 'linux-arm64', label: 'linux-arm64' },
-                  { value: 'windows-amd64', label: 'windows-amd64' },
-                ]}
-                className="w-full"
-              />
-            </div>
-            <div>
-              <label className="block text-[12px] font-medium text-[var(--c-text)] mb-1.5">
-                Agent 版本
-              </label>
-              <AegisSelect
-                value={agentVersion}
-                onChange={setAgentVersion}
-                groupLabel="Agent 版本"
-                options={[
-                  { value: '', label: '选填，不升级 Agent 可留空' },
-                  { value: '1.1.34', label: '1.1.34' },
-                  { value: '1.1.28', label: '1.1.28' },
-                  { value: '1.0.19', label: '1.0.19' },
-                ]}
-                className="w-full"
-              />
-            </div>
+            <AegisSelect
+              label="目标平台"
+              required
+              variant="standard"
+              value={targetPlatform}
+              onChange={setTargetPlatform}
+              options={[
+                { value: '', label: '请选择目标平台' },
+                { value: 'linux-amd64', label: 'linux-amd64' },
+                { value: 'linux-arm64', label: 'linux-arm64' },
+                { value: 'windows-amd64', label: 'windows-amd64' },
+              ]}
+            />
+            <AegisSelect
+              label="Agent 版本"
+              variant="standard"
+              value={agentVersion}
+              onChange={setAgentVersion}
+              options={[
+                { value: '', label: '选填，不升级 Agent 可留空' },
+                { value: '1.1.34', label: '1.1.34' },
+                { value: '1.1.28', label: '1.1.28' },
+                { value: '1.0.19', label: '1.0.19' },
+              ]}
+            />
           </div>
 
           <div>
-            <p className="text-[12px] font-semibold text-[var(--c-text)] mb-2">
+            <p className="text-[12px] font-medium text-slate-700 dark:text-slate-300 mb-2">
               Beat 升级版本
-              <span className="ml-1.5 font-normal text-[var(--c-text-muted)]">（选填）</span>
+              <span className="ml-1.5 font-normal text-slate-400 dark:text-slate-500">（选填）</span>
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-[var(--c-border)] bg-slate-50/60 dark:bg-white/[0.02] p-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/60 dark:bg-white/[0.02] p-3">
               {BEAT_FIELDS.map((beat) => (
-                <div key={beat}>
-                  <label className="block text-[11px] text-[var(--c-text-muted)] mb-1">{beat}</label>
-                  <AegisSelect
-                    value={beatVersions[beat] ?? ''}
-                    onChange={(v) => setBeatVersions((prev) => ({ ...prev, [beat]: v }))}
-                    groupLabel={beat}
-                    options={[
-                      { value: '', label: '不升级' },
-                      { value: '0.1.34', label: '0.1.34' },
-                      { value: '0.1.12', label: '0.1.12' },
-                    ]}
-                    className="w-full"
-                  />
-                </div>
+                <AegisSelect
+                  key={beat}
+                  label={beat}
+                  variant="standard"
+                  value={beatVersions[beat] ?? ''}
+                  onChange={(v) => setBeatVersions((prev) => ({ ...prev, [beat]: v }))}
+                  options={[
+                    { value: '', label: '不升级' },
+                    { value: '0.1.34', label: '0.1.34' },
+                    { value: '0.1.12', label: '0.1.12' },
+                  ]}
+                />
               ))}
             </div>
           </div>
@@ -787,7 +995,7 @@ export function AgentManagementView() {
             placeholder="多个 ID 用英文逗号分隔，留空表示按在线 Agent 展开"
           />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <AegisInput
               label="输入类型"
               value={inputType}
@@ -800,32 +1008,31 @@ export function AgentManagementView() {
               onChange={(e) => setTimeoutSec(e.target.value)}
               placeholder="300"
             />
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[12px] font-medium text-[var(--c-text)]">开始时间</span>
+            <label className="space-y-1.5 block">
+              <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                开始时间
+              </span>
               <input
                 type="datetime-local"
                 value={startAt}
                 onChange={(e) => setStartAt(e.target.value)}
-                className="h-9 px-3 rounded-[var(--r-md)] border border-[var(--c-border)] bg-[var(--c-bg-input)] text-[12px] text-[var(--c-text)] focus:outline-none focus:border-[var(--c-primary)]"
+                className="w-full h-[31px] px-3 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-slate-900/90 text-[12.5px] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-violet-500 dark:focus:border-violet-400"
               />
             </label>
-            <label className="flex flex-col gap-1.5">
-              <span className="text-[12px] font-medium text-[var(--c-text)]">过期时间</span>
+            <label className="space-y-1.5 block">
+              <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                过期时间
+              </span>
               <input
                 type="datetime-local"
                 value={expireAt}
                 onChange={(e) => setExpireAt(e.target.value)}
-                className="h-9 px-3 rounded-[var(--r-md)] border border-[var(--c-border)] bg-[var(--c-bg-input)] text-[12px] text-[var(--c-text)] focus:outline-none focus:border-[var(--c-primary)]"
+                className="w-full h-[31px] px-3 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-slate-900/90 text-[12.5px] text-slate-900 dark:text-slate-100 focus:outline-none focus:border-violet-500 dark:focus:border-violet-400"
               />
             </label>
           </div>
         </div>
       </AegisModal>
-
-      <AegisToastViewport
-        toasts={toasts}
-        onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
-      />
     </div>
   );
 }

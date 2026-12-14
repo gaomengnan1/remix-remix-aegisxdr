@@ -407,12 +407,18 @@ function AppShell() {
                 (riskGovSubId === 'block-logs' ||
                   riskGovSubId === 'block-logs-policy' ||
                   riskGovSubId === 'block-logs-ndr');
+              const configSubId =
+                renderedSecondaryByPrimary.config || 'system-status';
               const isSystemStatusPage =
-                renderedPrimaryId === 'config' &&
-                (renderedSecondaryByPrimary.config || 'system-status') === 'system-status';
+                renderedPrimaryId === 'config' && configSubId === 'system-status';
               const isNdrConfigPage =
+                renderedPrimaryId === 'config' && configSubId === 'ndr-config';
+              const isConfigFillPage =
                 renderedPrimaryId === 'config' &&
-                renderedSecondaryByPrimary.config === 'ndr-config';
+                (configSubId === 'agent-management' ||
+                  configSubId === 'model-management' ||
+                  configSubId === 'user-management' ||
+                  configSubId === 'operation-logs');
               const isStrictLockedListPage =
                 isVulnIntelPage ||
                 isTwoHighOneWeakPage ||
@@ -429,7 +435,8 @@ function AppShell() {
                 isExposurePage ||
                 isStrictLockedListPage ||
                 isSystemStatusPage ||
-                isNdrConfigPage;
+                isNdrConfigPage ||
+                isConfigFillPage;
               return (
                 <main
                   className={
@@ -448,7 +455,8 @@ function AppShell() {
                                 isExposurePage ||
                                 isStrictLockedListPage ||
                                 isSystemStatusPage ||
-                                isNdrConfigPage
+                                isNdrConfigPage ||
+                                isConfigFillPage
                               ? 'px-6 lg:px-10 pb-4 pt-[86px]'
                               : 'px-6 lg:px-10 pb-5 pt-[86px]'
                         }`

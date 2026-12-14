@@ -1,20 +1,31 @@
 import React, { useMemo, useState } from 'react';
-import { Download, Eye, RotateCcw, Search } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  Eye,
+  RotateCcw,
+  Search,
+  XCircle,
+} from 'lucide-react';
 import {
   AuditModule,
   AuditResult,
   OperationLogRecord,
   useAuditLog,
 } from '../../context/AuditLogContext';
-import { AegisSelect as FilterSelect } from '../aegis/AegisSelect';
 import { useAegisToast } from '../aegis/AegisToast';
 import { PageHeader } from '../common/SecurityPrimitives';
 import {
   AegisButton,
   AegisDrawer,
+  AegisEmptyState,
+  AegisInput,
   AegisPagination,
+  AegisSelect,
   AegisTable,
   AegisTableColumn,
+  AegisTabs,
 } from '../ui';
 
 const MODULE_OPTIONS: { value: 'all' | AuditModule; label: string }[] = [
@@ -36,8 +47,7 @@ const MODULE_OPTIONS: { value: 'all' | AuditModule; label: string }[] = [
   { value: '登录认证', label: '登录认证' },
 ];
 
-const CARD_SURFACE =
-  'rounded-2xl bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] shadow-[0_1px_2px_rgba(15,23,42,0.04)]';
+const INITIAL_DATE_FALLBACK = '2026-12-09';
 
 export function OperationLogsView() {
   const { logs, addLog } = useAuditLog();
@@ -51,28 +61,22 @@ export function OperationLogsView() {
   const [pageSize, setPageSize] = useState(10);
   const [activeLog, setActiveLog] = useState<OperationLogRecord | null>(null);
 
-  const todayPrefix = '2026-12-09';
-
-  const summary = useMemo(() => {
-    const todayLogs = logs.filter((l) => l.timestamp.startsWith(todayPrefix));
-    const successCount = logs.filter((l) => l.result === '成功').length;
-    const failCount = logs.filter((l) => l.result === '失败').length;
-    const highSensCount = logs.filter((l) => l.highSensitivity).length;
-    return {
-      total: logs.length,
-      today: todayLogs.length,
-      successRate: logs.length ? Math.round((successCount / logs.length) * 100) : 100,
-      failCount,
-      highSensCount,
-    };
-  }, [logs]);
+  const latestDatePrefix = useMemo(
+    () => logs[0]?.timestamp.slice(0, 10) || INITIAL_DATE_FALLBACK,
+    [logs]
+  );
 
   const filteredLogs = useMemo(() => {
     const q = keyword.trim().toLowerCase();
+    const anchorMs = Date.parse(`${latestDatePrefix}T23:59:59`);
     return logs.filter((item) => {
       if (moduleFilter !== 'all' && item.module !== moduleFilter) return false;
       if (resultFilter !== 'all' && item.result !== resultFilter) return false;
-      if (rangeFilter === 'today' && !item.timestamp.startsWith(todayPrefix)) return false;
+      if (rangeFilter === 'today' && !item.timestamp.startsWith(latestDatePrefix)) return false;
+      if (rangeFilter === '7d' && Number.isFinite(anchorMs)) {
+        const itemMs = Date.parse(item.timestamp.replace(' ', 'T'));
+        if (Number.isFinite(itemMs) && anchorMs - itemMs > 7 * 86400 * 1000) return false;
+      }
       if (!q) return true;
       return (
         item.operator.toLowerCase().includes(q) ||
@@ -84,7 +88,7 @@ export function OperationLogsView() {
         item.detail.toLowerCase().includes(q)
       );
     });
-  }, [logs, keyword, moduleFilter, resultFilter, rangeFilter]);
+  }, [logs, keyword, moduleFilter, resultFilter, rangeFilter, latestDatePrefix]);
 
   const totalPages = Math.max(1, Math.ceil(filteredLogs.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -98,6 +102,14 @@ export function OperationLogsView() {
     moduleFilter !== 'all' ||
     resultFilter !== 'all' ||
     rangeFilter !== 'all';
+
+  const resetFilters = () => {
+    setKeyword('');
+    setModuleFilter('all');
+    setResultFilter('all');
+    setRangeFilter('all');
+    setPage(1);
+  };
 
   const handleExportCsv = () => {
     const headers = ['日志ID', '操作时间', '操作人', '所属角色', '所属模块', '操作动作', '操作对象', '来源IP', '结果', '详情'];
@@ -179,10 +191,9 @@ export function OperationLogsView() {
       render: (row) => (
         <div className="flex items-center gap-1.5 whitespace-nowrap">
           {row.highSensitivity && (
-            <span
-              title="高敏感配置变更"
-              className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"
-            />
+            <span title="高敏感配置变更" className="inline-flex shrink-0">
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+            </span>
           )}
           <span className="text-[13px] text-slate-800 dark:text-slate-100">{row.action}</span>
         </div>
@@ -220,11 +231,11 @@ export function OperationLogsView() {
               : 'text-rose-600 dark:text-rose-400'
           }`}
         >
-          <span
-            className={`w-1.5 h-1.5 rounded-full ${
-              row.result === '成功' ? 'bg-emerald-500' : 'bg-rose-500'
-            }`}
-          />
+          {row.result === '成功' ? (
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+          ) : (
+            <XCircle className="w-3.5 h-3.5 shrink-0" />
+          )}
           <span>{row.result}</span>
         </span>
       ),
@@ -244,121 +255,89 @@ export function OperationLogsView() {
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="flex-1 min-h-0 flex flex-col gap-3">
       <PageHeader
         title="操作日志"
         subtitle="全平台跨模块安全操作、配置变更与权限审计追踪（实时汇总各业务与系统模块操作）"
         actions={
-          <AegisButton
-            variant="default"
-            size="default"
-            leftIcon={<Download className="w-3.5 h-3.5" />}
-            onClick={handleExportCsv}
-          >
-            导出 CSV
-          </AegisButton>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <AegisButton
+              variant="default"
+              size="default"
+              leftIcon={<Download className="w-3.5 h-3.5" />}
+              onClick={handleExportCsv}
+            >
+              导出 CSV
+            </AegisButton>
+            <AegisTabs
+              variant="segmented"
+              size="compact"
+              value={rangeFilter}
+              onChange={(val) => {
+                setRangeFilter(val as 'all' | 'today' | '7d');
+                setPage(1);
+              }}
+              ariaLabel="操作日志时间范围"
+              items={[
+                { id: 'all', label: '全部' },
+                { id: 'today', label: '当天' },
+                { id: '7d', label: '近 7 天' },
+              ]}
+            />
+          </div>
         }
       />
 
-      {/* 单容器统一审计概览条 */}
-      <section className={`${CARD_SURFACE} grid grid-cols-2 md:grid-cols-4 divide-y md:divide-y-0 md:divide-x divide-slate-200/75 dark:divide-white/[0.07] overflow-hidden`}>
-        <div className="px-5 py-3.5">
-          <div className="text-[12px] text-slate-500 dark:text-slate-400">累计审计记录</div>
-          <div className="mt-1 flex items-baseline gap-2">
-            <span className="font-mono text-[22px] font-semibold tabular-nums text-slate-900 dark:text-white leading-none">
-              {summary.total}
-            </span>
-            <span className="text-[11.5px] text-slate-400 dark:text-slate-500 font-mono tabular-nums">
-              今日 +{summary.today}
-            </span>
-          </div>
-        </div>
-        <div className="px-5 py-3.5">
-          <div className="text-[12px] text-slate-500 dark:text-slate-400">执行成功率</div>
-          <div className="mt-1 font-mono text-[22px] font-semibold tabular-nums text-emerald-600 dark:text-emerald-400 leading-none">
-            {summary.successRate}%
-          </div>
-        </div>
-        <div className="px-5 py-3.5">
-          <div className="text-[12px] text-slate-500 dark:text-slate-400">高敏配置变更</div>
-          <div className="mt-1 font-mono text-[22px] font-semibold tabular-nums text-amber-600 dark:text-amber-400 leading-none">
-            {summary.highSensCount}
-          </div>
-        </div>
-        <div className="px-5 py-3.5">
-          <div className="text-[12px] text-slate-500 dark:text-slate-400">异常 / 失败事件</div>
-          <div className="mt-1 font-mono text-[22px] font-semibold tabular-nums text-rose-600 dark:text-rose-400 leading-none">
-            {summary.failCount}
-          </div>
-        </div>
-      </section>
-
-      {/* 筛选栏 */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[260px]">
-          <div className="relative w-full sm:w-72">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
+      {/* 磨砂过滤工具栏（无顶部概览卡片） */}
+      <div className="shrink-0 rounded-2xl bg-white/86 dark:bg-[#172136]/80 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_8px_24px_-16px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_28px_-16px_rgba(0,0,0,0.55)] p-3 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
+          <div className="flex-1 min-w-[220px] max-w-sm">
+            <AegisInput
+              prefixIcon={<Search className="w-3.5 h-3.5" />}
               value={keyword}
               onChange={(e) => {
                 setKeyword(e.target.value);
                 setPage(1);
               }}
               placeholder="搜索操作人、来源 IP、对象或摘要..."
-              className="w-full h-8 pl-8 pr-3 rounded-[10px] bg-white/90 dark:bg-slate-900/80 border border-slate-200/90 dark:border-white/[0.1] text-[12.5px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-violet-500"
             />
           </div>
 
-          <FilterSelect
-            groupLabel="所属模块"
-            value={moduleFilter}
-            onChange={(v) => {
-              setModuleFilter(v as 'all' | AuditModule);
-              setPage(1);
-            }}
-            options={MODULE_OPTIONS}
-          />
+          <div className="w-36 shrink-0">
+            <AegisSelect
+              variant="standard"
+              active={moduleFilter !== 'all'}
+              value={moduleFilter}
+              onChange={(v) => {
+                setModuleFilter(v as 'all' | AuditModule);
+                setPage(1);
+              }}
+              options={MODULE_OPTIONS}
+            />
+          </div>
 
-          <FilterSelect
-            groupLabel="执行结果"
-            value={resultFilter}
-            onChange={(v) => {
-              setResultFilter(v as 'all' | AuditResult);
-              setPage(1);
-            }}
-            options={[
-              { value: 'all', label: '结果：全部' },
-              { value: '成功', label: '仅成功' },
-              { value: '失败', label: '仅失败' },
-            ]}
-          />
-
-          <FilterSelect
-            groupLabel="时间范围"
-            value={rangeFilter}
-            onChange={(v) => {
-              setRangeFilter(v as 'all' | 'today' | '7d');
-              setPage(1);
-            }}
-            options={[
-              { value: 'all', label: '时间：全部' },
-              { value: 'today', label: '今天' },
-              { value: '7d', label: '近 7 天' },
-            ]}
-          />
+          <div className="w-32 shrink-0">
+            <AegisSelect
+              variant="standard"
+              active={resultFilter !== 'all'}
+              value={resultFilter}
+              onChange={(v) => {
+                setResultFilter(v as 'all' | AuditResult);
+                setPage(1);
+              }}
+              options={[
+                { value: 'all', label: '结果：全部' },
+                { value: '成功', label: '仅成功' },
+                { value: '失败', label: '仅失败' },
+              ]}
+            />
+          </div>
 
           {hasFilters && (
             <button
               type="button"
-              onClick={() => {
-                setKeyword('');
-                setModuleFilter('all');
-                setResultFilter('all');
-                setRangeFilter('all');
-                setPage(1);
-              }}
-              className="inline-flex items-center gap-1 h-8 px-2.5 text-[12px] text-slate-500 hover:text-violet-600 dark:text-slate-400 dark:hover:text-violet-300 cursor-pointer"
+              onClick={resetFilters}
+              className="inline-flex items-center gap-1 h-[31px] px-2.5 text-[12px] font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               <span>重置</span>
@@ -366,42 +345,63 @@ export function OperationLogsView() {
           )}
         </div>
 
-        <span className="font-mono text-[12px] tabular-nums text-slate-500 dark:text-slate-400">
-          匹配 {filteredLogs.length} 条
+        <span className="font-mono text-[12px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+          {hasFilters ? `命中 ${filteredLogs.length} / ${logs.length}` : `共 ${logs.length} 条`}
         </span>
       </div>
 
-      {/* 审计日志表格 */}
-      <AegisTable
-        variant="glass"
-        compact
-        columns={columns}
-        data={pagedLogs}
-        rowKey={(row) => row.id}
-        onRowClick={(row) => setActiveLog(row)}
-        emptyText="暂无符合条件的操作日志"
-        rowActions={[
-          {
-            id: 'detail',
-            label: '详情',
-            icon: <Eye className="w-3 h-3" />,
-            onClick: (row) => setActiveLog(row),
-          },
-        ]}
-      />
+      {/* 审计日志表格与底部分页（遵循单行 48px 高度规范） */}
+      <div className="flex-1 min-h-0 flex flex-col gap-3">
+        {filteredLogs.length === 0 ? (
+          <div className="flex-1 min-h-0 flex flex-col justify-center">
+            <AegisEmptyState
+              variant="glass"
+              title="暂无符合条件的操作日志"
+              description="当前筛选条件未命中任何审计记录，可重置筛选查看全量操作日志。"
+              actionLabel={hasFilters ? '重置全部筛选' : undefined}
+              onAction={hasFilters ? resetFilters : undefined}
+            />
+          </div>
+        ) : (
+          <>
+            <div className="flex-1 min-h-0 flex flex-col">
+              <AegisTable
+                variant="glass"
+                fillHeight
+                rowLines={1}
+                columns={columns}
+                data={pagedLogs}
+                rowKey={(row) => row.id}
+                onRowClick={(row) => setActiveLog(row)}
+                rowActions={[
+                  {
+                    id: 'detail',
+                    label: '详情',
+                    icon: <Eye className="w-3 h-3" />,
+                    onClick: (row) => setActiveLog(row),
+                  },
+                ]}
+              />
+            </div>
 
-      <AegisPagination
-        variant="capsule-bar"
-        currentPage={safePage}
-        totalPages={totalPages}
-        totalItems={filteredLogs.length}
-        pageSize={pageSize}
-        onPageChange={setPage}
-        onPageSizeChange={(size) => {
-          setPageSize(size);
-          setPage(1);
-        }}
-      />
+            <div className="shrink-0">
+              <AegisPagination
+                variant="capsule-bar"
+                currentPage={safePage}
+                totalPages={totalPages}
+                totalItems={filteredLogs.length}
+                pageSize={pageSize}
+                pageSizeOptions={[10, 20, 50]}
+                onPageChange={setPage}
+                onPageSizeChange={(size) => {
+                  setPageSize(size);
+                  setPage(1);
+                }}
+              />
+            </div>
+          </>
+        )}
+      </div>
 
       {/* 日志详情抽屉 */}
       <AegisDrawer
