@@ -106,15 +106,6 @@ export const SYSTEM_VULN_FIELDS: SystemVulnFieldMeta[] = [
     note: '未修复 / 已修复 / 忽略，驱动处置闭环统计',
   },
   {
-    key: 'cvss',
-    label: 'CVSS 评分',
-    fieldTypeLabel: '动态评分 (0-10)',
-    showInTable: false,
-    showInForm: false,
-    showInDetail: true,
-    note: '依据情报源与漏洞严重等级自动评估',
-  },
-  {
     key: 'exposure',
     label: '暴露面',
     fieldTypeLabel: '网络位置枚举',
@@ -158,15 +149,6 @@ export const SYSTEM_VULN_FIELDS: SystemVulnFieldMeta[] = [
     showInForm: true,
     showInDetail: true,
     note: '漏洞触发条件、危害分析与临时缓解或升级方案',
-  },
-  {
-    key: 'attachments',
-    label: '附件材料',
-    fieldTypeLabel: '文件附件',
-    showInTable: false,
-    showInForm: true,
-    showInDetail: true,
-    note: '复现截图、扫描报告或整改证明（Word / PDF / 图片）',
   },
 ];
 

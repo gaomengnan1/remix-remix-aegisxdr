@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
@@ -8,20 +8,14 @@ import {
   CheckCircle2,
   CircleCheck,
   Copy,
-  Download,
-  Eye,
-  FileImage,
-  FileText,
   Minus,
   MinusCircle,
-  Paperclip,
   Pencil,
   ScanSearch,
   ShieldCheck,
   ShieldOff,
   SlidersHorizontal,
   Trash2,
-  Upload,
   X,
   XCircle,
 } from 'lucide-react';
@@ -406,8 +400,6 @@ export function VulnDetailDrawer({
   onChangeStatus,
   onInvestigate,
   onDelete,
-  onAddAttachments,
-  onRemoveAttachment,
   onNotify,
   topBanner,
   extraSection,
@@ -419,11 +411,9 @@ export function VulnDetailDrawer({
   const riskCtx = useOptionalRiskDiscovery();
   const customVulnFields = riskCtx?.customVulnFields ?? [];
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [previewAttachment, setPreviewAttachment] = useState<VulnAttachment | null>(null);
   const [editingCustomFields, setEditingCustomFields] = useState(false);
   const [customDraft, setCustomDraft] = useState<Record<string, string>>({});
   const [customSaveError, setCustomSaveError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setEditingCustomFields(false);
@@ -462,10 +452,6 @@ export function VulnDetailDrawer({
     }
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (previewAttachment) {
-        setPreviewAttachment(null);
-        return;
-      }
       const openDialogs = document.querySelectorAll('[role="dialog"]');
       if (openDialogs.length > 1) return;
       onClose();
@@ -474,10 +460,10 @@ export function VulnDetailDrawer({
     return () => {
       document.removeEventListener('keydown', handleEsc);
     };
-  }, [vuln, onClose, previewAttachment]);
+  }, [vuln, onClose]);
 
   const matchedIntel = useMemo(() => {
-    if (!vuln) return null;
+    if (!vuln || toVulnLevel(vuln) !== 'key-vuln') return null;
     const targetCve = vuln.cveId.trim().toUpperCase();
     return (
       intelList.find(
@@ -497,37 +483,6 @@ export function VulnDetailDrawer({
     window.setTimeout(() => {
       setCopiedKey((prev) => (prev === key ? null : prev));
     }, 1500);
-  };
-
-  const handleUploadAttachments = async (files: FileList | null) => {
-    if (!vuln || !files || files.length === 0 || !onAddAttachments) return;
-    const { accepted, rejectedNames } = await readVulnAttachmentFiles(files);
-    if (accepted.length > 0) {
-      onAddAttachments(vuln.id, accepted);
-      onNotify(
-        'success',
-        `已上传 ${accepted.length} 个附件`,
-        accepted.map((a) => a.name).join('、')
-      );
-    }
-    if (rejectedNames.length > 0) {
-      onNotify(
-        'warning',
-        '部分文件格式不支持',
-        `仅支持 Word(.doc/.docx)、PDF、PNG、JPG，已忽略：${rejectedNames.join('、')}`
-      );
-    }
-  };
-
-  const handleDownloadAttachment = (att: VulnAttachment) => {
-    if (!att.dataUrl) {
-      onNotify('info', '演示附件暂不支持下载', att.name);
-      return;
-    }
-    const link = document.createElement('a');
-    link.href = att.dataUrl;
-    link.download = att.name;
-    link.click();
   };
 
   const drawerContent = (
@@ -572,46 +527,64 @@ export function VulnDetailDrawer({
               matchedIntel?.detectionRule ||
               (hasRule ? `${vuln.cveId} 漏洞利用特征检测规则` : '未关联关键漏洞检测规则');
             const ruleEngine = vuln.ruleEngine || 'Aegis 流量深度检测 / 虚拟补丁引擎';
-            const exploitInWild = vuln.exploitInWild ?? (isKeyVuln ? true : false);
-            const hasPublicPoc =
-              vuln.hasPublicPoc ??
-              (matchedIntel ? matchedIntel.hasPoc : isKeyVuln || level === 'urgent');
+            const exploitInWild = isKeyVuln ? (vuln.exploitInWild ?? true) : false;
+            const hasPublicPoc = isKeyVuln
+              ? (vuln.hasPublicPoc ?? (matchedIntel ? matchedIntel.hasPoc : true))
+              : false;
             const mitigationText =
               vuln.mitigation ||
-              (matchedIntel?.remediation ??
-                `建议优先升级 ${vuln.affectedPackage} 至 ${vuln.fixedVersion}；若短期无法变更，请在边界或主机侧收敛 ${vuln.assetIp}:${vuln.ports[0] ?? '-'} 的非必要访问来源。`);
-            const attachments = vuln.attachments ?? [];
+              (isKeyVuln && matchedIntel?.remediation
+                ? matchedIntel.remediation
+                : `建议优先升级 ${vuln.affectedPackage} 至 ${vuln.fixedVersion}；若短期无法变更，请在边界或主机侧收敛 ${vuln.assetIp}:${vuln.ports[0] ?? '-'} 的非必要访问来源。`);
 
             const specRows: {
               label: string;
               value: string;
               mono?: boolean;
               accent?: 'emerald';
-            }[] = [
-              { label: '漏洞编号', value: vuln.cveId || '-', mono: true },
-              { label: '漏洞来源', value: sourceLabel },
-              { label: 'CNVD 编号', value: cnvdId, mono: true },
-              { label: 'CNNVD 编号', value: cnnvdId, mono: true },
-              {
-                label: 'CWE 分类',
-                value: vuln.cwe && vuln.cwe !== 'CWE-000' ? vuln.cwe : '-',
-                mono: true,
-              },
-              { label: '暴露面', value: vuln.exposure || '-' },
-              { label: '受影响组件', value: vuln.affectedPackage || '待确认', mono: true },
-              {
-                label: '建议修复版本',
-                value: vuln.fixedVersion || '待确认',
-                mono: true,
-                accent: 'emerald',
-              },
-              { label: '发现时间', value: vuln.discoveredAt || '-', mono: true },
-              {
-                label: '修复时间',
-                value: vuln.fixedAt || (normalizedStatus === 'fixed' ? '已修复' : '-'),
-                mono: true,
-              },
-            ];
+            }[] = isKeyVuln
+              ? [
+                  { label: '漏洞编号', value: vuln.cveId || '-', mono: true },
+                  { label: '漏洞来源', value: sourceLabel },
+                  { label: 'CNVD 编号', value: cnvdId, mono: true },
+                  { label: 'CNNVD 编号', value: cnnvdId, mono: true },
+                  {
+                    label: 'CWE 分类',
+                    value: vuln.cwe && vuln.cwe !== 'CWE-000' ? vuln.cwe : '-',
+                    mono: true,
+                  },
+                  { label: '暴露面', value: vuln.exposure || '-' },
+                  { label: '受影响组件', value: vuln.affectedPackage || '待确认', mono: true },
+                  {
+                    label: '建议修复版本',
+                    value: vuln.fixedVersion || '待确认',
+                    mono: true,
+                    accent: 'emerald',
+                  },
+                  { label: '发现时间', value: vuln.discoveredAt || '-', mono: true },
+                  {
+                    label: '修复时间',
+                    value: vuln.fixedAt || (normalizedStatus === 'fixed' ? '已修复' : '-'),
+                    mono: true,
+                  },
+                ]
+              : [
+                  { label: '漏洞编号', value: vuln.cveId || '-', mono: true },
+                  { label: '暴露面', value: vuln.exposure || '-' },
+                  { label: '受影响组件', value: vuln.affectedPackage || '待确认', mono: true },
+                  {
+                    label: '建议修复版本',
+                    value: vuln.fixedVersion || '待确认',
+                    mono: true,
+                    accent: 'emerald',
+                  },
+                  { label: '发现时间', value: vuln.discoveredAt || '-', mono: true },
+                  {
+                    label: '修复时间',
+                    value: vuln.fixedAt || (normalizedStatus === 'fixed' ? '已修复' : '-'),
+                    mono: true,
+                  },
+                ];
 
             return (
               <motion.aside
@@ -689,8 +662,8 @@ export function VulnDetailDrawer({
 
                 {/* 2. 主体滚动区：高密度单层排布，无嵌套卡片堆叠与冗余留白 */}
                 <div className="flex-1 min-h-0 overflow-y-auto aegis-scroll px-6 py-5 space-y-5 text-[13px]">
-                  {/* 核心研判 4 联概览条 */}
-                  <section className="rounded-xl border border-slate-200/85 dark:border-white/[0.08] bg-slate-50/75 dark:bg-white/[0.025] grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80 dark:divide-white/[0.07]">
+                  {/* 核心研判 3 联概览条 */}
+                  <section className="rounded-xl border border-slate-200/85 dark:border-white/[0.08] bg-slate-50/75 dark:bg-white/[0.025] grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/80 dark:divide-white/[0.07]">
                     <div className="px-3.5 py-2.5 min-w-0">
                       <div className="text-[11px] text-slate-400 dark:text-slate-500">
                         受影响资产
@@ -728,38 +701,6 @@ export function VulnDetailDrawer({
                       <div className="mt-0.5 font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate">
                         {protocolLabel}
                       </div>
-                    </div>
-
-                    <div className="px-3.5 py-2.5 min-w-0">
-                      <div className="text-[11px] text-slate-400 dark:text-slate-500">
-                        CVSS 评分
-                      </div>
-                      <div className="mt-1 flex items-center gap-2">
-                        <span className="font-mono text-[14px] font-bold tabular-nums text-slate-900 dark:text-white leading-none">
-                          {vuln.cvss > 0 ? vuln.cvss.toFixed(1) : '-'}
-                        </span>
-                        {vuln.cvss > 0 && (
-                          <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
-                            / 10
-                          </span>
-                        )}
-                      </div>
-                      {vuln.cvss > 0 ? (
-                        <div className="mt-1.5 w-full h-1.5 rounded-full bg-slate-200/80 dark:bg-white/[0.08] overflow-hidden">
-                          <div
-                            className={`h-full rounded-full ${
-                              vuln.cvss >= 9
-                                ? 'bg-rose-500'
-                                : vuln.cvss >= 7
-                                  ? 'bg-amber-500'
-                                  : 'bg-sky-500'
-                            }`}
-                            style={{ width: `${Math.min(100, vuln.cvss * 10)}%` }}
-                          />
-                        </div>
-                      ) : (
-                        <div className="mt-0.5 text-[11px] text-slate-400">暂无评分</div>
-                      )}
                     </div>
 
                     <div className="px-3.5 py-2.5 min-w-0">
@@ -943,10 +884,10 @@ export function VulnDetailDrawer({
                     )}
                   </section>
 
-                  {/* 漏洞情报与台账属性（双列紧凑网格，消除长条留白） */}
+                  {/* 关键漏洞展示情报与台账信息，非关键漏洞仅展示基础信息 */}
                   <section className="pt-4 border-t border-slate-200/75 dark:border-white/[0.07] space-y-2.5">
                     <h3 className="text-[13px] font-semibold text-slate-900 dark:text-white font-display">
-                      情报与台账信息
+                      {isKeyVuln ? '情报与台账信息' : '基础信息'}
                     </h3>
                     <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-8">
                       {specRows.map((row) => (
@@ -1174,166 +1115,6 @@ export function VulnDetailDrawer({
                     )}
                   </section>
 
-                  {/* 附件材料 */}
-                  <section className="pt-4 border-t border-slate-200/75 dark:border-white/[0.07] space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-[13px] font-semibold text-slate-900 dark:text-white font-display">
-                          附件材料
-                        </h3>
-                        <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
-                          {attachments.length}
-                        </span>
-                      </div>
-                      {onAddAttachments && (
-                        <div>
-                          <AegisButton
-                            variant="default"
-                            size="table"
-                            leftIcon={<Upload className="w-3.5 h-3.5" />}
-                            onClick={() => fileInputRef.current?.click()}
-                          >
-                            上传附件
-                          </AegisButton>
-                          <input
-                            ref={fileInputRef}
-                            type="file"
-                            multiple
-                            accept={ALLOWED_ATTACHMENT_ACCEPT}
-                            className="hidden"
-                            onChange={(e) => {
-                              void handleUploadAttachments(e.target.files);
-                              e.target.value = '';
-                            }}
-                          />
-                        </div>
-                      )}
-                    </div>
-
-                    {attachments.length === 0 ? (
-                      onAddAttachments ? (
-                        <button
-                          type="button"
-                          onClick={() => fileInputRef.current?.click()}
-                          className="w-full rounded-xl border border-dashed border-slate-200/95 hover:border-violet-300 dark:border-white/[0.12] dark:hover:border-violet-400/40 bg-slate-50/50 hover:bg-violet-50/40 dark:bg-white/[0.02] dark:hover:bg-violet-500/[0.06] px-3.5 py-3 flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400 transition-colors cursor-pointer"
-                        >
-                          <span className="flex items-center gap-2 min-w-0">
-                            <Paperclip className="w-3.5 h-3.5 shrink-0 opacity-65" />
-                            <span className="truncate">
-                              暂无附件，点击上传 Word（.doc/.docx）、PDF、PNG、JPG 材料
-                            </span>
-                          </span>
-                          <span className="text-violet-600 dark:text-violet-300 font-medium shrink-0">
-                            选择文件
-                          </span>
-                        </button>
-                      ) : (
-                        <div className="w-full rounded-xl border border-dashed border-slate-200/80 dark:border-white/[0.10] bg-slate-50/40 dark:bg-white/[0.015] px-3.5 py-3 flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
-                          <Paperclip className="w-3.5 h-3.5 shrink-0 opacity-65" />
-                          <span>暂无附件材料</span>
-                        </div>
-                      )
-                    ) : (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        {attachments.map((att) => {
-                          const isImage = ['png', 'jpg', 'jpeg'].includes(att.ext.toLowerCase());
-                          return (
-                            <div
-                              key={att.id}
-                              className="rounded-xl border border-slate-200/85 dark:border-white/[0.08] bg-slate-50/75 dark:bg-white/[0.03] px-3 py-2 flex items-center justify-between gap-2.5"
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                {isImage && att.dataUrl ? (
-                                  <img
-                                    src={att.dataUrl}
-                                    alt={att.name}
-                                    className="w-8 h-8 rounded-lg object-cover border border-slate-200 dark:border-white/10 shrink-0"
-                                  />
-                                ) : (
-                                  <div className="w-8 h-8 rounded-lg bg-violet-500/10 text-violet-600 dark:text-violet-300 flex items-center justify-center shrink-0">
-                                    {isImage ? (
-                                      <FileImage className="w-4 h-4" />
-                                    ) : (
-                                      <FileText className="w-4 h-4" />
-                                    )}
-                                  </div>
-                                )}
-                                <div className="min-w-0">
-                                  <p
-                                    title={att.name}
-                                    className="text-[12.5px] font-medium text-slate-800 dark:text-slate-100 truncate"
-                                  >
-                                    {att.name}
-                                  </p>
-                                  <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500 tabular-nums truncate">
-                                    {att.ext.toUpperCase()} · {formatFileSize(att.size)} ·{' '}
-                                    {att.uploadedAt}
-                                  </p>
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-0.5 shrink-0">
-                                {isImage && att.dataUrl && (
-                                  <button
-                                    type="button"
-                                    title="预览图片"
-                                    onClick={() => setPreviewAttachment(att)}
-                                    className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-violet-600 hover:bg-violet-50 dark:text-slate-400 dark:hover:text-violet-300 dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
-                                  >
-                                    <Eye className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  title="下载附件"
-                                  onClick={() => handleDownloadAttachment(att)}
-                                  className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:text-white dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
-                                >
-                                  <Download className="w-3.5 h-3.5" />
-                                </button>
-                                {onRemoveAttachment && (
-                                  <button
-                                    type="button"
-                                    title="删除附件"
-                                    onClick={() => onRemoveAttachment(vuln.id, att.id)}
-                                    className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:text-rose-300 dark:hover:bg-rose-500/15 transition-colors cursor-pointer"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </section>
-
-                  {/* 处置流转记录 */}
-                  {vuln.timeline.length > 0 && (
-                    <section className="pt-4 border-t border-slate-200/75 dark:border-white/[0.07] space-y-2.5">
-                      <h3 className="text-[13px] font-semibold text-slate-900 dark:text-white font-display">
-                        处置记录
-                      </h3>
-                      <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
-                        {vuln.timeline.slice(0, 8).map((event) => (
-                          <div key={event.id} className="py-2 first:pt-0 last:pb-0">
-                            <div className="flex items-center justify-between gap-3">
-                              <p className="text-[12.5px] font-medium text-slate-900 dark:text-slate-100">
-                                {event.action}
-                              </p>
-                              <span className="font-mono text-[11px] tabular-nums text-slate-400 dark:text-slate-500 whitespace-nowrap">
-                                {event.timestamp}
-                              </span>
-                            </div>
-                            <p className="mt-0.5 text-[11.5px] text-slate-500 dark:text-slate-400">
-                              {event.actor} · {event.role}
-                              {event.detail ? ` — ${event.detail}` : ''}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    </section>
-                  )}
                 </div>
 
                 {/* 3. 底部固定操作栏：支持调用方按业务场景自定义，默认展示漏洞列表操作栏 */}
@@ -1397,37 +1178,6 @@ export function VulnDetailDrawer({
                       )}
                     </div>
                   </footer>
-                )}
-
-                {/* 图片附件灯箱预览 */}
-                {previewAttachment?.dataUrl && (
-                  <div
-                    className="fixed inset-0 z-[900] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-6"
-                    onClick={() => setPreviewAttachment(null)}
-                  >
-                    <div
-                      className="relative max-w-[88vw] max-h-[85vh] rounded-2xl overflow-hidden bg-white dark:bg-[#141624] border border-white/15 shadow-2xl p-3 flex flex-col gap-2"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <div className="flex items-center justify-between gap-4 px-1">
-                        <span className="text-xs font-medium text-slate-800 dark:text-slate-100 truncate">
-                          {previewAttachment.name}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setPreviewAttachment(null)}
-                          className="w-7 h-7 rounded-lg inline-flex items-center justify-center text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10 cursor-pointer"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-                      <img
-                        src={previewAttachment.dataUrl}
-                        alt={previewAttachment.name}
-                        className="max-w-full max-h-[75vh] object-contain rounded-xl"
-                      />
-                    </div>
-                  </div>
                 )}
               </motion.aside>
             );

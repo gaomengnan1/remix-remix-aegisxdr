@@ -4996,16 +4996,28 @@ export function WorkbenchView({
                 {OVERVIEW_STATS.riskRatedAssets.total.toLocaleString()}
               </span>
               <span className="ml-auto hidden xl:flex items-center gap-1 font-mono tabular-nums text-[10.5px] whitespace-nowrap shrink-0">
-                <span className="text-rose-600 dark:text-rose-400 font-semibold">
-                  A {OVERVIEW_STATS.riskRatedAssets.byRating[0].count}
+                <span
+                  title={`风险值 ${OVERVIEW_STATS.riskRatedAssets.byRating[0].scoreRange}`}
+                  className="text-[var(--c-danger)] font-semibold"
+                >
+                  {OVERVIEW_STATS.riskRatedAssets.byRating[0].rating}{' '}
+                  {OVERVIEW_STATS.riskRatedAssets.byRating[0].count}
                 </span>
                 <span className="text-slate-300 dark:text-slate-600">·</span>
-                <span className="text-amber-600 dark:text-amber-400 font-medium">
-                  B {OVERVIEW_STATS.riskRatedAssets.byRating[1].count}
+                <span
+                  title={`风险值 ${OVERVIEW_STATS.riskRatedAssets.byRating[1].scoreRange}`}
+                  className="text-[var(--c-warn)] font-medium"
+                >
+                  {OVERVIEW_STATS.riskRatedAssets.byRating[1].rating}{' '}
+                  {OVERVIEW_STATS.riskRatedAssets.byRating[1].count}
                 </span>
                 <span className="text-slate-300 dark:text-slate-600">·</span>
-                <span className="text-slate-400 dark:text-slate-500">
-                  C {OVERVIEW_STATS.riskRatedAssets.byRating[2].count}
+                <span
+                  title={`风险值 ${OVERVIEW_STATS.riskRatedAssets.byRating[2].scoreRange}`}
+                  className="text-[var(--c-success)] font-medium"
+                >
+                  {OVERVIEW_STATS.riskRatedAssets.byRating[2].rating}{' '}
+                  {OVERVIEW_STATS.riskRatedAssets.byRating[2].count}
                 </span>
               </span>
             </div>

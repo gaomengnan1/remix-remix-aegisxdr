@@ -5,7 +5,6 @@ import {
   Boxes,
   Check,
   CheckCircle2,
-  Cloud,
   Copy,
   Cpu,
   Database,
@@ -45,6 +44,8 @@ import {
 import { PageHeader } from '../common/SecurityPrimitives';
 import {
   ASSET_OS_FAMILIES,
+  ASSET_RISK_HIGH_THRESHOLD,
+  ASSET_RISK_MEDIUM_THRESHOLD,
   AssetCategory,
   AssetCriticality,
   AssetListRecord,
@@ -122,30 +123,20 @@ const SOURCE_STYLE: Record<
   AssetListRecord['source'],
   { icon: React.ReactNode; subLabel: string; colorClass: string }
 > = {
-  agent: {
-    icon: <Cpu className="w-3 h-3 shrink-0" />,
-    subLabel: '主机探针采集',
-    colorClass: 'text-violet-600 dark:text-violet-300',
+  traffic: {
+    icon: <Activity className="w-3 h-3 shrink-0" />,
+    subLabel: '旁路流量解析',
+    colorClass: 'text-amber-600 dark:text-amber-400',
   },
   scan: {
     icon: <Radar className="w-3 h-3 shrink-0" />,
     subLabel: '端口主动探测',
     colorClass: 'text-emerald-600 dark:text-emerald-400',
   },
-  traffic: {
-    icon: <Activity className="w-3 h-3 shrink-0" />,
-    subLabel: '旁路流量解析',
-    colorClass: 'text-amber-600 dark:text-amber-400',
-  },
-  cmdb: {
-    icon: <Database className="w-3 h-3 shrink-0" />,
-    subLabel: '台账同步导入',
+  manual: {
+    icon: <Pencil className="w-3 h-3 shrink-0" />,
+    subLabel: '人工台账录入',
     colorClass: 'text-slate-600 dark:text-slate-300',
-  },
-  cloud: {
-    icon: <Cloud className="w-3 h-3 shrink-0" />,
-    subLabel: '云平台接口同步',
-    colorClass: 'text-sky-600 dark:text-sky-400',
   },
 };
 
@@ -179,9 +170,11 @@ function formatRelativeMinutes(minutesAgo: number): string {
 
 function matchRiskFilter(score: number, filter: RiskLevelFilter): boolean {
   if (filter === 'all') return true;
-  if (filter === 'high') return score >= 70;
-  if (filter === 'medium') return score >= 40 && score < 70;
-  return score < 40;
+  if (filter === 'high') return score > ASSET_RISK_HIGH_THRESHOLD;
+  if (filter === 'medium') {
+    return score >= ASSET_RISK_MEDIUM_THRESHOLD && score <= ASSET_RISK_HIGH_THRESHOLD;
+  }
+  return score < ASSET_RISK_MEDIUM_THRESHOLD;
 }
 
 function sortValue(row: AssetListRecord, key: SortKey): string | number {
@@ -640,8 +633,8 @@ export function AssetListView() {
       if (row.isZombie === 1) zombieCount += 1;
 
       riskSum += row.riskScore;
-      if (row.riskScore >= 70) highRiskCount += 1;
-      else if (row.riskScore >= 40) mediumRiskCount += 1;
+      if (row.riskScore > ASSET_RISK_HIGH_THRESHOLD) highRiskCount += 1;
+      else if (row.riskScore >= ASSET_RISK_MEDIUM_THRESHOLD) mediumRiskCount += 1;
       else lowRiskCount += 1;
 
       totalPorts += row.ports.length;
@@ -747,7 +740,7 @@ export function AssetListView() {
     let zombieCount = 0;
     filteredAssets.forEach((row) => {
       totalPorts += row.ports.length;
-      if (row.riskScore >= 70) highRisk += 1;
+      if (row.riskScore > ASSET_RISK_HIGH_THRESHOLD) highRisk += 1;
       if (row.isZombie === 1) zombieCount += 1;
     });
     return { totalPorts, highRisk, zombieCount };
@@ -863,43 +856,35 @@ export function AssetListView() {
         header: '风险值',
         sortable: true,
         align: 'left',
-        widthClass: 'w-[8.5%] min-w-[108px]',
+        widthClass: 'w-[8%] min-w-[96px]',
         render: (r) => {
           if (r.inactivePortZombie === 1) {
             return (
-              <div className="min-w-0 whitespace-nowrap flex flex-col items-start">
-                <div className="leading-5 flex items-center gap-1.5 tabular-nums">
-                  <span className="font-mono text-[13.5px] font-bold text-slate-400 dark:text-slate-500">
-                    0
-                  </span>
-                  <span className="inline-flex items-center rounded px-1.5 py-[1px] text-[10.5px] font-medium leading-tight bg-slate-200/75 dark:bg-white/[0.07] text-slate-500 dark:text-slate-400">
-                    已清零
-                  </span>
-                </div>
-                <p className="mt-1 leading-3 text-[10.5px] text-slate-400 dark:text-slate-500">
-                  已移出攻击面
-                </p>
+              <div
+                title="无活跃端口，风险分已清零并移出攻击面"
+                className="min-w-0 whitespace-nowrap flex flex-col items-start tabular-nums"
+              >
+                <span className="font-mono text-[15px] font-bold leading-5 text-slate-400 dark:text-slate-500">
+                  0
+                </span>
+                <span className="mt-0.5 inline-flex items-center gap-1.5 leading-4 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                  <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600 shrink-0" />
+                  <span>已清零</span>
+                </span>
               </div>
             );
           }
 
           const meta = getAssetRiskMeta(r.riskScore);
           return (
-            <div className="min-w-0 whitespace-nowrap flex flex-col items-start">
-              <div className="leading-5 flex items-center gap-1.5 tabular-nums">
-                <span className={`font-mono text-[13.5px] font-bold ${meta.textClass}`}>
-                  {r.riskScore}
-                </span>
-                <span className={`inline-flex items-center rounded px-1.5 py-[1px] text-[10.5px] font-medium leading-tight ${meta.subtleBgClass}`}>
-                  {meta.level}
-                </span>
-              </div>
-              <div className="mt-1.5 w-[74px] h-1.5 rounded-full bg-slate-200/80 dark:bg-white/[0.09] overflow-hidden">
-                <div
-                  className={`h-full rounded-full ${meta.barClass}`}
-                  style={{ width: `${Math.min(100, Math.max(8, r.riskScore))}%` }}
-                />
-              </div>
+            <div className="min-w-0 whitespace-nowrap flex flex-col items-start tabular-nums">
+              <span className={`font-mono text-[15px] font-bold leading-5 tracking-tight ${meta.textClass}`}>
+                {r.riskScore}
+              </span>
+              <span className={`mt-0.5 inline-flex items-center gap-1.5 leading-4 text-[11px] font-medium ${meta.textClass}`}>
+                <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full shrink-0 ${meta.barClass}`} />
+                <span>{meta.level}</span>
+              </span>
             </div>
           );
         },
@@ -974,22 +959,14 @@ export function AssetListView() {
         sortable: true,
         widthClass: 'w-[13%] min-w-[152px]',
         render: (r) => (
-          <div className="min-w-0 whitespace-nowrap">
-            <div className="flex items-center gap-1.5 leading-5 min-w-0">
-              <Terminal className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
-              <span
-                title={r.os}
-                className="text-xs font-medium text-slate-800 dark:text-slate-100 truncate"
-              >
-                {r.os}
-              </span>
-            </div>
-            <p
-              title={`系统指纹：${r.osHost}`}
-              className="mt-0.5 pl-[18px] leading-4 font-mono text-[11px] text-slate-400 dark:text-slate-500 truncate"
+          <div className="min-w-0 whitespace-nowrap flex items-center gap-1.5 leading-5">
+            <Terminal className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
+            <span
+              title={r.os}
+              className="text-xs font-medium text-slate-800 dark:text-slate-100 truncate"
             >
-              {r.osHost}
-            </p>
+              {r.os}
+            </span>
           </div>
         ),
       },
@@ -1269,16 +1246,16 @@ export function AssetListView() {
               }}
               className={`inline-flex items-center gap-1.5 transition-colors ${
                 riskLevelFilter === 'high'
-                  ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                  ? 'text-[var(--c-danger)] font-semibold'
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <ShieldAlert className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+              <ShieldAlert className="w-3.5 h-3.5 text-[var(--c-danger)] shrink-0" />
               <span>高风险资产</span>
               <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
                 {kpiStats.highRiskCount}
               </strong>
-              <span className="text-[11px] font-mono text-rose-600/90 dark:text-rose-400/90">
+              <span className="text-[11px] font-mono text-[var(--c-danger)]/90">
                 (均值 {kpiStats.avgRiskScore})
               </span>
             </button>
@@ -1384,7 +1361,7 @@ export function AssetListView() {
           <div className="w-[260px] ml-auto">
             <AegisInput
                 prefixIcon={<Search className="w-3.5 h-3.5" />}
-                placeholder="搜索 IP、名称、安全域、系统指纹..."
+                placeholder="搜索 IP、名称、安全域、操作系统..."
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);

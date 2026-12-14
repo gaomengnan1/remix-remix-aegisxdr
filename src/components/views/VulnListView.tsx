@@ -4,12 +4,9 @@ import {
   CheckCircle2,
   Copy,
   Download,
-  FileImage,
-  FileText,
   Flame,
   MinusCircle,
   MoreHorizontal,
-  Paperclip,
   Plus,
   Search,
   ShieldAlert,
@@ -40,12 +37,9 @@ import {
 import { useRiskDiscovery } from '../../context/RiskDiscoveryContext';
 import { VulnCustomFieldType } from '../../data/vulnCustomFields';
 import { VulnCustomFieldInput, VulnCustomFieldsModal } from './VulnCustomFieldsModal';
-import { RiskStatus, VulnAttachment, VulnerabilityRecord } from '../../types/aegis';
+import { RiskStatus, VulnerabilityRecord } from '../../types/aegis';
 import {
-  ALLOWED_ATTACHMENT_ACCEPT,
-  formatFileSize,
   normalizeVulnStatus,
-  readVulnAttachmentFiles,
   toVulnLevel,
   VULN_PROTOCOL_OPTIONS,
   VULN_STATUS_LABEL,
@@ -105,8 +99,6 @@ export function VulnListView() {
     intelList,
     updateVulnStatus,
     addVulnRecord,
-    addVulnAttachments,
-    removeVulnAttachment,
     deleteVulnRecords,
     customVulnFields,
     addCustomVulnField,
@@ -133,7 +125,6 @@ export function VulnListView() {
   const moreMenuRef = useRef<HTMLDivElement>(null);
   const batchStatusRef = useRef<HTMLDivElement>(null);
   const importFileRef = useRef<HTMLInputElement>(null);
-  const addAttachmentInputRef = useRef<HTMLInputElement>(null);
 
   const [fieldManagerOpen, setFieldManagerOpen] = useState(false);
 
@@ -151,7 +142,6 @@ export function VulnListView() {
   const [addFixedAt, setAddFixedAt] = useState('');
   const [addSummary, setAddSummary] = useState('');
   const [addMitigation, setAddMitigation] = useState('');
-  const [addAttachments, setAddAttachments] = useState<VulnAttachment[]>([]);
   const [addCustomValues, setAddCustomValues] = useState<Record<string, string>>({});
   const [addError, setAddError] = useState<string | null>(null);
 
@@ -393,7 +383,6 @@ export function VulnListView() {
     setAddFixedAt('');
     setAddSummary('');
     setAddMitigation('');
-    setAddAttachments([]);
     const initCustom: Record<string, string> = {};
     customVulnFields.forEach((field) => {
       initCustom[field.id] = field.defaultValue ?? '';
@@ -441,21 +430,6 @@ export function VulnListView() {
     pushToast('success', `已新增字段「${created.label}」`, '已实时追加至当前漏洞表单与漏洞详情。');
   };
 
-  const handleAddFormFiles = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    const { accepted, rejectedNames } = await readVulnAttachmentFiles(files);
-    if (accepted.length > 0) {
-      setAddAttachments((prev) => [...prev, ...accepted]);
-    }
-    if (rejectedNames.length > 0) {
-      pushToast(
-        'warning',
-        '部分文件格式不支持',
-        `仅支持 Word(.doc/.docx)、PDF、PNG、JPG，已忽略：${rejectedNames.join('、')}`
-      );
-    }
-  };
-
   const submitAdd = () => {
     if (!addTitle.trim()) {
       setAddError('请填写漏洞名称');
@@ -493,7 +467,6 @@ export function VulnListView() {
       fixedAt: addFixedAt || undefined,
       summary: addSummary,
       mitigation: addMitigation || undefined,
-      attachments: addAttachments,
       customFields: addCustomValues,
     });
     setAddOpen(false);
@@ -1033,8 +1006,6 @@ export function VulnListView() {
           setDetailId(null);
         }}
         onDelete={(vuln) => setDeletingIds([vuln.id])}
-        onAddAttachments={addVulnAttachments}
-        onRemoveAttachment={removeVulnAttachment}
         onOpenFieldManager={() => setFieldManagerOpen(true)}
         onNotify={pushToast}
       />
@@ -1162,7 +1133,7 @@ export function VulnListView() {
         onClose={() => setAddOpen(false)}
         size="wide"
         title="添加漏洞"
-        subtitle="手动录入漏洞基础属性、自定义扩展信息、缓解方式与附件材料"
+        subtitle="手动录入漏洞基础属性、自定义扩展信息与缓解方式"
         footerLeft={
           <button
             type="button"
@@ -1470,90 +1441,6 @@ export function VulnListView() {
               </div>
             )}
           </section>
-
-          {/* 上传附件（支持 Word / PDF / PNG / JPG） */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="block text-[12px] font-medium text-slate-700 dark:text-slate-300">
-                上传附件
-              </label>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                支持 Word（.doc/.docx）、PDF、PNG、JPG
-              </span>
-            </div>
-            <div
-              onClick={() => addAttachmentInputRef.current?.click()}
-              className="rounded-xl border border-dashed border-slate-300/90 dark:border-white/[0.14] hover:border-violet-400 dark:hover:border-violet-400/60 bg-slate-50/70 dark:bg-white/[0.02] px-4 py-3.5 flex items-center justify-between gap-3 cursor-pointer transition-colors"
-            >
-              <div className="flex items-center gap-2.5 text-xs text-slate-600 dark:text-slate-300">
-                <Paperclip className="w-4 h-4 text-violet-500 shrink-0" />
-                <span>点击选择复现截图、扫描报告或整改证明文件</span>
-              </div>
-              <span className="text-[12px] font-medium text-violet-600 dark:text-violet-300 shrink-0">
-                选择文件
-              </span>
-            </div>
-            <input
-              ref={addAttachmentInputRef}
-              type="file"
-              multiple
-              accept={ALLOWED_ATTACHMENT_ACCEPT}
-              className="hidden"
-              onChange={(e) => {
-                void handleAddFormFiles(e.target.files);
-                e.target.value = '';
-              }}
-            />
-
-            {addAttachments.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
-                {addAttachments.map((att) => {
-                  const isImage = ['png', 'jpg', 'jpeg'].includes(att.ext.toLowerCase());
-                  return (
-                    <div
-                      key={att.id}
-                      className="rounded-xl border border-slate-200/85 dark:border-white/[0.08] bg-white dark:bg-white/[0.04] px-3 py-2 flex items-center justify-between gap-2.5"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        {isImage && att.dataUrl ? (
-                          <img
-                            src={att.dataUrl}
-                            alt={att.name}
-                            className="w-7 h-7 rounded-md object-cover shrink-0 border border-slate-200 dark:border-white/10"
-                          />
-                        ) : isImage ? (
-                          <FileImage className="w-4 h-4 text-violet-500 shrink-0" />
-                        ) : (
-                          <FileText className="w-4 h-4 text-violet-500 shrink-0" />
-                        )}
-                        <div className="min-w-0">
-                          <p
-                            title={att.name}
-                            className="text-[12px] font-medium text-slate-800 dark:text-slate-100 truncate"
-                          >
-                            {att.name}
-                          </p>
-                          <p className="text-[10.5px] font-mono text-slate-400">
-                            {att.ext.toUpperCase()} · {formatFileSize(att.size)}
-                          </p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setAddAttachments((prev) => prev.filter((item) => item.id !== att.id))
-                        }
-                        className="w-6 h-6 rounded-md inline-flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer shrink-0"
-                        aria-label={`移除附件 ${att.name}`}
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
 
           {addError ? (
             <p className="text-[12px] text-rose-600 dark:text-rose-400">{addError}</p>

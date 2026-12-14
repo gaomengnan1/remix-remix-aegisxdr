@@ -1,15 +1,15 @@
 import { Severity } from '../types/navigation';
 
 export type VulnLevel = 'key-vuln' | 'urgent' | 'high' | 'medium' | 'low';
-export type RiskRating = 'A' | 'B' | 'C';
+export type RiskRating = '高风险' | '中风险' | '低风险';
 
 export const OVERVIEW_STATS = {
   riskRatedAssets: {
     total: 1286,
     byRating: [
-      { rating: 'A' as RiskRating, scoreRange: '> 500', count: 228, tone: 'rose' },
-      { rating: 'B' as RiskRating, scoreRange: '100 ~ 500', count: 421, tone: 'amber' },
-      { rating: 'C' as RiskRating, scoreRange: '< 100', count: 637, tone: 'emerald' },
+      { rating: '高风险' as RiskRating, scoreRange: '> 500', count: 228, tone: 'danger' },
+      { rating: '中风险' as RiskRating, scoreRange: '100 ~ 500', count: 421, tone: 'warn' },
+      { rating: '低风险' as RiskRating, scoreRange: '< 100', count: 637, tone: 'success' },
     ],
   },
   vulnTotal: 3842,
