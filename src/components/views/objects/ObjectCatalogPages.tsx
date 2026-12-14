@@ -1,9 +1,23 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Globe2, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import {
+  Check,
+  Globe2,
+  Layers,
+  Lock,
+  Monitor,
+  Pencil,
+  Plus,
+  Search,
+  Server,
+  Shield,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { PageHeader } from '../../common/SecurityPrimitives';
 import { AegisEmptyState } from '../../aegis/AegisEmptyState';
 import {
   AegisButton,
+  AegisInput,
   AegisModal,
   AegisPagination,
   AegisRadioGroup,
@@ -959,6 +973,13 @@ type DictDraftRow = {
   value: string;
 };
 
+const CATEGORY_ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+  操作系统: Monitor,
+  资产级别: Shield,
+  资产类型: Server,
+  资产形态: Layers,
+};
+
 function createDictDraftRows(values: string[]): DictDraftRow[] {
   const rows = values.map((value, idx) => ({
     id: `dict-${idx}-${Math.random().toString(36).slice(2, 6)}`,
@@ -983,7 +1004,7 @@ function DictCheckbox({
       aria-checked={checked}
       aria-label={ariaLabel}
       onClick={() => onChange(!checked)}
-      className={`mt-0.5 h-4 w-4 shrink-0 rounded-[5px] border flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/35 ${
+      className={`h-4 w-4 shrink-0 rounded-[5px] border flex items-center justify-center transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/35 ${
         checked
           ? 'bg-gradient-to-b from-violet-500 to-violet-700 border-violet-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_2px_6px_-1px_rgba(124,58,237,0.45)]'
           : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-600 hover:border-violet-400'
@@ -1008,15 +1029,21 @@ export function AssetCategoryPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
 
+  const normalizedQuery = q.trim().toLowerCase();
+
   const rows = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    if (!s) return items;
+    if (!normalizedQuery) return items;
     return items.filter(
       (r) =>
-        r.field.toLowerCase().includes(s) ||
-        r.values.some((v) => v.toLowerCase().includes(s))
+        r.field.toLowerCase().includes(normalizedQuery) ||
+        r.values.some((v) => v.toLowerCase().includes(normalizedQuery))
     );
-  }, [items, q]);
+  }, [items, normalizedQuery]);
+
+  const totalValues = useMemo(
+    () => items.reduce((sum, item) => sum + item.values.length, 0),
+    [items]
+  );
 
   const duplicateIds = useMemo(() => {
     const seen = new Map<string, string>();
@@ -1060,39 +1087,6 @@ export function AssetCategoryPage() {
     return () => window.clearTimeout(timer);
   }, [draftRows, modalOpen]);
 
-  const columns: AegisTableColumn<ObjectCategoryRow>[] = useMemo(
-    () => [
-      {
-        key: 'field',
-        header: '资产字段',
-        widthClass: 'w-[140px]',
-        render: (row) => (
-          <span className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
-            {row.field}
-          </span>
-        ),
-      },
-      {
-        key: 'values',
-        header: '字段取值范围',
-        widthClass: 'min-w-[360px]',
-        render: (row) => (
-          <div className="flex flex-wrap gap-1.5 py-0.5">
-            {row.values.map((v) => (
-              <span
-                key={v}
-                className="inline-flex rounded-md px-2 py-0.5 text-[11px] font-medium bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300"
-              >
-                {v}
-              </span>
-            ))}
-          </div>
-        ),
-      },
-    ],
-    []
-  );
-
   const openEdit = (row: ObjectCategoryRow) => {
     setEditing(row);
     setModalOpen(true);
@@ -1126,6 +1120,18 @@ export function AssetCategoryPage() {
     const id = `dict-new-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
     focusRowIdRef.current = id;
     setDraftRows((prev) => [...prev, { id, value: '' }]);
+    setFormError(null);
+  };
+
+  const handleRemoveSingleDraftRow = (id: string) => {
+    setDraftRows((prev) => {
+      const next = prev.filter((row) => row.id !== id);
+      if (next.length > 0) return next;
+      const emptyId = `dict-empty-${Date.now()}`;
+      focusRowIdRef.current = emptyId;
+      return [{ id: emptyId, value: '' }];
+    });
+    setSelectedIds((prev) => prev.filter((x) => x !== id));
     setFormError(null);
   };
 
@@ -1185,35 +1191,175 @@ export function AssetCategoryPage() {
 
   return (
     <>
-      <ObjectPageShell
-        title="资产分类"
-        subtitle="资产字段字典与取值范围（仅支持编辑字典项，不支持新增/删除分类）"
-        searchSlot={<SearchInput value={q} onChange={setQ} placeholder="搜索字段 / 取值..." />}
-        count={rows.length}
-        empty={rows.length === 0}
-        emptyTitle="暂无匹配分类"
-        emptyDescription="可调整搜索关键词后重试。"
-      >
-        <AegisTable
-          variant="glass"
-          rowLines={2}
-          fillHeight
-          className="min-w-0"
-          tableClassName="w-full min-w-[720px]"
-          rowKey={(r) => r.id}
-          data={rows}
-          columns={columns}
-          emptyText="暂无匹配数据"
-          rowActions={[
-            {
-              id: 'edit',
-              label: '编辑',
-              icon: <Pencil className="w-3 h-3" />,
-              onClick: openEdit,
-            },
-          ]}
-        />
-      </ObjectPageShell>
+      <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1 lg:overflow-hidden">
+        <div className="shrink-0">
+          <PageHeader
+            title="资产分类"
+            subtitle="资产字段字典与取值范围（仅支持编辑字典项，不支持新增/删除分类）"
+          />
+        </div>
+
+        {/* 精简指标与搜索栏 */}
+        <section
+          aria-label="资产分类概览与搜索"
+          className="shrink-0 rounded-2xl bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] px-4 py-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[12.5px]">
+              <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                <Lock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+                <span>系统分类</span>
+                <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
+                  {items.length}
+                </strong>
+              </span>
+              <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">
+                |
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+                <span>字典取值</span>
+                <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
+                  {totalValues}
+                </strong>
+              </span>
+              {normalizedQuery ? (
+                <>
+                  <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">
+                    |
+                  </span>
+                  <span className="font-mono tabular-nums text-violet-600 dark:text-violet-300 font-medium">
+                    命中 {rows.length} / {items.length} 类
+                  </span>
+                </>
+              ) : null}
+            </div>
+
+            <div className="flex items-center gap-2.5 w-full sm:w-auto">
+              <div className="w-full sm:w-[260px]">
+                <AegisInput
+                  prefixIcon={<Search className="w-3.5 h-3.5" />}
+                  placeholder="搜索字段 / 取值..."
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  onClear={() => setQ('')}
+                />
+              </div>
+              {normalizedQuery ? (
+                <button
+                  type="button"
+                  onClick={() => setQ('')}
+                  className="shrink-0 text-[12px] font-medium text-violet-600 dark:text-violet-300 hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  重置
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </section>
+
+        {/* 全量分类一体化清单 */}
+        <div className="flex min-h-0 flex-1 flex-col rounded-2xl border border-slate-200/90 dark:border-white/[0.08] bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] overflow-hidden">
+          {rows.length === 0 ? (
+            <div className="flex min-h-0 flex-1 flex-col justify-center">
+              <AegisEmptyState
+                variant="no-results"
+                size="md"
+                title="暂无匹配分类"
+                description="可调整搜索关键词后重试。"
+                action={
+                  <AegisButton variant="primary" size="table" onClick={() => setQ('')}>
+                    清空搜索
+                  </AegisButton>
+                }
+              />
+            </div>
+          ) : (
+            <>
+              <div className="hidden sm:grid shrink-0 grid-cols-[180px_minmax(0,1fr)_88px] items-center gap-4 px-5 py-2.5 border-b border-slate-200/75 dark:border-white/[0.07] bg-slate-50/80 dark:bg-white/[0.025] text-[12px] font-medium text-slate-500 dark:text-slate-400">
+                <span>资产字段</span>
+                <span>字段取值范围</span>
+                <span className="text-right">操作</span>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto workspace-scroll divide-y divide-slate-100 dark:divide-white/[0.05]">
+                {rows.map((row) => {
+                  const Icon = CATEGORY_ICON_MAP[row.field] ?? Layers;
+                  const fieldHit =
+                    normalizedQuery.length > 0 &&
+                    row.field.toLowerCase().includes(normalizedQuery);
+                  return (
+                    <div
+                      key={row.id}
+                      className="flex flex-col sm:grid sm:grid-cols-[180px_minmax(0,1fr)_88px] sm:items-start gap-3 sm:gap-4 px-5 py-4 hover:bg-slate-50/75 dark:hover:bg-white/[0.02] transition-colors"
+                    >
+                      {/* 资产字段名称 + 计数 */}
+                      <div className="flex items-center gap-2.5 min-w-0 sm:pt-0.5">
+                        <span className="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center bg-slate-100/90 text-slate-600 dark:bg-white/[0.06] dark:text-slate-300">
+                          <Icon className="w-3.5 h-3.5" />
+                        </span>
+                        <div className="min-w-0">
+                          <div
+                            className={`text-[13.5px] font-semibold truncate ${
+                              fieldHit
+                                ? 'text-violet-700 dark:text-violet-300'
+                                : 'text-slate-900 dark:text-white'
+                            }`}
+                          >
+                            {row.field}
+                          </div>
+                          <div className="font-mono text-[11px] tabular-nums text-slate-400 dark:text-slate-500">
+                            {row.values.length} 项
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* 全量字典取值平铺展示 */}
+                      <div className="flex flex-wrap gap-1.5 min-w-0">
+                        {row.values.map((v) => {
+                          const valueHit =
+                            normalizedQuery.length > 0 &&
+                            v.toLowerCase().includes(normalizedQuery);
+                          return (
+                            <span
+                              key={v}
+                              className={`inline-flex items-center rounded-lg px-2.5 py-1 text-[12px] font-medium border transition-colors ${
+                                valueHit
+                                  ? 'bg-violet-50 text-violet-700 border-violet-200/90 dark:bg-violet-500/15 dark:text-violet-200 dark:border-violet-400/35'
+                                  : 'bg-slate-100/80 text-slate-700 border-slate-200/70 dark:bg-white/[0.05] dark:text-slate-200 dark:border-white/[0.08]'
+                              }`}
+                            >
+                              {v}
+                            </span>
+                          );
+                        })}
+                      </div>
+
+                      {/* 行操作 */}
+                      <div className="flex sm:justify-end shrink-0 sm:pt-0.5">
+                        <AegisButton
+                          variant="outline"
+                          size="table"
+                          leftIcon={<Pencil className="w-3 h-3" />}
+                          onClick={() => openEdit(row)}
+                        >
+                          编辑
+                        </AegisButton>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="shrink-0 px-5 py-2.5 border-t border-slate-200/70 dark:border-white/[0.06] bg-slate-50/60 dark:bg-white/[0.02] flex items-center justify-between text-[11.5px] text-slate-500 dark:text-slate-400">
+                <span>系统内置字段结构固定，仅支持编辑对应字典取值项</span>
+                <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                  共 {rows.length} 类
+                </span>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
 
       <AegisModal
         open={modalOpen}
@@ -1222,10 +1368,10 @@ export function AssetCategoryPage() {
         title={editing ? `管理字典 - ${editing.field}` : '管理字典'}
         footer={
           <div className="flex items-center justify-end gap-2.5">
-            <AegisButton variant="default" onClick={closeModal}>
+            <AegisButton variant="default" size="table" onClick={closeModal}>
               取消
             </AegisButton>
-            <AegisButton variant="primary" form="object-category-dict-form" type="submit">
+            <AegisButton variant="primary" size="table" form="object-category-dict-form" type="submit">
               确认
             </AegisButton>
           </div>
@@ -1237,6 +1383,7 @@ export function AssetCategoryPage() {
               <AegisButton
                 type="button"
                 variant="primary"
+                size="table"
                 leftIcon={<Plus className="w-3.5 h-3.5" />}
                 onClick={handleAddDraftRow}
               >
@@ -1245,6 +1392,7 @@ export function AssetCategoryPage() {
               <AegisButton
                 type="button"
                 variant="default"
+                size="table"
                 leftIcon={<Trash2 className="w-3.5 h-3.5" />}
                 disabled={selectedIds.length === 0}
                 onClick={handleDeleteSelected}
@@ -1265,14 +1413,14 @@ export function AssetCategoryPage() {
             ref={listRef}
             className="rounded-2xl border border-slate-200/85 dark:border-white/[0.08] bg-slate-50/70 dark:bg-slate-950/35 p-3 max-h-[min(52vh,440px)] overflow-y-auto workspace-scroll"
           >
-            <div className="space-y-2.5">
-              {draftRows.map((row) => {
+            <div className="space-y-2">
+              {draftRows.map((row, idx) => {
                 const checked = selectedIds.includes(row.id);
                 const isDup = duplicateIds.has(row.id);
                 return (
                   <div
                     key={row.id}
-                    className={`flex items-center gap-3 rounded-xl px-2.5 py-2 transition-colors ${
+                    className={`flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 transition-colors ${
                       checked
                         ? 'bg-violet-500/[0.06] dark:bg-violet-500/10'
                         : 'bg-transparent hover:bg-white/70 dark:hover:bg-white/[0.03]'
@@ -1283,6 +1431,9 @@ export function AssetCategoryPage() {
                       onChange={(next) => toggleSelect(row.id, next)}
                       ariaLabel={`选择 ${row.value || '空取值'}`}
                     />
+                    <span className="w-5 shrink-0 font-mono text-[11.5px] tabular-nums text-slate-400 dark:text-slate-500">
+                      {String(idx + 1).padStart(2, '0')}
+                    </span>
                     <input
                       type="text"
                       data-dict-id={row.id}
@@ -1290,12 +1441,20 @@ export function AssetCategoryPage() {
                       onChange={(e) => updateDraftValue(row.id, e.target.value)}
                       onKeyDown={(e) => handleRowKeyDown(e, row.id)}
                       placeholder="请输入"
-                      className={`flex-1 h-10 px-3 rounded-xl border bg-white dark:bg-slate-950/70 text-[13px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 transition-shadow ${
+                      className={`flex-1 h-9 px-3 rounded-xl border bg-white dark:bg-slate-950/70 text-[13px] text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 transition-shadow ${
                         isDup
                           ? 'border-rose-300 dark:border-rose-500/50 focus:border-rose-500 focus:ring-rose-500/15'
                           : 'border-slate-200/90 dark:border-white/[0.1] focus:border-violet-500 focus:ring-violet-500/15'
                       }`}
                     />
+                    <button
+                      type="button"
+                      aria-label={`移除第 ${idx + 1} 项`}
+                      onClick={() => handleRemoveSingleDraftRow(row.id)}
+                      className="h-7 w-7 shrink-0 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:text-rose-400 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 );
               })}
