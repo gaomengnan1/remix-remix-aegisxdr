@@ -1845,16 +1845,10 @@ export function WorkbenchView({
                 icon: <Layers className="w-3.5 h-3.5 text-slate-400" />,
               },
               {
-                label: 'Agent 与时间',
-                value: row.agentStatus === '在线' ? '已装 · 在线' : row.agentStatus === '离线' ? '已装 · 离线' : '未安装 Agent',
-                subValue: row.discoveredAt.slice(5),
-                toneClass:
-                  row.agentStatus === '在线'
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : row.agentStatus === '离线'
-                      ? 'text-amber-600 dark:text-amber-400'
-                      : 'text-slate-500 dark:text-slate-400',
-                icon: <Cpu className="w-3.5 h-3.5 text-emerald-500" />,
+                label: '发现时间',
+                value: row.discoveredAt.slice(5),
+                mono: true,
+                icon: <Clock className="w-3.5 h-3.5 text-slate-400" />,
               },
             ],
             adviceSteps: [
@@ -1908,14 +1902,10 @@ export function WorkbenchView({
               icon: <Layers className="w-3.5 h-3.5 text-slate-400" />,
             },
             {
-              label: 'Agent 与时间',
-              value: svc.agentStatus === '在线' ? '已装 · 在线' : svc.agentStatus === '离线' ? '已装 · 离线' : '未安装 Agent',
-              subValue: svc.discoveredAt.slice(5),
-              toneClass:
-                svc.agentStatus === '在线'
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : 'text-slate-500 dark:text-slate-400',
-              icon: <Cpu className="w-3.5 h-3.5 text-emerald-500" />,
+              label: '发现时间',
+              value: svc.discoveredAt.slice(5),
+              mono: true,
+              icon: <Clock className="w-3.5 h-3.5 text-slate-400" />,
             },
           ],
           adviceSteps: [
@@ -2375,9 +2365,9 @@ export function WorkbenchView({
             </div>
 
             <div className="px-4 pt-3 pb-4 flex-1 flex flex-col justify-between gap-3.5">
-              <div className="flex items-center gap-4">
-                <div className="relative w-[68px] h-[68px] shrink-0 flex items-center justify-center">
-                  <svg className="w-[68px] h-[68px] -rotate-90" viewBox="0 0 68 68" aria-hidden="true">
+              <div className="flex-1 flex items-center gap-5 min-h-[104px]">
+                <div className="relative w-[104px] h-[104px] shrink-0 flex items-center justify-center">
+                  <svg className="w-[104px] h-[104px] -rotate-90" viewBox="0 0 68 68" aria-hidden="true">
                     <circle
                       cx="34"
                       cy="34"
@@ -2398,12 +2388,12 @@ export function WorkbenchView({
                       strokeDashoffset={dashOffset}
                     />
                   </svg>
-                  <span className="absolute font-mono tabular-nums text-[13.5px] font-bold text-slate-800 dark:text-slate-100">
+                  <span className="absolute font-mono tabular-nums text-[18px] font-bold text-slate-800 dark:text-slate-100">
                     {exploitPct}%
                   </span>
                 </div>
                 <div className="min-w-0 flex flex-col gap-1">
-                  <span className="font-display font-mono tabular-nums text-[30px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
+                  <span className="font-display font-mono tabular-nums text-[42px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
                     {threatStats.pendingTotal}
                   </span>
                   <span className="text-[12.5px] font-medium text-slate-500 dark:text-slate-400">
@@ -2460,9 +2450,9 @@ export function WorkbenchView({
             </div>
 
             <div className="px-4 pt-3 pb-4 flex-1 flex flex-col justify-between gap-3.5">
-              <div className="flex items-center gap-4">
-                <div className="relative w-[68px] h-[68px] shrink-0 flex items-center justify-center">
-                  <svg className="w-[68px] h-[68px] -rotate-90" viewBox="0 0 68 68" aria-hidden="true">
+              <div className="flex-1 flex items-center gap-5 min-h-[104px]">
+                <div className="relative w-[104px] h-[104px] shrink-0 flex items-center justify-center">
+                  <svg className="w-[104px] h-[104px] -rotate-90" viewBox="0 0 68 68" aria-hidden="true">
                     <circle
                       cx="34"
                       cy="34"
@@ -2483,12 +2473,12 @@ export function WorkbenchView({
                       strokeDashoffset={dashOffset}
                     />
                   </svg>
-                  <span className="absolute font-mono tabular-nums text-[13.5px] font-bold text-slate-800 dark:text-slate-100">
+                  <span className="absolute font-mono tabular-nums text-[18px] font-bold text-slate-800 dark:text-slate-100">
                     {unwhitelistedPct}%
                   </span>
                 </div>
                 <div className="min-w-0 flex flex-col gap-1">
-                  <span className="font-display font-mono tabular-nums text-[30px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
+                  <span className="font-display font-mono tabular-nums text-[42px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
                     {logs.length}
                   </span>
                   <span className="text-[12.5px] font-medium text-slate-500 dark:text-slate-400">
@@ -2548,8 +2538,8 @@ export function WorkbenchView({
             </div>
 
             <div className="px-4 pt-3 pb-4 flex-1 flex flex-col justify-between gap-3">
-              <div className="flex items-baseline gap-2">
-                <span className="font-display font-mono tabular-nums text-[30px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
+              <div className="flex-1 flex items-center gap-2.5 min-h-[88px]">
+                <span className="font-display font-mono tabular-nums text-[42px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
                   {discoveryItems.length}
                 </span>
                 <span className="text-[13px] font-medium text-slate-500 dark:text-slate-400">
@@ -2608,8 +2598,8 @@ export function WorkbenchView({
             </div>
 
             <div className="px-4 pt-3 pb-4 flex-1 flex flex-col justify-between gap-3.5">
-              <div className="flex items-baseline gap-2">
-                <span className="font-display font-mono tabular-nums text-[30px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
+              <div className="flex-1 flex items-center gap-2.5 min-h-[88px]">
+                <span className="font-display font-mono tabular-nums text-[42px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
                   {pending.length}
                 </span>
                 <span className="text-[13px] font-medium text-slate-500 dark:text-slate-400">
@@ -2662,9 +2652,9 @@ export function WorkbenchView({
             </div>
 
             <div className="px-4 pt-3 pb-4 flex-1 flex flex-col justify-between gap-3.5">
-              <div className="flex items-center gap-4">
-                <div className="relative w-[68px] h-[68px] shrink-0 flex items-center justify-center">
-                  <svg className="w-[68px] h-[68px] -rotate-90" viewBox="0 0 68 68" aria-hidden="true">
+              <div className="flex-1 flex items-center gap-5 min-h-[104px]">
+                <div className="relative w-[104px] h-[104px] shrink-0 flex items-center justify-center">
+                  <svg className="w-[104px] h-[104px] -rotate-90" viewBox="0 0 68 68" aria-hidden="true">
                     <circle
                       cx="34"
                       cy="34"
@@ -2685,12 +2675,12 @@ export function WorkbenchView({
                       strokeDashoffset={dashOffset}
                     />
                   </svg>
-                  <span className="absolute font-mono tabular-nums text-[13.5px] font-bold text-slate-800 dark:text-slate-100">
+                  <span className="absolute font-mono tabular-nums text-[18px] font-bold text-slate-800 dark:text-slate-100">
                     {publicPct}%
                   </span>
                 </div>
                 <div className="min-w-0 flex flex-col gap-1">
-                  <span className="font-display font-mono tabular-nums text-[30px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
+                  <span className="font-display font-mono tabular-nums text-[42px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
                     {openPortAll.length}
                   </span>
                   <span className="text-[12.5px] font-medium text-slate-500 dark:text-slate-400">
@@ -2747,9 +2737,9 @@ export function WorkbenchView({
             </div>
 
             <div className="px-4 pt-3 pb-4 flex-1 flex flex-col justify-between gap-3.5">
-              <div className="flex items-center gap-4">
-                <div className="relative w-[68px] h-[68px] shrink-0 flex items-center justify-center">
-                  <svg className="w-[68px] h-[68px] -rotate-90" viewBox="0 0 68 68" aria-hidden="true">
+              <div className="flex-1 flex items-center gap-5 min-h-[104px]">
+                <div className="relative w-[104px] h-[104px] shrink-0 flex items-center justify-center">
+                  <svg className="w-[104px] h-[104px] -rotate-90" viewBox="0 0 68 68" aria-hidden="true">
                     <circle
                       cx="34"
                       cy="34"
@@ -2770,12 +2760,12 @@ export function WorkbenchView({
                       strokeDashoffset={dashOffset}
                     />
                   </svg>
-                  <span className="absolute font-mono tabular-nums text-[13.5px] font-bold text-slate-800 dark:text-slate-100">
+                  <span className="absolute font-mono tabular-nums text-[18px] font-bold text-slate-800 dark:text-slate-100">
                     {notifiedPct}%
                   </span>
                 </div>
                 <div className="min-w-0 flex flex-col gap-1">
-                  <span className="font-display font-mono tabular-nums text-[30px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
+                  <span className="font-display font-mono tabular-nums text-[42px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
                     {weakAll.length}
                   </span>
                   <span className="text-[12.5px] font-medium text-slate-500 dark:text-slate-400">
@@ -2849,8 +2839,8 @@ export function WorkbenchView({
             </div>
 
             <div className="px-4 pt-3 pb-4 flex-1 flex flex-col justify-between gap-3.5">
-              <div className="flex items-baseline gap-2">
-                <span className="font-display font-mono tabular-nums text-[30px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
+              <div className="flex-1 flex items-center gap-2.5 min-h-[88px]">
+                <span className="font-display font-mono tabular-nums text-[42px] font-bold tracking-tight text-slate-900 dark:text-white leading-none">
                   {surfaceAll.length}
                 </span>
                 <span className="text-[13px] font-medium text-slate-500 dark:text-slate-400">
@@ -3287,34 +3277,6 @@ export function WorkbenchView({
                 </span>
               );
             },
-          },
-          {
-            key: 'agentStatus',
-            header: 'Agent',
-            render: (item) =>
-              item.kind === 'relation' ? (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/20 text-[11px] font-medium text-amber-700 dark:text-amber-300 whitespace-nowrap leading-4">
-                  <AlertTriangle className="w-3 h-3 shrink-0" />
-                  <span>未确认</span>
-                </span>
-              ) : (
-                <AgentStatusCell
-                  state={
-                    item.raw.agentStatus === '在线'
-                      ? 'online'
-                      : item.raw.agentStatus === '离线'
-                        ? 'offline'
-                        : 'none'
-                  }
-                  text={
-                    item.raw.agentStatus === '在线'
-                      ? '已装 · 在线'
-                      : item.raw.agentStatus === '离线'
-                        ? '已装 · 离线'
-                        : '未安装'
-                  }
-                />
-              ),
           },
           {
             key: 'discoveredAt',
@@ -4275,20 +4237,15 @@ export function WorkbenchView({
             </div>
           )}
 
-          {/* 1B. 无框线紧凑单行四列遥测概览条（轻量低占位，与顶栏控制及底部 Tab 坞清晰分层） */}
-          <div className="border-t border-slate-200/70 dark:border-white/[0.07] pt-1.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/70 dark:divide-white/[0.07]">
-            {/* 指标 1: 风险评级资产 */}
-            <div className="px-3.5 first:pl-0.5 last:pr-0.5 py-0.5 flex items-center justify-between gap-2 min-w-0">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <ShieldAlert className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
-                <span className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                  风险评级资产
-                </span>
-                <span className="ml-0.5 text-[15px] font-bold font-mono tabular-nums tracking-tight text-slate-900 dark:text-white leading-none shrink-0">
-                  {OVERVIEW_STATS.riskRatedAssets.total.toLocaleString()}
-                </span>
-              </div>
-              <div className="hidden xl:flex items-center gap-1 font-mono tabular-nums text-[10.5px] whitespace-nowrap shrink-0">
+          {/* 1B. 单行四列指标：无色块，靠分隔线区分 */}
+          <div className="h-9 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-slate-200/75 dark:divide-white/[0.08]">
+            <div className="px-3 first:pl-0.5 last:pr-0.5 flex items-center gap-1.5 min-w-0">
+              <ShieldAlert className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+              <span className="text-[11.5px] text-slate-500 dark:text-slate-400 truncate">风险评级资产</span>
+              <span className="text-[14px] font-bold font-mono tabular-nums tracking-tight text-slate-900 dark:text-white leading-none shrink-0">
+                {OVERVIEW_STATS.riskRatedAssets.total.toLocaleString()}
+              </span>
+              <span className="ml-auto hidden xl:flex items-center gap-1 font-mono tabular-nums text-[10.5px] whitespace-nowrap shrink-0">
                 <span className="text-rose-600 dark:text-rose-400 font-semibold">
                   A {OVERVIEW_STATS.riskRatedAssets.byRating[0].count}
                 </span>
@@ -4300,21 +4257,16 @@ export function WorkbenchView({
                 <span className="text-slate-400 dark:text-slate-500">
                   C {OVERVIEW_STATS.riskRatedAssets.byRating[2].count}
                 </span>
-              </div>
+              </span>
             </div>
 
-            {/* 指标 2: 漏洞总数 */}
-            <div className="px-3.5 first:pl-0.5 last:pr-0.5 py-0.5 flex items-center justify-between gap-2 min-w-0">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <Activity className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400 shrink-0" />
-                <span className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                  漏洞总数
-                </span>
-                <span className="ml-0.5 text-[15px] font-bold font-mono tabular-nums tracking-tight text-slate-900 dark:text-white leading-none shrink-0">
-                  {OVERVIEW_STATS.vulnTotal.toLocaleString()}
-                </span>
-              </div>
-              <div className="hidden xl:flex items-center gap-1 font-mono tabular-nums text-[10.5px] whitespace-nowrap shrink-0">
+            <div className="px-3 flex items-center gap-1.5 min-w-0">
+              <Activity className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+              <span className="text-[11.5px] text-slate-500 dark:text-slate-400 truncate">漏洞总数</span>
+              <span className="text-[14px] font-bold font-mono tabular-nums tracking-tight text-slate-900 dark:text-white leading-none shrink-0">
+                {OVERVIEW_STATS.vulnTotal.toLocaleString()}
+              </span>
+              <span className="ml-auto hidden xl:flex items-center gap-1 font-mono tabular-nums text-[10.5px] whitespace-nowrap shrink-0">
                 <span className="text-rose-600 dark:text-rose-400 font-semibold">
                   关键 {OVERVIEW_STATS.vulnByLevel[0].count}
                 </span>
@@ -4322,21 +4274,16 @@ export function WorkbenchView({
                 <span className="text-slate-500 dark:text-slate-400">
                   紧急 {OVERVIEW_STATS.vulnByLevel[1].count}
                 </span>
-              </div>
+              </span>
             </div>
 
-            {/* 指标 3: 已装 Agent */}
-            <div className="px-3.5 first:pl-0.5 last:pr-0.5 py-0.5 flex items-center justify-between gap-2 min-w-0">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <Cpu className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                <span className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                  已装 Agent
-                </span>
-                <span className="ml-0.5 text-[15px] font-bold font-mono tabular-nums tracking-tight text-slate-900 dark:text-white leading-none shrink-0">
-                  {OVERVIEW_STATS.agentInstalled.toLocaleString()}
-                </span>
-              </div>
-              <div className="hidden xl:flex items-center gap-1 font-mono tabular-nums text-[10.5px] whitespace-nowrap shrink-0">
+            <div className="px-3 flex items-center gap-1.5 min-w-0">
+              <Cpu className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+              <span className="text-[11.5px] text-slate-500 dark:text-slate-400 truncate">已装 Agent</span>
+              <span className="text-[14px] font-bold font-mono tabular-nums tracking-tight text-slate-900 dark:text-white leading-none shrink-0">
+                {OVERVIEW_STATS.agentInstalled.toLocaleString()}
+              </span>
+              <span className="ml-auto hidden xl:flex items-center gap-1 font-mono tabular-nums text-[10.5px] whitespace-nowrap shrink-0">
                 <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
                   在线 {agentOnlinePct}%
                 </span>
@@ -4344,21 +4291,16 @@ export function WorkbenchView({
                 <span className="text-slate-500 dark:text-slate-400">
                   覆盖 {OVERVIEW_STATS.agentCoverage}%
                 </span>
-              </div>
+              </span>
             </div>
 
-            {/* 指标 4: 暴露服务 */}
-            <div className="px-3.5 first:pl-0.5 last:pr-0.5 py-0.5 flex items-center justify-between gap-2 min-w-0">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <Globe className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-                <span className="text-[11.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                  暴露服务
-                </span>
-                <span className="ml-0.5 text-[15px] font-bold font-mono tabular-nums tracking-tight text-slate-900 dark:text-white leading-none shrink-0">
-                  {OVERVIEW_STATS.exposedServices.toLocaleString()}
-                </span>
-              </div>
-              <div className="hidden xl:flex items-center gap-1 font-mono tabular-nums text-[10.5px] whitespace-nowrap shrink-0">
+            <div className="px-3 last:pr-0.5 flex items-center gap-1.5 min-w-0">
+              <Globe className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+              <span className="text-[11.5px] text-slate-500 dark:text-slate-400 truncate">暴露服务</span>
+              <span className="text-[14px] font-bold font-mono tabular-nums tracking-tight text-slate-900 dark:text-white leading-none shrink-0">
+                {OVERVIEW_STATS.exposedServices.toLocaleString()}
+              </span>
+              <span className="ml-auto hidden xl:flex items-center gap-1 font-mono tabular-nums text-[10.5px] whitespace-nowrap shrink-0">
                 <span className="text-sky-600 dark:text-sky-400 font-semibold">
                   公网 {OVERVIEW_STATS.exposedPublic}
                 </span>
@@ -4366,7 +4308,7 @@ export function WorkbenchView({
                 <span className="text-slate-500 dark:text-slate-400">
                   高危 {OVERVIEW_STATS.exposedHighRiskPorts}
                 </span>
-              </div>
+              </span>
             </div>
           </div>
         </div>
