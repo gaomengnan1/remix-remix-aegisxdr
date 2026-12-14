@@ -105,17 +105,14 @@ export function PolicyTableView() {
   const kpiStats = useMemo(() => {
     let allow = 0;
     let deny = 0;
-    let hitSum = 0;
     policies.forEach((row) => {
       if (row.action === '允许') allow += 1;
       else deny += 1;
-      hitSum += row.hitCount;
     });
     return {
       total: policies.length,
       allow,
       deny,
-      hitSum,
       agents: new Set(policies.map((p) => p.agentId)).size,
     };
   }, [policies]);
@@ -220,16 +217,6 @@ export function PolicyTableView() {
         render: (row) => <PolicyActionBadge action={row.action} />,
       },
       {
-        key: 'hitCount',
-        header: '命中次数',
-        widthClass: 'w-[88px] whitespace-nowrap',
-        render: (row) => (
-          <span className="font-mono text-[12.5px] font-semibold tabular-nums text-slate-800 dark:text-slate-200">
-            {row.hitCount.toLocaleString()}
-          </span>
-        ),
-      },
-      {
         key: 'updatedAt',
         header: '更新时间',
         widthClass: 'w-[112px] whitespace-nowrap',
@@ -319,15 +306,6 @@ export function PolicyTableView() {
                 {kpiStats.deny}
               </strong>
             </button>
-            <span aria-hidden="true" className="text-slate-200 dark:text-slate-700">
-              |
-            </span>
-            <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
-              <span>累计命中</span>
-              <strong className="font-mono text-sm tabular-nums text-slate-900 dark:text-white">
-                {kpiStats.hitSum.toLocaleString()}
-              </strong>
-            </span>
         </div>
       </section>
 
@@ -410,7 +388,7 @@ export function PolicyTableView() {
               rowLines={2}
               fillHeight
               className="min-w-0"
-              tableClassName="w-full min-w-[1180px]"
+              tableClassName="w-full min-w-[1090px]"
               rowKey={(r) => r.id}
               data={pagedRows}
               emptyText="暂无匹配的策略记录"

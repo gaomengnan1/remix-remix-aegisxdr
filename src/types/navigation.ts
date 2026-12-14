@@ -123,7 +123,7 @@ export const MENU_STRUCTURE: PrimaryMenuItem[] = [
     secondaryItems: [
       { id: 'asset-list', label: '资产列表', description: '主机、容器与云工作负载台账' },
       { id: 'vuln-list', label: '漏洞列表', description: '资产维度待修复 CVE 清单' },
-      { id: 'policy-table', label: '策略列表', description: 'Agent 微隔离源/目的/端口策略与命中统计' },
+      { id: 'policy-table', label: '策略列表', description: 'Agent 微隔离源/目的/端口策略' },
       { id: 'network-traffic', label: '网络流量', description: '访问关系与原始流量五元组审计' },
     ],
   },
