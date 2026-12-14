@@ -2,9 +2,11 @@ import React from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   Activity,
+  BellRing,
   BookOpenCheck,
   Boxes,
   Cpu,
+  Crosshair,
   FileWarning,
   Gauge,
   Globe,
@@ -26,6 +28,7 @@ import {
   SlidersHorizontal,
   UserRound,
   Users,
+  Zap,
 } from 'lucide-react';
 import { PrimaryMenuId, PrimaryMenuItem, SecondaryMenuId } from '../../types/navigation';
 
@@ -43,7 +46,7 @@ const SECONDARY_ICONS: Record<SecondaryMenuId, React.ComponentType<{ className?:
   'vuln-intel': FileWarning,
   'scan-tasks': ScanSearch,
   'two-high-one-weak': ShieldAlert,
-  'attack-surface': Globe,
+  'attack-surface': Crosshair,
   exposure: Globe,
   'asset-list': Server,
   'vuln-list': ShieldCheck,
@@ -55,10 +58,10 @@ const SECONDARY_ICONS: Record<SecondaryMenuId, React.ComponentType<{ className?:
   'obj-asset-category': Boxes,
   'obj-asset-owner': UserRound,
   'detection-rules': BookOpenCheck,
-  'alert-logs': ShieldAlert,
-  'block-logs': ShieldBan,
-  'block-logs-policy': ShieldBan,
-  'block-logs-ndr': ShieldBan,
+  'alert-logs': Zap,
+  'block-logs': BellRing,
+  'block-logs-policy': BellRing,
+  'block-logs-ndr': BellRing,
   'scan-defense': ShieldBan,
   'threat-detection': ShieldAlert,
   'system-status': Gauge,
