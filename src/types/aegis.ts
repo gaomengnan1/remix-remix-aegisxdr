@@ -106,6 +106,8 @@ export interface VulnerabilityRecord {
   verificationHint?: string;
   sourceIntelId?: string;
   sourceTaskId?: string;
+  /** 用户自定义扩展字段值（按自定义字段 ID 存储，与添加漏洞弹框及漏洞详情联动） */
+  customFields?: Record<string, string>;
 }
 
 export interface PortDiffRow {

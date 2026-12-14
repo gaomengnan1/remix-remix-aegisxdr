@@ -9,6 +9,17 @@ import {
   VulnIntelRecord,
 } from '../data/vulnIntel';
 import { INITIAL_SCAN_TASKS, INITIAL_VULNERABILITIES } from '../data/vulnerabilities';
+import {
+  hydrateSeedVulnCustomFields,
+  INITIAL_VULN_CUSTOM_FIELDS,
+  parseTagFieldValue,
+  serializeTagFieldValue,
+  VULN_BIZ_UNIT_FIELD_ID,
+  VULN_OWNER_FIELD_ID,
+  VULN_TAGS_FIELD_ID,
+  VulnCustomFieldDef,
+  VulnCustomFieldType,
+} from '../data/vulnCustomFields';
 import { ASSET_VULNS } from '../data/mockSecurityData';
 import { ExposureAssetRecord, INITIAL_EXPOSURE_ASSETS } from '../data/exposureAssets';
 import {
@@ -107,6 +118,7 @@ export interface AddVulnInput {
   discoveredAt?: string;
   fixedAt?: string;
   attachments?: VulnAttachment[];
+  customFields?: Record<string, string>;
 }
 
 export interface AddAssetResult {
@@ -155,6 +167,22 @@ export interface CustomFieldMutationResult {
   ok: boolean;
   error?: string;
   field?: AssetCustomFieldDef;
+}
+
+export interface SaveVulnCustomFieldInput {
+  label: string;
+  fieldType: VulnCustomFieldType;
+  options?: string[];
+  required: boolean;
+  placeholder?: string;
+  defaultValue?: string;
+  description?: string;
+}
+
+export interface VulnCustomFieldMutationResult {
+  ok: boolean;
+  error?: string;
+  field?: VulnCustomFieldDef;
 }
 
 export interface PublicSourceMutationResult {
@@ -239,6 +267,15 @@ interface RiskDiscoveryContextValue {
   addVulnAttachments: (vulnId: string, attachments: VulnAttachment[]) => void;
   removeVulnAttachment: (vulnId: string, attachmentId: string) => void;
   deleteVulnRecords: (ids: string[]) => number;
+  // 漏洞自定义字段管理（仅用户自定义字段可增删改，系统自带字段只读）
+  customVulnFields: VulnCustomFieldDef[];
+  addCustomVulnField: (input: SaveVulnCustomFieldInput) => VulnCustomFieldMutationResult;
+  updateCustomVulnField: (
+    id: string,
+    input: SaveVulnCustomFieldInput
+  ) => VulnCustomFieldMutationResult;
+  deleteCustomVulnField: (id: string) => VulnCustomFieldDef | null;
+  updateVulnCustomFields: (vulnId: string, customFields: Record<string, string>) => void;
 
   // 资产台账与基线学习期（手动开始、手动结束，不设到期日）
   assetList: AssetListRecord[];
@@ -335,7 +372,9 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
   const [pendingVerifyVulns, setPendingVerifyVulns] =
     useState<PendingVerifyVuln[]>(PENDING_VERIFY_VULNS);
 
-  const [vulnRecords, setVulnRecords] = useState<VulnerabilityRecord[]>(INITIAL_VULNERABILITIES);
+  const [vulnRecords, setVulnRecords] = useState<VulnerabilityRecord[]>(() =>
+    hydrateSeedVulnCustomFields(INITIAL_VULNERABILITIES)
+  );
   const [assetVulns, setAssetVulns] = useState<AssetVulnRecord[]>(ASSET_VULNS);
   const [exposureAssets, setExposureAssets] =
     useState<ExposureAssetRecord[]>(INITIAL_EXPOSURE_ASSETS);
@@ -371,6 +410,9 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
   );
   const [customAssetFields, setCustomAssetFields] = useState<AssetCustomFieldDef[]>(
     INITIAL_ASSET_CUSTOM_FIELDS
+  );
+  const [customVulnFields, setCustomVulnFields] = useState<VulnCustomFieldDef[]>(
+    INITIAL_VULN_CUSTOM_FIELDS
   );
 
   // 资产子网始终由资产列表自动同步，不可手动编辑
@@ -884,6 +926,143 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
       return target;
     },
     [customAssetFields]
+  );
+
+  const addCustomVulnField = useCallback(
+    (input: SaveVulnCustomFieldInput): VulnCustomFieldMutationResult => {
+      const cleanLabel = input.label.trim();
+      if (!cleanLabel) {
+        return { ok: false, error: '请输入字段名称' };
+      }
+      if (
+        customVulnFields.some(
+          (f) => f.label.trim().toLowerCase() === cleanLabel.toLowerCase()
+        )
+      ) {
+        return { ok: false, error: `自定义字段「${cleanLabel}」已存在，请更换名称` };
+      }
+      const cleanedOptions =
+        input.fieldType === 'select' || input.fieldType === 'tags'
+          ? (input.options ?? []).map((o) => o.trim()).filter(Boolean)
+          : undefined;
+      if (input.fieldType === 'select' && (!cleanedOptions || cleanedOptions.length === 0)) {
+        return { ok: false, error: '下拉单选类型至少需要配置 1 个可选值' };
+      }
+
+      const nowShort = formatBaselineTime().slice(0, 16);
+      const newField: VulnCustomFieldDef = {
+        id: `vcf-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        key: `vuln_custom_${Date.now().toString(36)}`,
+        label: cleanLabel,
+        fieldType: input.fieldType,
+        options: cleanedOptions,
+        required: Boolean(input.required),
+        placeholder: input.placeholder?.trim() || undefined,
+        defaultValue: input.defaultValue?.trim() || undefined,
+        description: input.description?.trim() || undefined,
+        createdAt: nowShort,
+        updatedAt: nowShort,
+      };
+      setCustomVulnFields((prev) => [...prev, newField]);
+      return { ok: true, field: newField };
+    },
+    [customVulnFields]
+  );
+
+  const updateCustomVulnField = useCallback(
+    (id: string, input: SaveVulnCustomFieldInput): VulnCustomFieldMutationResult => {
+      const existing = customVulnFields.find((f) => f.id === id);
+      if (!existing) {
+        return { ok: false, error: '未找到要编辑的自定义字段' };
+      }
+      const cleanLabel = input.label.trim();
+      if (!cleanLabel) {
+        return { ok: false, error: '请输入字段名称' };
+      }
+      if (
+        customVulnFields.some(
+          (f) => f.id !== id && f.label.trim().toLowerCase() === cleanLabel.toLowerCase()
+        )
+      ) {
+        return { ok: false, error: `自定义字段「${cleanLabel}」已存在，请更换名称` };
+      }
+      const cleanedOptions =
+        input.fieldType === 'select' || input.fieldType === 'tags'
+          ? (input.options ?? []).map((o) => o.trim()).filter(Boolean)
+          : undefined;
+      if (input.fieldType === 'select' && (!cleanedOptions || cleanedOptions.length === 0)) {
+        return { ok: false, error: '下拉单选类型至少需要配置 1 个可选值' };
+      }
+
+      const nowShort = formatBaselineTime().slice(0, 16);
+      const updated: VulnCustomFieldDef = {
+        ...existing,
+        label: cleanLabel,
+        fieldType: input.fieldType,
+        options: cleanedOptions,
+        required: Boolean(input.required),
+        placeholder: input.placeholder?.trim() || undefined,
+        defaultValue: input.defaultValue?.trim() || undefined,
+        description: input.description?.trim() || undefined,
+        updatedAt: nowShort,
+      };
+      setCustomVulnFields((prev) => prev.map((f) => (f.id === id ? updated : f)));
+      return { ok: true, field: updated };
+    },
+    [customVulnFields]
+  );
+
+  const deleteCustomVulnField = useCallback(
+    (id: string): VulnCustomFieldDef | null => {
+      const target = customVulnFields.find((f) => f.id === id) ?? null;
+      if (!target) return null;
+      setCustomVulnFields((prev) => prev.filter((f) => f.id !== id));
+      setVulnRecords((prev) =>
+        prev.map((rec) => {
+          if (!rec.customFields || !(id in rec.customFields)) return rec;
+          const nextCustom = { ...rec.customFields };
+          delete nextCustom[id];
+          return {
+            ...rec,
+            tags: id === VULN_TAGS_FIELD_ID ? [] : rec.tags,
+            customFields: nextCustom,
+          };
+        })
+      );
+      return target;
+    },
+    [customVulnFields]
+  );
+
+  const updateVulnCustomFields = useCallback(
+    (vulnId: string, nextFields: Record<string, string>) => {
+      const cleaned: Record<string, string> = {};
+      Object.entries(nextFields).forEach(([k, v]) => {
+        const trimmed = String(v ?? '').trim();
+        if (trimmed) cleaned[k] = trimmed;
+      });
+      setVulnRecords((prev) =>
+        prev.map((rec) => {
+          if (rec.id !== vulnId) return rec;
+          const syncedTags =
+            VULN_TAGS_FIELD_ID in cleaned
+              ? parseTagFieldValue(cleaned[VULN_TAGS_FIELD_ID])
+              : customVulnFields.some((f) => f.id === VULN_TAGS_FIELD_ID)
+                ? []
+                : rec.tags;
+          const syncedBiz = cleaned[VULN_BIZ_UNIT_FIELD_ID] || rec.businessUnit;
+          const syncedOwner = cleaned[VULN_OWNER_FIELD_ID] || rec.owner;
+          return {
+            ...rec,
+            tags: syncedTags,
+            businessUnit: syncedBiz,
+            owner: syncedOwner,
+            customFields: cleaned,
+          };
+        })
+      );
+    },
+    [customVulnFields]
   );
 
   /**
@@ -1548,7 +1727,19 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
       : cleanStatus === 'fixed'
         ? stamp
         : undefined;
-    const cleanTags = (input.tags ?? []).map((tag) => tag.trim()).filter(Boolean);
+    const cleanedCustomFields: Record<string, string> = {};
+    Object.entries(input.customFields ?? {}).forEach(([k, v]) => {
+      const trimmed = String(v ?? '').trim();
+      if (trimmed) cleanedCustomFields[k] = trimmed;
+    });
+    const tagsFromCustom = parseTagFieldValue(cleanedCustomFields[VULN_TAGS_FIELD_ID]);
+    const explicitTags = (input.tags ?? []).map((tag) => tag.trim()).filter(Boolean);
+    const cleanTags = tagsFromCustom.length > 0 ? tagsFromCustom : explicitTags;
+    if (cleanTags.length > 0 && !cleanedCustomFields[VULN_TAGS_FIELD_ID]) {
+      cleanedCustomFields[VULN_TAGS_FIELD_ID] = serializeTagFieldValue(cleanTags);
+    }
+    const cleanBizUnit = cleanedCustomFields[VULN_BIZ_UNIT_FIELD_ID] || '未分组';
+    const cleanOwner = cleanedCustomFields[VULN_OWNER_FIELD_ID] || '安全运营';
     const cleanVulnType = input.vulnType?.trim() || undefined;
     const cleanProtocol = input.protocol?.trim() || undefined;
     const cleanMitigation = input.mitigation?.trim() || undefined;
@@ -1576,10 +1767,11 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
       protocol: cleanProtocol,
       vulnType: cleanVulnType,
       tags: cleanTags,
+      customFields: cleanedCustomFields,
       managed: true,
-      businessUnit: '未分组',
+      businessUnit: cleanBizUnit,
       exposure: '内网核心',
-      owner: '安全运营',
+      owner: cleanOwner,
       slaRemainingHours: severity === 'critical' ? 24 : 72,
       discoveredAt: cleanDiscoveredAt,
       fixedAt: cleanFixedAt,
@@ -1686,6 +1878,11 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
         addVulnAttachments,
         removeVulnAttachment,
         deleteVulnRecords,
+        customVulnFields,
+        addCustomVulnField,
+        updateCustomVulnField,
+        deleteCustomVulnField,
+        updateVulnCustomFields,
         assetList,
         assetSubnets,
         managedSubnets: customSubnets,

@@ -15,9 +15,11 @@ import {
   Minus,
   MinusCircle,
   Paperclip,
+  Pencil,
   ScanSearch,
   ShieldCheck,
   ShieldOff,
+  SlidersHorizontal,
   Trash2,
   Upload,
   X,
@@ -25,6 +27,8 @@ import {
 } from 'lucide-react';
 import { VulnLevel } from '../common/SecurityPrimitives';
 import { AegisButton } from '../ui';
+import { useOptionalRiskDiscovery } from '../../context/RiskDiscoveryContext';
+import { parseTagFieldValue } from '../../data/vulnCustomFields';
 import { VulnIntelRecord } from '../../data/vulnIntel';
 import {
   DeployedRuleAction,
@@ -32,6 +36,7 @@ import {
   VulnAttachment,
   VulnerabilityRecord,
 } from '../../types/aegis';
+import { VulnCustomFieldInput } from './VulnCustomFieldsModal';
 
 /** 漏洞列表统一采用的 3 种漏洞状态 */
 export type VulnStatusValue = 'unfixed' | 'fixed' | 'ignored';
@@ -390,6 +395,8 @@ interface VulnDetailDrawerProps {
   customFooter?: React.ReactNode;
   /** 可选无规则原因说明（在未下发规则的关键漏洞防护规则卡片中展示具体原因） */
   noRuleReason?: { tag: string; detail: string };
+  /** 可选打开漏洞字段管理弹窗入口 */
+  onOpenFieldManager?: () => void;
 }
 
 export function VulnDetailDrawer({
@@ -406,11 +413,47 @@ export function VulnDetailDrawer({
   extraSection,
   customFooter,
   noRuleReason,
+  onOpenFieldManager,
 }: VulnDetailDrawerProps) {
   const prefersReducedMotion = useReducedMotion();
+  const riskCtx = useOptionalRiskDiscovery();
+  const customVulnFields = riskCtx?.customVulnFields ?? [];
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [previewAttachment, setPreviewAttachment] = useState<VulnAttachment | null>(null);
+  const [editingCustomFields, setEditingCustomFields] = useState(false);
+  const [customDraft, setCustomDraft] = useState<Record<string, string>>({});
+  const [customSaveError, setCustomSaveError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setEditingCustomFields(false);
+    setCustomSaveError(null);
+  }, [vuln?.id]);
+
+  const startEditCustomFields = () => {
+    if (!vuln) return;
+    const nextDraft: Record<string, string> = {};
+    customVulnFields.forEach((field) => {
+      nextDraft[field.id] = vuln.customFields?.[field.id] ?? '';
+    });
+    setCustomDraft(nextDraft);
+    setCustomSaveError(null);
+    setEditingCustomFields(true);
+  };
+
+  const handleSaveCustomFields = () => {
+    if (!vuln || !riskCtx) return;
+    for (const field of customVulnFields) {
+      if (field.required && !String(customDraft[field.id] ?? '').trim()) {
+        setCustomSaveError(`请填写必填字段「${field.label}」`);
+        return;
+      }
+    }
+    riskCtx.updateVulnCustomFields(vuln.id, customDraft);
+    setEditingCustomFields(false);
+    setCustomSaveError(null);
+    onNotify('success', '已保存自定义字段', '漏洞自定义扩展信息已更新。');
+  };
 
   useEffect(() => {
     if (!vuln) return;
@@ -555,8 +598,6 @@ export function VulnDetailDrawer({
                 mono: true,
               },
               { label: '暴露面', value: vuln.exposure || '-' },
-              { label: '业务单元', value: vuln.businessUnit || '-' },
-              { label: '责任人', value: vuln.owner || '-' },
               { label: '受影响组件', value: vuln.affectedPackage || '待确认', mono: true },
               {
                 label: '建议修复版本',
@@ -931,28 +972,205 @@ export function VulnDetailDrawer({
                         </div>
                       ))}
                     </dl>
+                  </section>
 
-                    {vuln.tags && vuln.tags.length > 0 && (
-                      <div className="pt-1 flex items-center justify-between gap-4 text-xs">
-                        <span className="text-slate-500 dark:text-slate-400 shrink-0">
-                          漏洞标签
+                  {/* 自定义字段（与漏洞字段管理实时联动，支持原位查看与编辑） */}
+                  <section className="pt-4 border-t border-slate-200/75 dark:border-white/[0.07] space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-baseline gap-2">
+                        <h3 className="text-[13px] font-semibold text-slate-900 dark:text-white font-display">
+                          自定义字段
+                        </h3>
+                        <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500 tabular-nums">
+                          {customVulnFields.length}
                         </span>
-                        <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-violet-700 dark:text-violet-300 font-medium">
-                          {vuln.tags.map((tag, idx) => (
-                            <React.Fragment key={tag}>
-                              {idx > 0 && (
-                                <span
-                                  aria-hidden="true"
-                                  className="text-slate-300 dark:text-slate-600"
-                                >
-                                  ·
+                      </div>
+                      <div className="flex items-center gap-3">
+                        {riskCtx && customVulnFields.length > 0 && !editingCustomFields && (
+                          <button
+                            type="button"
+                            onClick={startEditCustomFields}
+                            className="inline-flex items-center gap-1 text-[11.5px] font-medium text-violet-600 dark:text-violet-300 hover:underline cursor-pointer"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            <span>编辑</span>
+                          </button>
+                        )}
+                        {onOpenFieldManager && (
+                          <button
+                            type="button"
+                            onClick={onOpenFieldManager}
+                            className="inline-flex items-center gap-1 text-[11.5px] font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:underline cursor-pointer"
+                          >
+                            <SlidersHorizontal className="w-3 h-3" />
+                            <span>字段管理</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {customVulnFields.length === 0 ? (
+                      <div className="rounded-xl border border-dashed border-slate-200/90 dark:border-white/[0.1] bg-slate-50/45 dark:bg-white/[0.02] px-4 py-3 flex items-center justify-between text-xs text-slate-400 dark:text-slate-500">
+                        <span>暂无自定义字段</span>
+                        {onOpenFieldManager && (
+                          <button
+                            type="button"
+                            onClick={onOpenFieldManager}
+                            className="text-violet-600 dark:text-violet-300 font-medium hover:underline cursor-pointer"
+                          >
+                            立即配置
+                          </button>
+                        )}
+                      </div>
+                    ) : editingCustomFields ? (
+                      <div className="rounded-xl border border-violet-200/80 dark:border-violet-500/25 bg-violet-50/25 dark:bg-violet-500/[0.04] p-4 space-y-3.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
+                          {customVulnFields.map((field) => {
+                            const val = customDraft[field.id] ?? '';
+                            const isWide =
+                              field.fieldType === 'textarea' || field.fieldType === 'tags';
+                            return (
+                              <div
+                                key={field.id}
+                                className={`flex flex-col gap-1.5 ${isWide ? 'sm:col-span-2' : ''}`}
+                              >
+                                <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                                  {field.label}
+                                  {field.required && <span className="text-rose-500 ml-0.5">*</span>}
                                 </span>
-                              )}
-                              <span>{tag}</span>
-                            </React.Fragment>
-                          ))}
+                                <VulnCustomFieldInput
+                                  field={field}
+                                  value={val}
+                                  onChange={(nextVal) => {
+                                    setCustomDraft((prev) => ({ ...prev, [field.id]: nextVal }));
+                                    setCustomSaveError(null);
+                                  }}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {customSaveError && (
+                          <p className="text-xs text-rose-600 dark:text-rose-400">
+                            {customSaveError}
+                          </p>
+                        )}
+                        <div className="pt-2 border-t border-slate-200/75 dark:border-white/[0.08] flex items-center justify-end gap-2">
+                          <AegisButton
+                            type="button"
+                            variant="default"
+                            size="table"
+                            onClick={() => {
+                              setEditingCustomFields(false);
+                              setCustomSaveError(null);
+                            }}
+                          >
+                            取消
+                          </AegisButton>
+                          <AegisButton
+                            type="button"
+                            variant="primary"
+                            size="table"
+                            leftIcon={<Check className="w-3.5 h-3.5" />}
+                            onClick={handleSaveCustomFields}
+                          >
+                            保存修改
+                          </AegisButton>
                         </div>
                       </div>
+                    ) : (
+                      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
+                        {customVulnFields.map((field) => {
+                          const rawVal = vuln.customFields?.[field.id] ?? '';
+                          const hasValue = Boolean(rawVal.trim());
+                          const isWide =
+                            field.fieldType === 'textarea' || field.fieldType === 'tags';
+
+                          if (field.fieldType === 'tags') {
+                            const tags = parseTagFieldValue(rawVal);
+                            return (
+                              <div
+                                key={field.id}
+                                className="sm:col-span-2 pb-2.5 border-b border-slate-100 dark:border-white/[0.05] flex flex-col gap-1.5 min-w-0"
+                              >
+                                <dt className="text-[11.5px] text-slate-500 dark:text-slate-400">
+                                  {field.label}
+                                  {field.required && <span className="text-rose-500 ml-0.5">*</span>}
+                                </dt>
+                                <dd>
+                                  {tags.length > 0 ? (
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      {tags.map((tag) => (
+                                        <span
+                                          key={tag}
+                                          className="inline-flex items-center px-2 py-0.5 rounded-md text-[11.5px] font-medium bg-violet-50 text-violet-700 border border-violet-200/80 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-400/25"
+                                        >
+                                          {tag}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <span className="text-[12.5px] text-slate-300 dark:text-slate-600">
+                                      -
+                                    </span>
+                                  )}
+                                </dd>
+                              </div>
+                            );
+                          }
+
+                          if (field.fieldType === 'textarea') {
+                            return (
+                              <div
+                                key={field.id}
+                                className="sm:col-span-2 pb-2.5 border-b border-slate-100 dark:border-white/[0.05] flex flex-col gap-1 min-w-0"
+                              >
+                                <dt className="text-[11.5px] text-slate-500 dark:text-slate-400">
+                                  {field.label}
+                                  {field.required && <span className="text-rose-500 ml-0.5">*</span>}
+                                </dt>
+                                <dd
+                                  className={`text-[12.5px] whitespace-pre-wrap leading-relaxed break-words ${
+                                    hasValue
+                                      ? 'text-slate-800 dark:text-slate-100'
+                                      : 'text-slate-300 dark:text-slate-600'
+                                  }`}
+                                >
+                                  {hasValue ? rawVal : '-'}
+                                </dd>
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <div
+                              key={field.id}
+                              className={`pb-2 border-b border-slate-100 dark:border-white/[0.05] flex items-center justify-between gap-3 min-w-0 ${
+                                isWide ? 'sm:col-span-2' : ''
+                              }`}
+                            >
+                              <dt className="text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                                {field.label}
+                                {field.required && <span className="text-rose-500 ml-0.5">*</span>}
+                              </dt>
+                              <dd
+                                title={hasValue ? rawVal : '-'}
+                                className={`text-[12.5px] text-right truncate ${
+                                  hasValue
+                                    ? 'font-medium text-slate-800 dark:text-slate-100'
+                                    : 'text-slate-300 dark:text-slate-600'
+                                } ${
+                                  field.fieldType === 'number' || field.fieldType === 'date'
+                                    ? 'font-mono tabular-nums'
+                                    : ''
+                                }`}
+                              >
+                                {hasValue ? rawVal : '-'}
+                              </dd>
+                            </div>
+                          );
+                        })}
+                      </dl>
                     )}
                   </section>
 

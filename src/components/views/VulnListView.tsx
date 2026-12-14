@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Check,
   CheckCircle2,
   Copy,
   Download,
@@ -12,6 +13,7 @@ import {
   Plus,
   Search,
   ShieldAlert,
+  SlidersHorizontal,
   Trash2,
   Upload,
   X,
@@ -27,6 +29,7 @@ import {
   AegisModal,
   AegisPagination,
   AegisSelect,
+  AegisSwitch,
   AegisTable,
   AegisTableColumn,
   AegisTextarea,
@@ -35,6 +38,8 @@ import {
   AegisToastViewport,
 } from '../ui';
 import { useRiskDiscovery } from '../../context/RiskDiscoveryContext';
+import { VulnCustomFieldType } from '../../data/vulnCustomFields';
+import { VulnCustomFieldInput, VulnCustomFieldsModal } from './VulnCustomFieldsModal';
 import { RiskStatus, VulnAttachment, VulnerabilityRecord } from '../../types/aegis';
 import {
   ALLOWED_ATTACHMENT_ACCEPT,
@@ -77,8 +82,6 @@ const ADD_VULN_TYPE_OPTIONS = [
   ...VULN_TYPE_PRESETS.map((t) => ({ value: t, label: t })),
 ];
 
-const QUICK_TAG_PRESETS = ['互联网暴露', '核心资产', '弱口令', '待复测', '需虚拟补丁'];
-
 function getCurrentLocalDateTime(): string {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -105,6 +108,8 @@ export function VulnListView() {
     addVulnAttachments,
     removeVulnAttachment,
     deleteVulnRecords,
+    customVulnFields,
+    addCustomVulnField,
   } = useRiskDiscovery();
 
   const [nameQuery, setNameQuery] = useState('');
@@ -130,7 +135,9 @@ export function VulnListView() {
   const importFileRef = useRef<HTMLInputElement>(null);
   const addAttachmentInputRef = useRef<HTMLInputElement>(null);
 
-  // 手动添加漏洞表单状态（14 个完整字段）
+  const [fieldManagerOpen, setFieldManagerOpen] = useState(false);
+
+  // 手动添加漏洞表单状态（系统字段 + 动态自定义字段）
   const [addOpen, setAddOpen] = useState(false);
   const [addTitle, setAddTitle] = useState('');
   const [addIp, setAddIp] = useState('');
@@ -140,14 +147,21 @@ export function VulnListView() {
   const [addVulnType, setAddVulnType] = useState('');
   const [addStatus, setAddStatus] = useState<VulnStatusValue>('unfixed');
   const [addProtocol, setAddProtocol] = useState('');
-  const [addTags, setAddTags] = useState<string[]>([]);
-  const [addTagInput, setAddTagInput] = useState('');
   const [addDiscoveredAt, setAddDiscoveredAt] = useState('');
   const [addFixedAt, setAddFixedAt] = useState('');
   const [addSummary, setAddSummary] = useState('');
   const [addMitigation, setAddMitigation] = useState('');
   const [addAttachments, setAddAttachments] = useState<VulnAttachment[]>([]);
+  const [addCustomValues, setAddCustomValues] = useState<Record<string, string>>({});
   const [addError, setAddError] = useState<string | null>(null);
+
+  // 添加漏洞弹框内的内联快速新增自定义字段状态
+  const [quickFieldOpen, setQuickFieldOpen] = useState(false);
+  const [quickFieldLabel, setQuickFieldLabel] = useState('');
+  const [quickFieldType, setQuickFieldType] = useState<VulnCustomFieldType>('text');
+  const [quickFieldOptions, setQuickFieldOptions] = useState('');
+  const [quickFieldRequired, setQuickFieldRequired] = useState(false);
+  const [quickFieldError, setQuickFieldError] = useState<string | null>(null);
 
   const [toasts, setToasts] = useState<AegisToastItem[]>([]);
 
@@ -375,22 +389,56 @@ export function VulnListView() {
     setAddVulnType('');
     setAddStatus('unfixed');
     setAddProtocol('');
-    setAddTags([]);
-    setAddTagInput('');
     setAddDiscoveredAt(getCurrentLocalDateTime());
     setAddFixedAt('');
     setAddSummary('');
     setAddMitigation('');
     setAddAttachments([]);
+    const initCustom: Record<string, string> = {};
+    customVulnFields.forEach((field) => {
+      initCustom[field.id] = field.defaultValue ?? '';
+    });
+    setAddCustomValues(initCustom);
+    setQuickFieldOpen(false);
+    setQuickFieldLabel('');
+    setQuickFieldType('text');
+    setQuickFieldOptions('');
+    setQuickFieldRequired(false);
+    setQuickFieldError(null);
     setAddError(null);
     setAddOpen(true);
   };
 
-  const commitAddTag = (raw: string) => {
-    const clean = raw.trim();
-    if (!clean) return;
-    setAddTags((prev) => (prev.includes(clean) ? prev : [...prev, clean]));
-    setAddTagInput('');
+  const handleQuickCreateField = () => {
+    const parsedOptions = quickFieldOptions
+      .split(/[,，\n]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const res = addCustomVulnField({
+      label: quickFieldLabel,
+      fieldType: quickFieldType,
+      options:
+        quickFieldType === 'select' || quickFieldType === 'tags'
+          ? parsedOptions
+          : undefined,
+      required: quickFieldRequired,
+    });
+    if (!res.ok) {
+      setQuickFieldError(res.error ?? '添加自定义字段失败');
+      return;
+    }
+    const created = res.field!;
+    setAddCustomValues((prev) => ({
+      ...prev,
+      [created.id]: created.defaultValue ?? '',
+    }));
+    setQuickFieldOpen(false);
+    setQuickFieldLabel('');
+    setQuickFieldType('text');
+    setQuickFieldOptions('');
+    setQuickFieldRequired(false);
+    setQuickFieldError(null);
+    pushToast('success', `已新增字段「${created.label}」`, '已实时追加至当前漏洞表单与漏洞详情。');
   };
 
   const handleAddFormFiles = async (files: FileList | null) => {
@@ -417,14 +465,16 @@ export function VulnListView() {
       setAddError('请填写资产 IP');
       return;
     }
+    for (const field of customVulnFields) {
+      if (field.required && !String(addCustomValues[field.id] ?? '').trim()) {
+        setAddError(`请填写必填自定义字段「${field.label}」`);
+        return;
+      }
+    }
     const parsedPorts = addPorts
       .trim()
       .split(/[,，\s]+/)
       .filter(Boolean);
-    const pendingTag = addTagInput.trim();
-    const finalTags = pendingTag
-      ? Array.from(new Set([...addTags, pendingTag]))
-      : addTags;
 
     const record = addVulnRecord({
       title: addTitle,
@@ -439,12 +489,12 @@ export function VulnListView() {
       vulnType: addVulnType || undefined,
       status: addStatus,
       protocol: addProtocol || undefined,
-      tags: finalTags,
       discoveredAt: addDiscoveredAt || undefined,
       fixedAt: addFixedAt || undefined,
       summary: addSummary,
       mitigation: addMitigation || undefined,
       attachments: addAttachments,
+      customFields: addCustomValues,
     });
     setAddOpen(false);
     setPage(1);
@@ -605,6 +655,24 @@ export function VulnListView() {
                   role="menu"
                   className="absolute right-0 top-[calc(100%+6px)] z-[460] w-52 rounded-2xl border border-slate-200/90 dark:border-white/[0.12] bg-white/95 dark:bg-[#131C30]/96 backdrop-blur-2xl shadow-[0_18px_40px_-12px_rgba(15,23,42,0.2)] dark:shadow-[0_22px_48px_-12px_rgba(0,0,0,0.8)] p-1.5"
                 >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMoreMenuOpen(false);
+                      setFieldManagerOpen(true);
+                    }}
+                    className="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-left text-[13px] font-medium text-slate-700 dark:text-slate-200 hover:bg-violet-500/[0.08] dark:hover:bg-white/[0.07] transition-colors cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-2.5">
+                      <SlidersHorizontal className="w-3.5 h-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
+                      <span>字段管理</span>
+                    </span>
+                    <span className="font-mono text-xs tabular-nums text-slate-400 dark:text-slate-500">
+                      {customVulnFields.length}
+                    </span>
+                  </button>
+                  <div className="my-1 border-t border-slate-200/70 dark:border-white/[0.08]" />
                   <button
                     type="button"
                     role="menuitem"
@@ -967,6 +1035,7 @@ export function VulnListView() {
         onDelete={(vuln) => setDeletingIds([vuln.id])}
         onAddAttachments={addVulnAttachments}
         onRemoveAttachment={removeVulnAttachment}
+        onOpenFieldManager={() => setFieldManagerOpen(true)}
         onNotify={pushToast}
       />
 
@@ -1087,13 +1156,23 @@ export function VulnListView() {
         ) : null}
       </AegisDrawer>
 
-      {/* 手动添加漏洞弹窗（完整 14 字段） */}
+      {/* 手动添加漏洞弹窗（系统基础字段 + 动态自定义字段） */}
       <AegisModal
         open={addOpen}
         onClose={() => setAddOpen(false)}
         size="wide"
         title="添加漏洞"
-        subtitle="手动录入漏洞基础属性、资产端口、缓解方式与附件材料"
+        subtitle="手动录入漏洞基础属性、自定义扩展信息、缓解方式与附件材料"
+        footerLeft={
+          <button
+            type="button"
+            onClick={() => setFieldManagerOpen(true)}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 transition-colors cursor-pointer"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>字段管理（{customVulnFields.length}）</span>
+          </button>
+        }
         footer={
           <>
             <AegisButton variant="default" onClick={() => setAddOpen(false)}>
@@ -1192,64 +1271,6 @@ export function VulnListView() {
             />
           </div>
 
-          {/* 标签 */}
-          <div className="space-y-2">
-            <label className="block text-[12px] font-medium text-slate-700 dark:text-slate-300">
-              标签
-            </label>
-            <div className="flex items-center gap-2">
-              <div className="flex-1">
-                <AegisInput
-                  placeholder="输入标签后按回车添加，例如：互联网暴露"
-                  value={addTagInput}
-                  onChange={(e) => setAddTagInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      commitAddTag(addTagInput);
-                    }
-                  }}
-                />
-              </div>
-              <AegisButton
-                variant="default"
-                size="table"
-                onClick={() => commitAddTag(addTagInput)}
-              >
-                添加标签
-              </AegisButton>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {addTags.map((tag) => (
-                <span
-                  key={tag}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11.5px] font-medium bg-violet-50 text-violet-700 border border-violet-200/80 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-400/25"
-                >
-                  <span>{tag}</span>
-                  <button
-                    type="button"
-                    onClick={() => setAddTags((prev) => prev.filter((t) => t !== tag))}
-                    className="hover:text-rose-600 cursor-pointer"
-                    aria-label={`移除标签 ${tag}`}
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </span>
-              ))}
-              {QUICK_TAG_PRESETS.filter((preset) => !addTags.includes(preset)).map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => commitAddTag(preset)}
-                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md text-[11px] text-slate-500 hover:text-violet-700 bg-slate-100/80 hover:bg-violet-50 dark:bg-white/[0.05] dark:text-slate-400 dark:hover:text-violet-300 transition-colors cursor-pointer"
-                >
-                  <Plus className="w-2.5 h-2.5" />
-                  <span>{preset}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
           {/* 漏洞描述 & 缓解方式 */}
           <AegisTextarea
             label="漏洞描述"
@@ -1265,6 +1286,190 @@ export function VulnListView() {
             onChange={(e) => setAddMitigation(e.target.value)}
             rows={2}
           />
+
+          {/* 自定义字段（与字段管理实时联动，包含漏洞标签及业务扩展字段） */}
+          <section className="pt-2 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/80 dark:border-white/[0.08]">
+              <div className="flex items-baseline gap-2">
+                <h3 className="text-[13.5px] font-semibold text-slate-900 dark:text-white font-display">
+                  自定义字段
+                </h3>
+                <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500 tabular-nums">
+                  {customVulnFields.length} 项
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setQuickFieldOpen((prev) => !prev);
+                  setQuickFieldError(null);
+                }}
+                className="inline-flex items-center gap-1 text-xs font-medium text-violet-600 dark:text-violet-300 hover:text-violet-700 dark:hover:text-violet-200 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{quickFieldOpen ? '收起快速新增' : '快速新增字段'}</span>
+              </button>
+            </div>
+
+            {quickFieldOpen && (
+              <div className="rounded-xl border border-slate-200/85 dark:border-white/[0.1] bg-slate-50/75 dark:bg-white/[0.025] p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                    快速新增自定义字段（实时追加至下方表单）
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setQuickFieldOpen(false)}
+                    aria-label="关闭快速新增"
+                    className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1.4fr)_150px_132px] gap-3 items-end">
+                  <AegisInput
+                    label="字段名称"
+                    required
+                    value={quickFieldLabel}
+                    onChange={(e) => {
+                      setQuickFieldLabel(e.target.value);
+                      setQuickFieldError(null);
+                    }}
+                    onClear={() => {
+                      setQuickFieldLabel('');
+                      setQuickFieldError(null);
+                    }}
+                    placeholder="例如：关联系统、误报原因"
+                  />
+                  <AegisSelect
+                    label="字段类型"
+                    variant="standard"
+                    value={quickFieldType}
+                    onChange={(v) => setQuickFieldType(v as VulnCustomFieldType)}
+                    options={[
+                      { value: 'tags', label: '多标签' },
+                      { value: 'text', label: '单行文本' },
+                      { value: 'textarea', label: '多行文本' },
+                      { value: 'select', label: '下拉单选' },
+                      { value: 'number', label: '数字' },
+                      { value: 'date', label: '日期' },
+                    ]}
+                  />
+                  <div className="space-y-1.5">
+                    <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                      校验规则
+                    </span>
+                    <div className="h-[31px] px-2.5 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-slate-900/90 flex items-center justify-between gap-2">
+                      <span className="text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                        必填
+                      </span>
+                      <AegisSwitch
+                        size="sm"
+                        checked={quickFieldRequired}
+                        onChange={setQuickFieldRequired}
+                      />
+                    </div>
+                  </div>
+                </div>
+                {(quickFieldType === 'select' || quickFieldType === 'tags') && (
+                  <AegisInput
+                    label={quickFieldType === 'tags' ? '推荐快捷标签（可选）' : '下拉可选项'}
+                    required={quickFieldType === 'select'}
+                    value={quickFieldOptions}
+                    onChange={(e) => {
+                      setQuickFieldOptions(e.target.value);
+                      setQuickFieldError(null);
+                    }}
+                    onClear={() => {
+                      setQuickFieldOptions('');
+                      setQuickFieldError(null);
+                    }}
+                    placeholder={
+                      quickFieldType === 'tags'
+                        ? '多个推荐标签以逗号分隔（如：互联网暴露, 核心资产, 待复测）'
+                        : '多个选项以逗号分隔（如：待复测, 复测通过, 仍存在风险）'
+                    }
+                  />
+                )}
+                {quickFieldError && (
+                  <p className="text-[11.5px] text-rose-600 dark:text-rose-400">
+                    {quickFieldError}
+                  </p>
+                )}
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200/75 dark:border-white/[0.08]">
+                  <AegisButton
+                    type="button"
+                    size="table"
+                    variant="default"
+                    onClick={() => setQuickFieldOpen(false)}
+                  >
+                    取消
+                  </AegisButton>
+                  <AegisButton
+                    type="button"
+                    size="table"
+                    variant="primary"
+                    leftIcon={<Check className="w-3.5 h-3.5" />}
+                    onClick={handleQuickCreateField}
+                  >
+                    添加并使用
+                  </AegisButton>
+                </div>
+              </div>
+            )}
+
+            {customVulnFields.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-slate-200 dark:border-white/[0.12] px-4 py-5 text-center space-y-2">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  当前暂无自定义字段
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setQuickFieldOpen(true)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-violet-600 dark:text-violet-300 hover:underline cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>新增第一个自定义字段</span>
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start">
+                {customVulnFields.map((field) => {
+                  const val = addCustomValues[field.id] ?? '';
+                  const isWide = field.fieldType === 'textarea' || field.fieldType === 'tags';
+                  return (
+                    <div
+                      key={field.id}
+                      className={`flex flex-col gap-1.5 ${isWide ? 'sm:col-span-2' : ''}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                          {field.label}
+                          {field.required && <span className="text-rose-500 ml-0.5">*</span>}
+                        </span>
+                        {field.description && (
+                          <span
+                            title={field.description}
+                            className="text-[11px] text-slate-400 dark:text-slate-500 truncate max-w-[200px]"
+                          >
+                            {field.description}
+                          </span>
+                        )}
+                      </div>
+                      <VulnCustomFieldInput
+                        field={field}
+                        value={val}
+                        onChange={(nextVal) => {
+                          setAddCustomValues((prev) => ({ ...prev, [field.id]: nextVal }));
+                          setAddError(null);
+                        }}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
 
           {/* 上传附件（支持 Word / PDF / PNG / JPG） */}
           <div className="space-y-2">
@@ -1402,6 +1607,14 @@ export function VulnListView() {
           删除后将从漏洞列表与关联资产漏洞台账中移除，处置记录不再可检索。请确认已完成归档或误报核销。
         </p>
       </AegisModal>
+
+      {/* 漏洞字段管理弹窗（自定义字段可增删改，系统自带字段只读锁定） */}
+      <VulnCustomFieldsModal
+        open={fieldManagerOpen}
+        onClose={() => setFieldManagerOpen(false)}
+        vulnRecords={vulnRecords}
+        onNotify={pushToast}
+      />
 
       <AegisToastViewport
         toasts={toasts}
