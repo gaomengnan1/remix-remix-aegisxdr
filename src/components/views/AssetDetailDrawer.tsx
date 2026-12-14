@@ -1152,24 +1152,28 @@ export function AssetDetailDrawer({
                           <div className="text-[11px] text-slate-400 dark:text-slate-500 leading-none">
                             风险值
                           </div>
-                          <div className="mt-1.5 flex items-center gap-2">
-                            <span
-                              className={`font-mono text-[15px] font-bold tabular-nums leading-none ${
-                                asset.inactivePortZombie === 1
-                                  ? 'text-slate-400 dark:text-slate-500'
-                                  : riskMeta.textClass
-                              }`}
-                            >
-                              {displayScore}
-                            </span>
-                            <div className="w-16 h-1.5 rounded-full bg-slate-100 dark:bg-white/[0.08] overflow-hidden">
-                              <div
-                                className={`h-full rounded-full ${
-                                  asset.inactivePortZombie === 1 ? 'bg-slate-300' : riskMeta.barClass
-                                }`}
-                                style={{ width: `${Math.min(100, Math.max(0, displayScore))}%` }}
-                              />
-                            </div>
+                          <div className="mt-1.5 flex items-baseline gap-2 leading-none tabular-nums">
+                            {asset.inactivePortZombie === 1 ? (
+                              <>
+                                <span className="font-mono text-[16px] font-bold text-slate-400 dark:text-slate-500">
+                                  0
+                                </span>
+                                <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-slate-400 dark:text-slate-500">
+                                  <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600" />
+                                  <span>已清零</span>
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <span className={`font-mono text-[16px] font-bold tracking-tight ${riskMeta.textClass}`}>
+                                  {displayScore}
+                                </span>
+                                <span className={`inline-flex items-center gap-1 text-[11.5px] font-medium ${riskMeta.textClass}`}>
+                                  <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full ${riskMeta.barClass}`} />
+                                  <span>{riskMeta.level}</span>
+                                </span>
+                              </>
+                            )}
                           </div>
                         </div>
 
@@ -1266,16 +1270,6 @@ export function AssetDetailDrawer({
                     </span>
                   </div>
                   <span aria-hidden="true" className="hidden sm:inline-block h-3 w-px bg-slate-200 dark:bg-white/[0.08]" />
-                  <div className="inline-flex items-center gap-1.5 min-w-0">
-                    <span className="text-slate-400 dark:text-slate-500">系统指纹</span>
-                    <span
-                      title={asset.osHost}
-                      className="font-mono text-slate-700 dark:text-slate-200 truncate max-w-[200px]"
-                    >
-                      {asset.osHost}
-                    </span>
-                  </div>
-                  <span aria-hidden="true" className="hidden sm:inline-block h-3 w-px bg-slate-200 dark:bg-white/[0.08]" />
                   <div className="inline-flex items-center gap-1.5">
                     <span className="text-slate-400 dark:text-slate-500">发现方式</span>
                     <span className="font-medium text-slate-700 dark:text-slate-200">
@@ -1300,7 +1294,7 @@ export function AssetDetailDrawer({
                   <span>
                     {basicInfoExpanded
                       ? '收起基础信息'
-                      : `展开全部属性${customAssetFields.length > 0 ? ` (${10 + customAssetFields.length})` : ''}`}
+                      : `展开全部属性${customAssetFields.length > 0 ? ` (${9 + customAssetFields.length})` : ''}`}
                   </span>
                   <ChevronDown
                     className={`w-3.5 h-3.5 transition-transform duration-200 ${
@@ -1337,7 +1331,6 @@ export function AssetDetailDrawer({
                           { label: '重要等级', value: asset.importanceLevel, isImportance: true },
                           { label: '负责人', value: asset.owner, mono: false },
                           { label: '操作系统', value: asset.os, mono: false },
-                          { label: '系统指纹', value: asset.osHost, mono: true, copyKey: 'basic-oshost' },
                           { label: '发现方式', value: SOURCE_LABEL[asset.source], mono: false },
                           { label: '首次发现时间', value: asset.discoveredAt, mono: true },
                           { label: '最近更新时间', value: asset.updatedAt, mono: true },
@@ -1354,23 +1347,6 @@ export function AssetDetailDrawer({
                                   }`}
                                 >
                                   {row.value}
-                                </span>
-                              </dd>
-                            ) : row.copyKey ? (
-                              <dd className="mt-1 flex items-center gap-1 min-w-0">
-                                <span
-                                  title={row.value}
-                                  className="text-[13px] font-medium text-slate-800 dark:text-slate-100 truncate font-mono tabular-nums"
-                                >
-                                  {row.value}
-                                </span>
-                                <span className="opacity-0 group-hover/attr:opacity-100 focus-within:opacity-100 transition-opacity">
-                                  <CopyIconBtn
-                                    value={row.value}
-                                    copiedKey={row.copyKey}
-                                    activeCopiedKey={copiedKey}
-                                    onCopy={handleCopyValue}
-                                  />
                                 </span>
                               </dd>
                             ) : (

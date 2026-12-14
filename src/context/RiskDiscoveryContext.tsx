@@ -659,7 +659,7 @@ export function RiskDiscoveryProvider({ children }: { children: React.ReactNode 
         subnet: normalizedSubnet,
         os: input.os?.trim() || 'Linux 5.15 LTS',
         osHost: input.osHost?.trim() || 'linux-custom',
-        source: input.source ?? 'cmdb',
+        source: input.source ?? 'manual',
         baseRiskScore: initialRiskScore,
         riskScore: initialRiskScore,
         discoveredAt: nowShort,

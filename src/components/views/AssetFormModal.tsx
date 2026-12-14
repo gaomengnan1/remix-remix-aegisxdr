@@ -660,28 +660,27 @@ export function AssetFormModal({
                   ? '当前因「无活跃端口」风险分清零（以下为基础评估分）'
                   : '保存后预计综合风险值（结合重要等级与探针覆盖动态重算）'}
               </span>
-              <span className="inline-flex items-center gap-1.5 font-mono tabular-nums shrink-0">
-                <strong
-                  className={`text-sm font-bold ${
-                    editingAsset.inactivePortZombie === 1
-                      ? 'text-slate-400 dark:text-slate-500'
-                      : previewMeta.textClass
-                  }`}
-                >
-                  {editingAsset.inactivePortZombie === 1 ? 0 : previewScore}
-                </strong>
-                <span
-                  className={`rounded px-1.5 py-[1px] text-[10.5px] font-medium ${
-                    editingAsset.inactivePortZombie === 1
-                      ? 'bg-slate-200/75 dark:bg-white/[0.07] text-slate-500 dark:text-slate-400'
-                      : previewMeta.subtleBgClass
-                  }`}
-                >
-                  {editingAsset.inactivePortZombie === 1
-                    ? `已清零（基础 ${previewScore}）`
-                    : previewMeta.level}
+              {editingAsset.inactivePortZombie === 1 ? (
+                <span className="inline-flex items-baseline gap-2 tabular-nums shrink-0">
+                  <strong className="font-mono text-[14px] font-bold text-slate-400 dark:text-slate-500">
+                    0
+                  </strong>
+                  <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-slate-400 dark:text-slate-500">
+                    <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-slate-300 dark:bg-slate-600" />
+                    <span>已清零（基础 {previewScore}）</span>
+                  </span>
                 </span>
-              </span>
+              ) : (
+                <span className="inline-flex items-baseline gap-2 tabular-nums shrink-0">
+                  <strong className={`font-mono text-[14px] font-bold tracking-tight ${previewMeta.textClass}`}>
+                    {previewScore}
+                  </strong>
+                  <span className={`inline-flex items-center gap-1 text-[11.5px] font-medium ${previewMeta.textClass}`}>
+                    <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full ${previewMeta.barClass}`} />
+                    <span>{previewMeta.level}</span>
+                  </span>
+                </span>
+              )}
             </div>
           )}
         </section>
