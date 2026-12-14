@@ -35,8 +35,8 @@ app.get('/api/attackGovern/queryAttackPathByIp', (req, res) => {
 
 app.post('/api/disposition/rule-advice', (req, res) => {
   const ctx = req.body as DispositionAdviceContext;
-  if (!ctx || !ctx.scenario || !ctx.srcIp) {
-    res.status(400).json({ error: '缺少必要的告警或阻断上下文参数（scenario / srcIp）。' });
+  if (!ctx || !ctx.scenario || (!ctx.srcIp && !ctx.dstIp)) {
+    res.status(400).json({ error: '缺少必要的告警、阻断或收敛上下文参数。' });
     return;
   }
   const advice = evaluateBackendDispositionRule(ctx);
@@ -53,8 +53,8 @@ app.post('/api/disposition/ai-advice', async (req, res) => {
   }
 
   const ctx = req.body as DispositionAdviceContext;
-  if (!ctx || !ctx.scenario || !ctx.srcIp) {
-    res.status(400).json({ error: '缺少必要的告警或阻断上下文参数。' });
+  if (!ctx || !ctx.scenario || (!ctx.srcIp && !ctx.dstIp)) {
+    res.status(400).json({ error: '缺少必要的告警、阻断或收敛上下文参数。' });
     return;
   }
 
@@ -67,6 +67,8 @@ app.post('/api/disposition/ai-advice', async (req, res) => {
         : 'bypass_ban_src（封禁源 IP）、bypass_isolate_dst（隔离受害主机）、ignore_alert（忽略告警，仅确认误报或授权测试时使用）（注：源主机未安装 Agent，不可推荐 agent_microseg）',
     scan: 'ban_src_ip（封禁源 IP）、whitelist_src（加入白名单）、ignore_scan（忽略告警，仅确认临时测试或低风险噪音时使用）（注：扫描探测按源 IP 聚合且涉及多端口，不使用单端口 Agent 端口收敛）',
     block_log: 'keep_block（维持阻断并溯源）、review_whitelist（核验后加入白名单）',
+    microseg_convergence:
+      'select_high_freq_only（仅放行高频稳定业务源并兜底拒绝）、select_business_peers（放行高频稳定与低频业务源并拦截异常来源）、strict_deny_all（清空放行白名单，严格兜底拒绝全部入站）',
   };
 
   try {
@@ -80,16 +82,41 @@ app.post('/api/disposition/ai-advice', async (req, res) => {
     });
 
     const systemInstruction = [
-      '你是 AegisXDR 安全运营中心的资深威胁研判与联动响应专家。',
-      '请结合传入的告警/阻断日志上下文与后端预置规则结果，给出精准、简洁、可直接落地的中文 AI 分析处置建议。',
-      '注意：Agent 端口收敛仅适用于漏洞利用场景下已安装 Agent 的单个「攻击源 IP + 源端口」，扫描探测按源 IP 聚合不适用 Agent 端口收敛。',
+      '你是 AegisXDR 安全运营中心的资深威胁研判与微隔离收敛专家。',
+      '请结合传入的告警/阻断日志或 Agent 微隔离访问关系上下文与后端预置规则结果，给出精准、简洁、可直接落地的中文 AI 分析处置建议。',
+      '注意：Agent 端口收敛仅适用于漏洞利用场景下已安装 Agent 的单个「攻击源 IP + 源端口」，扫描探测按源 IP 聚合不适用 Agent 端口收敛；微隔离收敛场景则聚焦于入站白名单最小化放行与默认 all 黑名单兜底拒绝。',
       '输出必须严格遵守给定的 JSON Schema，每条文案精炼清晰，避免空话套话。',
     ].join('\n');
 
+    const scenarioLabel =
+      ctx.scenario === 'exploit'
+        ? '漏洞利用联动处置'
+        : ctx.scenario === 'scan'
+        ? '扫描探测联动处置'
+        : ctx.scenario === 'microseg_convergence'
+        ? 'Agent 微隔离入站收敛配置'
+        : '策略阻断日志外联分析';
+
     const prompt = [
-      `场景类型：${ctx.scenario === 'exploit' ? '漏洞利用联动处置' : ctx.scenario === 'scan' ? '扫描探测联动处置' : '策略阻断日志外联分析'}`,
-      `攻击源：${ctx.srcIp}${ctx.srcPort ? `:${ctx.srcPort}` : ''}（主机：${ctx.srcHost || '未知'}，源 Agent 状态：${ctx.srcHasAgent ? '已安装在线' : '未安装'}）`,
-      ctx.dstIp ? `受访目的：${ctx.dstIp}${ctx.dstPort ? `:${ctx.dstPort}` : ''}${ctx.dstHost ? `（${ctx.dstHost}）` : ''}` : '',
+      `场景类型：${scenarioLabel}`,
+      ctx.scenario === 'microseg_convergence'
+        ? `收敛目标资产：${ctx.dstIp || ctx.srcIp}:${ctx.dstPort ?? '-'}（主机：${ctx.dstHost || '未知'}，协议/类型：${ctx.protocol || 'TCP'} / ${ctx.portType || '服务端口'}，互联网暴露：${ctx.isPublicExposed ? '是' : '否'}，Agent 在线）`
+        : `攻击源：${ctx.srcIp}${ctx.srcPort ? `:${ctx.srcPort}` : ''}（主机：${ctx.srcHost || '未知'}，源 Agent 状态：${ctx.srcHasAgent ? '已安装在线' : '未安装'}）`,
+      ctx.scenario !== 'microseg_convergence' && ctx.dstIp
+        ? `受访目的：${ctx.dstIp}${ctx.dstPort ? `:${ctx.dstPort}` : ''}${ctx.dstHost ? `（${ctx.dstHost}）` : ''}`
+        : '',
+      ctx.scenario === 'microseg_convergence'
+        ? `近 24h 入站源分布：共 ${ctx.totalPeersCount ?? 0} 个源 IP（高频稳定 ${ctx.highFreqCount ?? 0} 个、低频业务 ${ctx.mediumFreqCount ?? 0} 个、异常来源 ${ctx.anomalousCount ?? 0} 个）`
+        : '',
+      ctx.highFreqIpsPreview?.length
+        ? `高频稳定业务源示例：${ctx.highFreqIpsPreview.slice(0, 6).join('、')}`
+        : '',
+      ctx.anomalousIpsPreview?.length
+        ? `异常探测来源示例：${ctx.anomalousIpsPreview.slice(0, 6).join('、')}`
+        : '',
+      ctx.linkedVulnsCount
+        ? `关联待收敛漏洞：共 ${ctx.linkedVulnsCount} 项（其中关键漏洞 ${ctx.criticalVulnsCount ?? 0} 项）`
+        : '',
       ctx.vulnName ? `漏洞名称：${ctx.vulnName}（${ctx.cve || '无 CVE'}，等级：${ctx.severity || '高危'}）` : '',
       ctx.ruleName ? `命中规则：${ctx.ruleName}${ctx.ruleId ? ` (${ctx.ruleId})` : ''}` : '',
       ctx.ruleAction || ctx.blockResult ? `规则动作 / 结果：${ctx.ruleAction || '-'} / ${ctx.blockResult || '-'}` : '',

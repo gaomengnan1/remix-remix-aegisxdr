@@ -118,7 +118,7 @@ export function MicroSegPolicyList({
       action,
       direction: 'inbound',
     };
-    const method = selectedPort.target.agentInstalled ? 'agent-microseg' : 'bypass-policy';
+    const method = 'agent-microseg';
     if (
       policies.some(
         (existing) =>
@@ -232,7 +232,7 @@ export function MicroSegPolicyList({
                   <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">·</span>
                 </>
               )}
-              <span>入站（{selectedPort.target.agentInstalled ? 'Agent 微隔离' : '旁路策略'}）</span>
+              <span>入站（Agent 微隔离）</span>
             </div>
           </div>
 
@@ -407,7 +407,7 @@ export function MicroSegPolicyList({
                 策略预览
               </span>
               <span className="font-mono">
-                入站 · {pendingTarget?.agentInstalled ? 'Agent 微隔离' : '旁路策略'}
+                入站 · Agent 微隔离
               </span>
             </div>
             <div className="px-3.5 py-2.5 font-mono text-xs leading-relaxed">
@@ -537,9 +537,6 @@ export function MicroSegPolicyList({
                         className="col-start-1 row-start-3 text-[11px] text-slate-500 dark:text-slate-400 @min-[480px]:px-3 @min-[480px]:py-2.5 @min-[480px]:text-xs"
                       >
                         <span>入站</span>
-                        {policy.method === 'bypass-policy' && (
-                          <span className="ml-1.5 text-[11px] text-slate-400 dark:text-slate-500">· 旁路</span>
-                        )}
                       </td>
                       <td
                         role="cell"

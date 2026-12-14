@@ -1,5 +1,5 @@
 export interface DispositionAdviceContext {
-  scenario: 'exploit' | 'scan' | 'block_log';
+  scenario: 'exploit' | 'scan' | 'block_log' | 'microseg_convergence';
   srcIp: string;
   srcPort?: number;
   srcHost?: string;
@@ -25,6 +25,18 @@ export interface DispositionAdviceContext {
   destinationsCount?: number;
   destinationsPreview?: string[];
   whitelisted?: boolean;
+  /** 微隔离收敛场景扩展上下文 */
+  protocol?: string;
+  portType?: string;
+  isPublicExposed?: boolean;
+  totalPeersCount?: number;
+  highFreqCount?: number;
+  mediumFreqCount?: number;
+  anomalousCount?: number;
+  linkedVulnsCount?: number;
+  criticalVulnsCount?: number;
+  highFreqIpsPreview?: string[];
+  anomalousIpsPreview?: string[];
 }
 
 export interface BackendRuleAdvice {
@@ -171,6 +183,82 @@ export function evaluateBackendDispositionRule(
         `核查被扫高危端口是否已通过微隔离收敛，避免后续针对性漏洞利用`,
       ],
       autoPolicyPreview: `BYPASS_CUSTOM_RULE ACTION=BLOCK SRC=${ctx.srcIp} -> DST=any (防扫描封禁)`,
+    };
+  }
+
+  if (ctx.scenario === 'microseg_convergence') {
+    const targetEndpoint = `${ctx.dstIp || ctx.srcIp}:${ctx.dstPort ?? '-'}`;
+    const highCount = ctx.highFreqCount ?? 0;
+    const medCount = ctx.mediumFreqCount ?? 0;
+    const anomCount = ctx.anomalousCount ?? 0;
+    const totalPeers = ctx.totalPeersCount ?? highCount + medCount + anomCount;
+    const criticalVulns = ctx.criticalVulnsCount ?? 0;
+    const linkedVulns = ctx.linkedVulnsCount ?? 0;
+    const anomPreview = ctx.anomalousIpsPreview?.slice(0, 3).join('、');
+
+    if (ctx.isPublicExposed && (anomCount > 0 || criticalVulns > 0)) {
+      return {
+        ruleId: 'PLAYBOOK-MSEG-01',
+        ruleName: '公网暴露高危端口最小化白名单收敛规则',
+        priority: 'P0 紧急',
+        recommendedActionId: 'select_high_freq_only',
+        recommendedActionLabel: '仅放行高频稳定源并兜底拒绝',
+        matchedConditions: [
+          `目标端口 ${targetEndpoint}（${ctx.protocol || 'TCP'} · ${ctx.portType || '核心服务'}）存在互联网暴露风险`,
+          anomCount > 0
+            ? `访问关系检出 ${anomCount} 个异常探测来源${anomPreview ? `（${anomPreview}）` : ''}，须立即拦截`
+            : `端口关联 ${linkedVulns} 项漏洞（其中关键漏洞 ${criticalVulns} 项），暴露攻击面高`,
+          `共识别 ${totalPeers} 个入站源 IP，其中 ${highCount} 个为高频稳定核心业务源`,
+        ],
+        steps: [
+          `优先仅勾选全部 ${highCount} 个「高频稳定」业务源作为入站白名单，保持 all 默认黑名单兜底拒绝`,
+          `严禁将 ${anomCount} 个异常来源加入白名单，由主机 Agent 内核驱动直接阻断非授权入站扫描与利用`,
+          medCount > 0
+            ? `策略生效后持续观察 ${medCount} 个低频运维/巡检节点的访问日志，确认业务依赖后按需补白`
+            : `下发后前往右侧「微隔离策略台账」核验生效规则并跟踪暴露面风险压降`,
+        ],
+        autoPolicyPreview: `AGENT_MICROSEG ALLOW_HIGH_FREQ(${highCount}) + DENY ALL -> ${targetEndpoint}`,
+      };
+    }
+
+    if (anomCount > 0 || linkedVulns > 0) {
+      return {
+        ruleId: 'PLAYBOOK-MSEG-02',
+        ruleName: '异常访问源阻断与业务基线收敛规则',
+        priority: 'P1 高优',
+        recommendedActionId: 'select_high_freq_only',
+        recommendedActionLabel: '仅放行高频稳定源并拦截异常源',
+        matchedConditions: [
+          `目标资产 ${targetEndpoint}（${ctx.dstHost || '内网主机'}）Agent 已在线，支持主机级精细入站收敛`,
+          anomCount > 0
+            ? `近 24h 访问关系包含 ${anomCount} 个异常来源${anomPreview ? `（${anomPreview}）` : ''}，存在横向探测或越权访问风险`
+            : `端口关联 ${linkedVulns} 项待收敛漏洞，建议收缩非必要入站访问源`,
+          `识别到 ${highCount} 个高频稳定业务源与 ${medCount} 个低频业务源`,
+        ],
+        steps: [
+          `建议先勾选 ${highCount} 个高频稳定源并点击「确认下发」，快速隔离异常来源并固化默认兜底拒绝`,
+          `点击访问次数查看趋势图，对 ${medCount} 个低频业务节点核实周期性任务时间窗后再决定是否放行`,
+          `若确认全部异常源属恶意探测，同步排查源主机或转入安全事件处置`,
+        ],
+        autoPolicyPreview: `AGENT_MICROSEG ALLOW_HIGH_FREQ(${highCount}) + DENY ALL -> ${targetEndpoint}`,
+      };
+    }
+
+    return {
+      ruleId: 'PLAYBOOK-MSEG-03',
+      ruleName: '内网业务端口白名单精细收敛规则',
+      priority: 'P2 常规',
+      recommendedActionId: 'select_business_peers',
+      recommendedActionLabel: '放行可信业务源并固化兜底拒绝',
+      matchedConditions: [
+        `目标端口 ${targetEndpoint}（${ctx.protocol || 'TCP'} · ${ctx.portType || '业务服务'}）未检出明显异常来源`,
+        `近 24h 访问关系稳定：高频业务源 ${highCount} 个、低频业务源 ${medCount} 个`,
+      ],
+      steps: [
+        `放行已确认的高频稳定及低频业务依赖源（共 ${highCount + medCount} 个），其余入站来源由 all 默认拒绝`,
+        `下发后可在右侧策略台账按需增删单个五元组白名单，保持最小权限访问面`,
+      ],
+      autoPolicyPreview: `AGENT_MICROSEG ALLOW_BUSINESS(${highCount + medCount}) + DENY ALL -> ${targetEndpoint}`,
     };
   }
 

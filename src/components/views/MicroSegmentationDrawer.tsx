@@ -4,15 +4,14 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowRight,
+  BookOpenCheck,
   Box,
   CheckCircle2,
   ChevronDown,
-  Cpu,
   ListFilter,
-  Network,
   Send,
-  Server,
   ShieldCheck,
+  Sparkles,
   Table2,
   TrendingDown,
   X,
@@ -24,6 +23,10 @@ import { MicroSegAgentInstall } from './MicroSegAgentInstall';
 import { MicroSegPolicyList } from './MicroSegPolicyList';
 import { microSegPolicyKey } from './microSegPolicies';
 import type { MicroSegDispatch, MicroSegPolicy, MicroSegPolicyInput } from './microSegPolicies';
+import {
+  DispositionAdvicePanel,
+  type DispositionAdviceContext,
+} from './threat/DispositionAdvicePanel';
 
 export interface Neo4jInboundPeer {
   id: string;
@@ -315,15 +318,8 @@ function ConvergenceWorkflow({
     startView === 'policies' || ports.length === 0 ? 'right' : 'left'
   );
 
-  const [selectedMethod, setSelectedMethod] = useState<ConvergenceMethod | null>(null);
-  const method: ConvergenceMethod | null =
-    selectedMethod === 'bypass-policy'
-      ? 'bypass-policy'
-      : agentAvailable
-      ? 'agent-microseg'
-      : selectedMethod;
+  const method: ConvergenceMethod | null = agentAvailable ? 'agent-microseg' : null;
 
-  const [showInstall, setShowInstall] = useState(!agentAvailable);
   const [installAssetId, setInstallAssetId] = useState('');
   const installTarget =
     missingAgents.find((asset) => asset.assetId === installAssetId) ?? missingAgents[0];
@@ -378,12 +374,10 @@ function ConvergenceWorkflow({
     };
   }, []);
 
-  // Auto-switch to recommended Agent microseg when missing agents come online
+  // Show brief confirmation notice when missing agents come online
   const prevAgentAvailable = useRef(agentAvailable);
   useEffect(() => {
     if (!prevAgentAvailable.current && agentAvailable) {
-      setSelectedMethod('agent-microseg');
-      setShowInstall(false);
       setAgentJustInstalled(true);
       if (agentNoticeTimerRef.current !== null) {
         window.clearTimeout(agentNoticeTimerRef.current);
@@ -418,10 +412,99 @@ function ConvergenceWorkflow({
   }, [open, onClose]);
 
   const [accessViewMode, setAccessViewMode] = useState<'3d' | 'table'>('3d');
+  const [adviceExpanded, setAdviceExpanded] = useState(true);
   const [focusedPortId, setFocusedPortId] = useState(() => ports[0]?.port.id ?? '');
   const safeFocusedPortId = ports.some(({ port }) => port.id === focusedPortId)
     ? focusedPortId
     : ports[0]?.port.id ?? '';
+  const focusedTarget = useMemo(
+    () => ports.find(({ port }) => port.id === safeFocusedPortId) ?? ports[0] ?? null,
+    [ports, safeFocusedPortId]
+  );
+
+  // 稳定构建处置建议与 AI 分析上下文（不依赖勾选状态，避免勾选白名单时重复触发 AI 请求）
+  const convergenceAdviceContext = useMemo<DispositionAdviceContext | null>(() => {
+    if (!focusedTarget) return null;
+    const { asset, port } = focusedTarget;
+    const highPeers = port.peers.filter((peer) => peer.stability === 'high');
+    const medPeers = port.peers.filter((peer) => peer.stability === 'medium');
+    const anomPeers = port.peers.filter((peer) => peer.stability === 'anomalous');
+    const openVulns = port.linkedVulns.filter((v) => v.status === 'open');
+    const criticalVulns = openVulns.filter(
+      (v) => v.severity === 'key-vuln' || v.severity === 'urgent'
+    );
+
+    return {
+      scenario: 'microseg_convergence',
+      srcIp: asset.ip,
+      srcHost: asset.hostname,
+      srcHasAgent: asset.agentInstalled,
+      dstIp: asset.ip,
+      dstPort: port.port,
+      dstHost: asset.hostname,
+      protocol: port.protocol,
+      portType: port.portType,
+      isPublicExposed: Boolean(port.isPublicExposed),
+      totalPeersCount: port.peers.length,
+      highFreqCount: highPeers.length,
+      mediumFreqCount: medPeers.length,
+      anomalousCount: anomPeers.length,
+      linkedVulnsCount: openVulns.length,
+      criticalVulnsCount: criticalVulns.length,
+      highFreqIpsPreview: highPeers.slice(0, 6).map((p) => p.sourceIp),
+      anomalousIpsPreview: anomPeers.slice(0, 6).map((p) => p.sourceIp),
+    };
+  }, [focusedTarget]);
+
+  // 对比当前勾选的白名单是否已匹配某项处置建议动作
+  const activeAdviceActionId = useMemo<string | undefined>(() => {
+    if (!focusedTarget) return undefined;
+    const { port } = focusedTarget;
+    const current = new Set(selectedByPort[port.id] ?? []);
+    if (current.size === 0) return 'strict_deny_all';
+
+    const highRecommended = port.peers
+      .filter((peer) => peer.stability === 'high' && peer.recommendedAllow)
+      .map((peer) => peer.id);
+    if (
+      highRecommended.length > 0 &&
+      current.size === highRecommended.length &&
+      highRecommended.every((id) => current.has(id))
+    ) {
+      return 'select_high_freq_only';
+    }
+
+    const businessPeers = port.peers
+      .filter((peer) => peer.stability !== 'anomalous')
+      .map((peer) => peer.id);
+    if (
+      businessPeers.length > 0 &&
+      current.size === businessPeers.length &&
+      businessPeers.every((id) => current.has(id))
+    ) {
+      return 'select_business_peers';
+    }
+
+    return undefined;
+  }, [focusedTarget, selectedByPort]);
+
+  function handleAdoptAdviceAction(actionId: string) {
+    if (!focusedTarget) return;
+    const { port } = focusedTarget;
+    if (actionId === 'select_high_freq_only') {
+      const ids = port.peers
+        .filter((peer) => peer.stability === 'high' && peer.recommendedAllow)
+        .map((peer) => peer.id);
+      setSelectedByPort((prev) => ({ ...prev, [port.id]: ids }));
+    } else if (actionId === 'select_business_peers') {
+      const ids = port.peers
+        .filter((peer) => peer.stability !== 'anomalous')
+        .map((peer) => peer.id);
+      setSelectedByPort((prev) => ({ ...prev, [port.id]: ids }));
+    } else if (actionId === 'strict_deny_all') {
+      setSelectedByPort((prev) => ({ ...prev, [port.id]: [] }));
+    }
+  }
   const [collapsedPortIds, setCollapsedPortIds] = useState<Record<string, boolean>>({});
   const portRegionRefs = useRef<Record<string, HTMLElement | null>>({});
   const rightBodyRef = useRef<HTMLDivElement>(null);
@@ -552,9 +635,8 @@ function ConvergenceWorkflow({
   const isDesktop = useMediaQuery('(min-width: 1024px)');
 
   const dualLayoutActive = showWorkbench && ports.length > 0;
-  // 未安装 Agent 且未切换旁路模式时：全屏专注安装指引，隐藏访问关系与右侧策略台账
-  const isAgentOnboarding =
-    dualLayoutActive && !agentAvailable && method !== 'bypass-policy';
+  // 未安装 Agent 时：全屏专注安装指引，隐藏访问关系与右侧策略台账
+  const isAgentOnboarding = dualLayoutActive && !agentAvailable;
   const canDispatch = Boolean(method) && ports.length > 0 && !isAgentOnboarding;
   const centerTargetWidth = isAgentOnboarding ? 0 : 76;
 
@@ -665,8 +747,8 @@ function ConvergenceWorkflow({
                 </div>
                 <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
                   {isAgentOnboarding
-                    ? '当前资产尚未安装 Agent，请按下方指引完成部署并检测上线，或切换为旁路策略模式'
-                    : '选择收敛模式、核查或部署 Agent，并勾选需放行的源 IP 白名单'}
+                    ? '当前资产尚未安装 Agent，请按下方指引完成部署并检测上线'
+                    : '核查访问关系并勾选需放行的源 IP 白名单，默认其余入站流量兜底拒绝'}
                 </p>
               </div>
 
@@ -701,7 +783,7 @@ function ConvergenceWorkflow({
             {/* 左侧抽屉内容区 */}
             <div
               className={`flex-1 min-h-0 flex flex-col p-4 text-[13px] ${
-                isAgentOnboarding || showInstall
+                isAgentOnboarding || adviceExpanded
                   ? 'overflow-y-auto overscroll-contain workspace-scroll'
                   : 'overflow-hidden'
               }`}
@@ -710,187 +792,14 @@ function ConvergenceWorkflow({
                 className={
                   isAgentOnboarding
                     ? 'mx-auto w-full max-w-[960px] space-y-4'
-                    : showInstall
-                    ? 'space-y-3.5'
+                    : adviceExpanded
+                    ? 'space-y-3'
                     : 'flex flex-1 min-h-0 flex-col gap-3'
                 }
               >
-              {/* 1. Agent 状态检测与收敛模式选择 */}
-              <section
-                aria-label="Agent 状态与收敛方式"
-                className="shrink-0 space-y-2.5 rounded-2xl border border-slate-200/90 bg-slate-50/70 p-3 dark:border-white/10 dark:bg-white/[0.025]"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      className={`inline-flex size-7 shrink-0 items-center justify-center rounded-xl ${
-                        agentAvailable
-                          ? 'bg-emerald-500/12 text-emerald-600 dark:text-emerald-400'
-                          : 'bg-amber-500/12 text-amber-600 dark:text-amber-400'
-                      }`}
-                    >
-                      {agentAvailable ? (
-                        <ShieldCheck className="size-4" aria-hidden="true" />
-                      ) : (
-                        <AlertTriangle className="size-4" aria-hidden="true" />
-                      )}
-                    </span>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                      <span className="font-semibold text-slate-900 dark:text-white">
-                        {agentAvailable ? 'Agent 已安装在线' : '暂未安装 Agent'}
-                      </span>
-                      {agentAvailable && convergenceTargets[0]?.agentVersion && (
-                        <span className="font-mono text-[11px] text-emerald-700 dark:text-emerald-300">
-                          {convergenceTargets[0].agentVersion}
-                        </span>
-                      )}
-                      <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
-                        |
-                      </span>
-                      <span className="inline-flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                        {convergenceTargets.slice(0, 2).map((asset) => (
-                          <span key={asset.assetId} className="inline-flex items-center gap-1">
-                            <Server className="size-3" aria-hidden="true" />
-                            {asset.ip} ({asset.hostname})
-                          </span>
-                        ))}
-                        {convergenceTargets.length > 2 && (
-                          <span>等 {convergenceTargets.length} 台</span>
-                        )}
-                      </span>
-                    </div>
-                  </div>
-
-                  {!agentAvailable && installTarget && (
-                    <button
-                      type="button"
-                      onClick={() => setShowInstall((prev) => !prev)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50/90 px-2.5 py-1 text-xs font-medium text-violet-700 transition-colors hover:bg-violet-100 dark:border-violet-400/30 dark:bg-violet-500/10 dark:text-violet-300 whitespace-nowrap"
-                    >
-                      <Cpu className="size-3.5" aria-hidden="true" />
-                      {showInstall ? '收起安装指引' : '展开 Agent 安装指引'}
-                    </button>
-                  )}
-                </div>
-
-                {/* 双栏收敛模式选择框 */}
-                <div role="radiogroup" aria-label="选择收敛模式" className="grid gap-2.5 sm:grid-cols-2">
-                  {/* Agent 微隔离 */}
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={method === 'agent-microseg'}
-                    onClick={() => {
-                      if (agentAvailable) {
-                        setSelectedMethod('agent-microseg');
-                        setShowInstall(false);
-                      } else {
-                        setSelectedMethod(null);
-                        setShowInstall(true);
-                      }
-                    }}
-                    className={`group flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition-all ${
-                      method === 'agent-microseg'
-                        ? 'border-violet-500 bg-white ring-1 ring-violet-500/30 shadow-xs dark:border-violet-400 dark:bg-slate-900/95'
-                        : agentAvailable
-                        ? 'border-slate-200/90 bg-white/75 hover:border-violet-300 dark:border-white/10 dark:bg-white/[0.03] dark:hover:border-white/25'
-                        : 'border-amber-200/90 bg-amber-50/45 hover:border-amber-300 dark:border-amber-400/25 dark:bg-amber-500/[0.05]'
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                        method === 'agent-microseg'
-                          ? 'border-violet-600 bg-violet-600'
-                          : 'border-slate-300 bg-white dark:border-white/25 dark:bg-slate-800'
-                      }`}
-                    >
-                      {method === 'agent-microseg' && <span className="size-1.5 rounded-full bg-white" />}
-                    </span>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-white">
-                          <ShieldCheck
-                            className={`size-3.5 ${
-                              method === 'agent-microseg'
-                                ? 'text-violet-600 dark:text-violet-400'
-                                : 'text-slate-500 dark:text-slate-400'
-                            }`}
-                            aria-hidden="true"
-                          />
-                          Agent 微隔离模式
-                        </span>
-                        {agentAvailable ? (
-                          <span className="rounded-md bg-emerald-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                            首要推荐
-                          </span>
-                        ) : (
-                          <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-                            需先安装 Agent
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                        {agentAvailable
-                          ? '基于主机内核驱动实时阻断非白名单入站，支持策略精细增删。'
-                          : '展开下方安装指引并部署 Agent 后即可启用主机级微隔离收敛。'}
-                      </p>
-                    </div>
-                  </button>
-
-                  {/* 旁路策略 */}
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={method === 'bypass-policy'}
-                    onClick={() => {
-                      setSelectedMethod('bypass-policy');
-                      setShowInstall(false);
-                    }}
-                    className={`group flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition-all ${
-                      method === 'bypass-policy'
-                        ? 'border-violet-500 bg-white ring-1 ring-violet-500/30 shadow-xs dark:border-violet-400 dark:bg-slate-900/95'
-                        : 'border-slate-200/90 bg-white/75 hover:border-violet-300 dark:border-white/10 dark:bg-white/[0.03] dark:hover:border-white/25'
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
-                        method === 'bypass-policy'
-                          ? 'border-violet-600 bg-violet-600'
-                          : 'border-slate-300 bg-white dark:border-white/25 dark:bg-slate-800'
-                      }`}
-                    >
-                      {method === 'bypass-policy' && <span className="size-1.5 rounded-full bg-white" />}
-                    </span>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-white">
-                          <Network
-                            className={`size-3.5 ${
-                              method === 'bypass-policy'
-                                ? 'text-violet-600 dark:text-violet-400'
-                                : 'text-slate-500 dark:text-slate-400'
-                            }`}
-                            aria-hidden="true"
-                          />
-                          旁路策略模式
-                        </span>
-                        <span className="rounded-md bg-slate-200/70 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-white/10 dark:text-slate-300">
-                          免装 Agent
-                        </span>
-                      </div>
-                      <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                        联动边界网关下发入站 ACL 白名单，适合暂不便部署 Agent 的资产。
-                      </p>
-                    </div>
-                  </button>
-                </div>
-              </section>
-
-              {/* 2. Agent 安装指引（未安装 Agent 时优先全屏展示） */}
+              {/* 1. Agent 安装指引（未安装 Agent 时全屏专注展示） */}
               <AnimatePresence initial={false}>
-                {showInstall && installTarget && (
+                {isAgentOnboarding && installTarget && (
                   <motion.div
                     key="agent-install-guide"
                     initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
@@ -920,10 +829,6 @@ function ConvergenceWorkflow({
                       targets={[installTarget]}
                       onCheck={(assetIds) => {
                         onSimulateInstallAgent(assetIds);
-                        if (missingAgents.length <= assetIds.length) {
-                          setSelectedMethod('agent-microseg');
-                          setShowInstall(false);
-                        }
                       }}
                     />
                   </motion.div>
@@ -947,7 +852,7 @@ function ConvergenceWorkflow({
                 )}
               </AnimatePresence>
 
-              {/* 3. 访问关系区（仅在 Agent 已安装或已切换旁路策略后显示，自适应撑满剩余抽屉高度） */}
+              {/* 2. 访问关系区（Agent 在线时自适应撑满整个抽屉高度） */}
               {!isAgentOnboarding && (
               <motion.section
                 initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
@@ -957,7 +862,7 @@ function ConvergenceWorkflow({
                   delay: prefersReducedMotion ? 0 : 0.14,
                   ease: [0.22, 1, 0.36, 1],
                 }}
-                className={showInstall ? 'space-y-3' : 'flex flex-1 min-h-0 flex-col gap-2.5'}
+                className={adviceExpanded ? 'space-y-2.5' : 'flex flex-1 min-h-0 flex-col gap-2.5'}
               >
                 <div className="shrink-0 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -1067,8 +972,8 @@ function ConvergenceWorkflow({
                 {/* 全量端口分区列表 */}
                 <div
                   className={
-                    showInstall
-                      ? 'space-y-4'
+                    adviceExpanded
+                      ? 'space-y-3'
                       : ports.length === 1
                       ? 'flex flex-1 min-h-0 flex-col'
                       : 'flex-1 min-h-0 overflow-y-auto overscroll-contain workspace-scroll space-y-3 pr-0.5'
@@ -1085,7 +990,7 @@ function ConvergenceWorkflow({
                       (rule) => rule.assetId === asset.assetId && rule.portId === port.id
                     ).length;
                     const blockedInPort = Math.max(0, port.peers.length - portSelectedIds.length);
-                    const fillSinglePort = !showInstall && ports.length === 1 && !isCollapsed;
+                    const fillSinglePort = !adviceExpanded && ports.length === 1 && !isCollapsed;
 
                     return (
                       <section
@@ -1253,23 +1158,66 @@ function ConvergenceWorkflow({
                   })}
                 </div>
 
-                {/* 未选择执行方式提示 */}
-                {!method && (
-                  <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-200">
-                    <span>请先完成上方 Agent 安装上线，或选择「旁路策略」以激活白名单下发。</span>
-                    <AegisButton
-                      variant="outline"
-                      size="table"
-                      onClick={() => {
-                        setSelectedMethod('bypass-policy');
-                        setShowInstall(false);
-                      }}
-                    >
-                      切换旁路策略
-                    </AegisButton>
-                  </div>
-                )}
               </motion.section>
+              )}
+
+              {/* 3. 可折叠处置建议与 AI 分析建议（与阻断日志保持一致的双栏布局） */}
+              {!isAgentOnboarding && convergenceAdviceContext && (
+                <section
+                  aria-label="处置建议与 AI 分析建议"
+                  className="shrink-0 overflow-hidden rounded-2xl border border-slate-200/90 bg-white/90 dark:border-white/10 dark:bg-white/[0.02]"
+                >
+                  <button
+                    type="button"
+                    aria-expanded={adviceExpanded}
+                    onClick={() => setAdviceExpanded((prev) => !prev)}
+                    className={`flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left transition-colors hover:bg-slate-50/90 dark:hover:bg-white/[0.04] cursor-pointer ${
+                      adviceExpanded
+                        ? 'border-b border-slate-200/75 bg-slate-50/65 dark:border-white/[0.07] dark:bg-white/[0.025]'
+                        : ''
+                    }`}
+                  >
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-white">
+                        <BookOpenCheck className="size-3.5 text-slate-600 dark:text-slate-300" aria-hidden="true" />
+                        处置建议与 AI 分析
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-md bg-violet-500/10 px-1.5 py-0.5 text-[10.5px] font-medium text-violet-700 dark:text-violet-300">
+                        <Sparkles className="size-3" aria-hidden="true" />
+                        预置规则 · AI 研判
+                      </span>
+                      {ports.length > 1 && focusedTarget && (
+                        <span className="rounded-md border border-slate-200/90 bg-white px-1.5 py-0.5 font-mono text-[10.5px] font-medium text-slate-600 dark:border-white/12 dark:bg-white/[0.05] dark:text-slate-300">
+                          :{focusedTarget.port.port}
+                        </span>
+                      )}
+                    </div>
+
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 shrink-0">
+                      <span>{adviceExpanded ? '收起' : '展开'}</span>
+                      <ChevronDown
+                        className={`size-3.5 transition-transform duration-200 ${
+                          adviceExpanded ? 'rotate-180' : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </button>
+
+                  {/* 保持组件挂载，折叠/展开切换时避免重复请求 AI 接口 */}
+                  <div className={adviceExpanded ? 'p-3' : 'hidden'}>
+                    <DispositionAdvicePanel
+                      context={convergenceAdviceContext}
+                      activeActionId={activeAdviceActionId}
+                      adoptableActionIds={[
+                        'select_high_freq_only',
+                        'select_business_peers',
+                        'strict_deny_all',
+                      ]}
+                      onAdoptAction={handleAdoptAdviceAction}
+                    />
+                  </div>
+                </section>
               )}
               </div>
             </div>
@@ -1415,7 +1363,7 @@ function ConvergenceWorkflow({
                   type="button"
                   disabled={!canDispatch}
                   onClick={handleDispatch}
-                  title={canDispatch ? '点击直接下发访问关系规则到右侧策略列表' : '请先安装 Agent 或选择旁路策略'}
+                  title={canDispatch ? '点击直接下发访问关系规则到右侧策略列表' : '请先安装 Agent'}
                   className={`group flex size-11 items-center justify-center rounded-full border backdrop-blur-xl transition-all duration-250 ${
                     transferFlight
                       ? 'scale-110 border-emerald-400 bg-emerald-500 text-white shadow-[0_0_24px_rgba(16,185,129,0.5)]'
@@ -1445,7 +1393,7 @@ function ConvergenceWorkflow({
                     ? `已下发 ${transferFlight.totalCount} 条`
                     : canDispatch
                     ? `${preparedPolicies.length} 条待下发`
-                    : '待选模式'}
+                    : '待装 Agent'}
                 </span>
               </div>
             </div>

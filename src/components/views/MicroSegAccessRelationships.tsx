@@ -1,7 +1,8 @@
 import React, { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
-import { Box, Check, Lock, Search, ShieldAlert, ShieldCheck, Table2, X } from 'lucide-react';
+import { Box, Check, Lock, Search, ShieldAlert, ShieldCheck, Table2, TrendingUp, X } from 'lucide-react';
 import type { Neo4jInboundPeer } from './MicroSegmentationDrawer';
+import { PeerAccessTrendPopover } from './PeerAccessTrendPopover';
 
 interface MicroSegAccessRelationshipsProps {
   peers: readonly Neo4jInboundPeer[];
@@ -248,6 +249,26 @@ export function MicroSegAccessRelationships({
   const [hoveredPeerId, setHoveredPeerId] = useState<string | null>(null);
   const [ipQuery, setIpQuery] = useState('');
   const [stabilityFilter, setStabilityFilter] = useState<StabilityFilter>('all');
+  const [trendPopover, setTrendPopover] = useState<{
+    peer: Neo4jInboundPeer;
+    anchorEl: HTMLElement;
+  } | null>(null);
+
+  const handleToggleTrendPopover = useCallback(
+    (peer: Neo4jInboundPeer, event: React.MouseEvent<HTMLButtonElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const triggerEl = event.currentTarget;
+      setTrendPopover((current) =>
+        current && current.peer.id === peer.id ? null : { peer, anchorEl: triggerEl }
+      );
+    },
+    []
+  );
+
+  const closeTrendPopover = useCallback(() => {
+    setTrendPopover(null);
+  }, []);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -799,7 +820,10 @@ export function MicroSegAccessRelationships({
             >
               <div
                 ref={listRef}
-                onScroll={scheduleMeasure}
+                onScroll={() => {
+                  scheduleMeasure();
+                  if (trendPopover) setTrendPopover(null);
+                }}
                 className={
                   fillHeight
                     ? 'min-h-0 overflow-y-auto workspace-scroll space-y-1.5 pr-1'
@@ -871,9 +895,23 @@ export function MicroSegAccessRelationships({
                             <span className="font-mono text-xs font-semibold tabular-nums text-slate-900 dark:text-slate-100">
                               {peer.sourceIp}
                             </span>
-                            <span className="font-mono text-[11px] font-medium tabular-nums text-slate-600 dark:text-slate-300">
-                              {peer.hits24h.toLocaleString('zh-CN')} 次/24h
-                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => handleToggleTrendPopover(peer, e)}
+                              aria-expanded={trendPopover?.peer.id === peer.id}
+                              aria-haspopup="dialog"
+                              aria-label={`查看 ${peer.sourceIp} 近 24 小时访问趋势，共 ${peer.hits24h} 次`}
+                              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 -mr-1 font-mono text-[11px] font-medium tabular-nums transition-colors cursor-pointer ${
+                                trendPopover?.peer.id === peer.id
+                                  ? 'bg-violet-100 text-violet-700 ring-1 ring-violet-300/80 dark:bg-violet-500/20 dark:text-violet-200 dark:ring-violet-400/40'
+                                  : 'text-slate-600 hover:bg-violet-50 hover:text-violet-700 dark:text-slate-300 dark:hover:bg-violet-500/15 dark:hover:text-violet-300'
+                              }`}
+                            >
+                              <TrendingUp className="size-3 shrink-0 opacity-70" aria-hidden="true" />
+                              <span className="underline decoration-slate-300 decoration-dashed underline-offset-2 dark:decoration-slate-600">
+                                {peer.hits24h.toLocaleString('zh-CN')} 次/24h
+                              </span>
+                            </button>
                           </div>
 
                           <div className="h-1 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/[0.06]" aria-hidden="true">
@@ -1009,6 +1047,9 @@ export function MicroSegAccessRelationships({
             </div>
           ) : (
             <div
+              onScroll={() => {
+                if (trendPopover) setTrendPopover(null);
+              }}
               className={
                 fillHeight
                   ? 'flex-1 min-h-0 overflow-auto workspace-scroll'
@@ -1064,18 +1105,32 @@ export function MicroSegAccessRelationships({
                           {peer.sourceIp}
                         </td>
                         <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{peer.sourceLabel}</td>
-                        <td className="px-3 py-2">
-                          <div className="flex items-center gap-2">
-                            <span className="w-16 font-mono tabular-nums text-slate-700 dark:text-slate-200">
-                              {peer.hits24h.toLocaleString('zh-CN')}
+                        <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            onClick={(e) => handleToggleTrendPopover(peer, e)}
+                            aria-expanded={trendPopover?.peer.id === peer.id}
+                            aria-haspopup="dialog"
+                            aria-label={`查看 ${peer.sourceIp} 近 24 小时访问趋势，共 ${peer.hits24h} 次`}
+                            className={`inline-flex items-center gap-2 rounded-lg px-1.5 py-1 -mx-1.5 transition-colors cursor-pointer ${
+                              trendPopover?.peer.id === peer.id
+                                ? 'bg-violet-100/90 text-violet-700 ring-1 ring-violet-300/80 dark:bg-violet-500/20 dark:text-violet-200 dark:ring-violet-400/40'
+                                : 'hover:bg-violet-50/90 hover:text-violet-700 dark:hover:bg-violet-500/15 dark:hover:text-violet-300'
+                            }`}
+                          >
+                            <span className="inline-flex min-w-[68px] items-center gap-1 font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                              <TrendingUp className="size-3 shrink-0 text-violet-500/80 dark:text-violet-400/80" aria-hidden="true" />
+                              <span className="underline decoration-slate-300 decoration-dashed underline-offset-2 dark:decoration-slate-600">
+                                {peer.hits24h.toLocaleString('zh-CN')}
+                              </span>
                             </span>
-                            <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100 dark:bg-white/[0.08]" aria-hidden="true">
+                            <div className="h-1.5 w-14 overflow-hidden rounded-full bg-slate-100 dark:bg-white/[0.08]" aria-hidden="true">
                               <div
                                 className={`h-full rounded-full ${isChecked ? meta.barTone : 'bg-slate-300 dark:bg-slate-600'}`}
                                 style={{ width: `${barWidthPct}%` }}
                               />
                             </div>
-                          </div>
+                          </button>
                         </td>
                         <td className="px-3 py-2">
                           <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium ${meta.pillTone}`}>
@@ -1129,6 +1184,14 @@ export function MicroSegAccessRelationships({
           )}
         </div>
       )}
+
+      {/* 点击访问次数弹出的近 24h 访问趋势 Popover */}
+      <PeerAccessTrendPopover
+        peer={trendPopover?.peer ?? null}
+        anchorEl={trendPopover?.anchorEl ?? null}
+        destination={destination}
+        onClose={closeTrendPopover}
+      />
     </div>
   );
 }

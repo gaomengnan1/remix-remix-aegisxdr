@@ -430,7 +430,11 @@ export function DispositionAdvicePanel({
         {aiLoading ? (
           <div className="space-y-2.5 py-2 animate-pulse">
             <div className="flex items-center gap-2 text-xs text-violet-600 dark:text-violet-300">
-              <span>正在结合告警上下文、载荷与源侧 Agent 状态生成研判建议...</span>
+              <span>
+                {context.scenario === 'microseg_convergence'
+                  ? '正在结合访问关系基线、异常来源与 Agent 微隔离状态生成研判建议...'
+                  : '正在结合告警上下文、载荷与源侧 Agent 状态生成研判建议...'}
+              </span>
             </div>
             <div className="h-3.5 w-4/5 rounded bg-violet-200/50 dark:bg-violet-500/15" />
             <div className="h-3 w-full rounded bg-slate-200/70 dark:bg-slate-800/80" />
