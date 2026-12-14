@@ -429,43 +429,113 @@ export function TwoHighOneWeakListSection({
               <span>筛选</span>
             </span>
 
-            {/* 关键漏洞专属筛选：规则下发状态 */}
-            {activeTab === 'key-vuln' && (
-              <div
-                role="group"
-                aria-label="按防护规则状态筛选关键漏洞"
-                className="inline-flex flex-wrap items-center gap-0.5 p-0.5 rounded-xl bg-white dark:bg-slate-900/75 border border-slate-200/80 dark:border-white/[0.08]"
-              >
-                {(
-                  [
-                    { id: 'all', label: '全部规则', count: vulnRuleFilterCounts.all },
-                    { id: 'no-rule', label: '暂无规则', count: vulnRuleFilterCounts.noRule },
-                    { id: 'has-rule', label: '已有规则', count: vulnRuleFilterCounts.hasRule },
-                    { id: 'block', label: '阻断', count: vulnRuleFilterCounts.block },
-                    { id: 'alert', label: '告警', count: vulnRuleFilterCounts.alert },
-                  ] as const
-                ).map((opt) => {
-                  const active = vulnRuleFilter === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => onVulnRuleFilterChange(opt.id)}
-                      className={`inline-flex items-center gap-1 h-[26px] px-2.5 rounded-lg text-[11.5px] transition-colors whitespace-nowrap ${
-                        active
-                          ? 'bg-slate-100 dark:bg-white/[0.1] text-slate-900 dark:text-white font-semibold'
-                          : 'text-slate-500 dark:text-slate-400 font-medium hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.04]'
-                      }`}
+            {/* 关键漏洞专属筛选：先按有无规则，再在已有规则下细分阻断 / 告警 */}
+            {activeTab === 'key-vuln' && (() => {
+              const isHasRuleScope =
+                vulnRuleFilter === 'has-rule' ||
+                vulnRuleFilter === 'block' ||
+                vulnRuleFilter === 'alert';
+
+              return (
+                <div className="inline-flex flex-wrap items-center gap-2">
+                  <div
+                    role="group"
+                    aria-label="按防护规则状态筛选关键漏洞"
+                    className="inline-flex flex-wrap items-center gap-0.5 p-0.5 rounded-xl bg-white dark:bg-slate-900/75 border border-slate-200/80 dark:border-white/[0.08]"
+                  >
+                    {(
+                      [
+                        {
+                          id: 'all',
+                          label: '全部',
+                          count: vulnRuleFilterCounts.all,
+                          active: vulnRuleFilter === 'all',
+                        },
+                        {
+                          id: 'no-rule',
+                          label: '暂无规则',
+                          count: vulnRuleFilterCounts.noRule,
+                          active: vulnRuleFilter === 'no-rule',
+                        },
+                        {
+                          id: 'has-rule',
+                          label: '已有规则',
+                          count: vulnRuleFilterCounts.hasRule,
+                          active: isHasRuleScope,
+                        },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onVulnRuleFilterChange(opt.id)}
+                        className={`inline-flex items-center gap-1 h-[26px] px-2.5 rounded-lg text-[11.5px] transition-colors whitespace-nowrap ${
+                          opt.active
+                            ? 'bg-slate-100 dark:bg-white/[0.1] text-slate-900 dark:text-white font-semibold'
+                            : 'text-slate-500 dark:text-slate-400 font-medium hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.04]'
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        <span className="font-mono text-[10.5px] text-slate-400 dark:text-slate-500 tabular-nums">
+                          {opt.count}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {isHasRuleScope && (
+                    <div
+                      role="group"
+                      aria-label="按规则执行动作细分筛选"
+                      className="inline-flex flex-wrap items-center gap-0.5 p-0.5 rounded-xl bg-white dark:bg-slate-900/75 border border-slate-200/80 dark:border-white/[0.08]"
                     >
-                      <span>{opt.label}</span>
-                      <span className="font-mono text-[10.5px] text-slate-400 dark:text-slate-500 tabular-nums">
-                        {opt.count}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+                      {(
+                        [
+                          {
+                            id: 'has-rule',
+                            label: '全部动作',
+                            count: vulnRuleFilterCounts.hasRule,
+                            icon: null,
+                          },
+                          {
+                            id: 'block',
+                            label: '阻断',
+                            count: vulnRuleFilterCounts.block,
+                            icon: <ShieldBan className="w-3 h-3 text-rose-500 dark:text-rose-400 shrink-0" />,
+                          },
+                          {
+                            id: 'alert',
+                            label: '告警',
+                            count: vulnRuleFilterCounts.alert,
+                            icon: <BellRing className="w-3 h-3 text-amber-500 dark:text-amber-400 shrink-0" />,
+                          },
+                        ] as const
+                      ).map((sub) => {
+                        const active = vulnRuleFilter === sub.id;
+                        return (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            onClick={() => onVulnRuleFilterChange(sub.id)}
+                            className={`inline-flex items-center gap-1 h-[26px] px-2.5 rounded-lg text-[11.5px] transition-colors whitespace-nowrap ${
+                              active
+                                ? 'bg-slate-100 dark:bg-white/[0.1] text-slate-900 dark:text-white font-semibold'
+                                : 'text-slate-500 dark:text-slate-400 font-medium hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.04]'
+                            }`}
+                          >
+                            {sub.icon}
+                            <span>{sub.label}</span>
+                            <span className="font-mono text-[10.5px] text-slate-400 dark:text-slate-500 tabular-nums">
+                              {sub.count}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* 高危端口专属筛选：端口类型 + 暴露状态 + Agent 状态 */}
             {activeTab === 'high-port' && (
