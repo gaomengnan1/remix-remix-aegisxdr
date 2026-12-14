@@ -11,7 +11,6 @@ import {
   ShieldCheck,
   UserCheck,
   UserCog,
-  Users,
 } from 'lucide-react';
 import { useAuditLog } from '../../context/AuditLogContext';
 import { useAegisToast } from '../aegis/AegisToast';
@@ -640,39 +639,20 @@ export function UserManagementView() {
         }
       />
 
-      {/* 统一分段 Tab 与过滤工具栏（无顶部概览卡片） */}
-      <div className="shrink-0 rounded-2xl bg-white/86 dark:bg-[#172136]/80 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_8px_24px_-16px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_28px_-16px_rgba(0,0,0,0.55)] p-3 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <AegisTabs
-            variant="segmented"
-            size="compact"
-            value={activeTab}
-            onChange={(v) => setActiveTab(v)}
-            ariaLabel="用户与角色管理切换"
-            items={[
-              { id: 'users', label: '用户管理', icon: Users, count: users.length },
-              { id: 'roles', label: '角色管理', icon: ShieldCheck, count: roles.length },
-            ]}
-          />
+      <AegisTabs
+        variant="underline"
+        className="shrink-0"
+        value={activeTab}
+        onChange={(v) => setActiveTab(v)}
+        ariaLabel="用户与角色管理切换"
+        items={[
+          { id: 'users', label: '用户管理', count: users.length },
+          { id: 'roles', label: '角色管理', count: roles.length },
+        ]}
+      />
 
-          {activeTab === 'users' ? (
-            <span className="font-mono text-[12px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
-              {hasUserFilters
-                ? `命中 ${filteredUsers.length} / ${users.length}`
-                : `共 ${filteredUsers.length} 个账号`}
-            </span>
-          ) : (
-            <span className="text-[12px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-              三权分立权限矩阵 · 当前：
-              <strong className="font-semibold text-slate-800 dark:text-slate-100">
-                {selectedRole.name}
-              </strong>
-            </span>
-          )}
-        </div>
-
-        {activeTab === 'users' && (
-          <div className="pt-2.5 border-t border-slate-200/70 dark:border-white/[0.06] flex flex-wrap items-center gap-2">
+      {activeTab === 'users' ? (
+        <div className="shrink-0 rounded-2xl bg-white/86 dark:bg-[#172136]/80 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_8px_24px_-16px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_28px_-16px_rgba(0,0,0,0.55)] px-3 py-2.5 flex flex-wrap items-center gap-2">
             <div className="flex-1 min-w-[220px] max-w-sm">
               <AegisInput
                 prefixIcon={<Search className="w-3.5 h-3.5" />}
@@ -731,9 +711,21 @@ export function UserManagementView() {
                 <span>重置</span>
               </button>
             )}
-          </div>
-        )}
-      </div>
+
+            <span className="ml-auto font-mono text-[12px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              {hasUserFilters
+                ? `命中 ${filteredUsers.length} / ${users.length}`
+                : `共 ${filteredUsers.length} 个账号`}
+            </span>
+        </div>
+      ) : (
+        <div className="shrink-0 text-[12px] text-slate-500 dark:text-slate-400">
+          三权分立权限矩阵 · 当前：
+          <strong className="font-semibold text-slate-800 dark:text-slate-100">
+            {selectedRole.name}
+          </strong>
+        </div>
+      )}
 
       {activeTab === 'users' ? (
         <div className="flex-1 min-h-0 flex flex-col gap-3">

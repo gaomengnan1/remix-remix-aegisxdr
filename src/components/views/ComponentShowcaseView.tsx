@@ -92,6 +92,7 @@ import {
   AegisUploadFileItem,
 } from '../ui';
 import { Severity } from '../../types/navigation';
+import { LIST_FILTER_PICK, ListFilterSpec } from './showcase/ListFilterSpec';
 
 type ShowcaseModalKey = AegisModalVariant | 'width-standard' | 'width-wide' | 'width-ultra';
 
@@ -190,7 +191,8 @@ type CategoryFilter =
   | 'row-actions'
   | 'timeline'
   | 'state'
-  | 'toast';
+  | 'toast'
+  | 'list-filter';
 
 interface SampleAssetRow {
   id: string;
@@ -292,10 +294,11 @@ const STEPPER_NODES: AegisTimelineNode[] = [
 ];
 
 const CATEGORY_OPTIONS: { id: CategoryFilter; label: string; count?: number }[] = [
-  { id: 'all', label: '全部规范', count: 14 },
+  { id: 'all', label: '全部规范', count: 15 },
   { id: 'tokens', label: '间距·圆角·字号' },
   { id: 'page-header', label: '页面头部', count: 8 },
   { id: 'table', label: '表格', count: 5 },
+  { id: 'list-filter', label: '列表过滤', count: 2 },
   { id: 'pagination', label: '分页', count: 6 },
   { id: 'modal', label: '弹框', count: 2 },
   { id: 'drawer', label: '抽屉', count: 1 },
@@ -387,6 +390,7 @@ export function ComponentShowcaseView() {
     timeline: 'audit（纵轴溯源线）',
     state: 'glass-empty + semantic（磨砂空态与控状态）',
     toast: 'aurora-pill（极光宝石胶囊）',
+    listFilter: LIST_FILTER_PICK,
   });
   const [copiedSummary, setCopiedSummary] = useState(false);
 
@@ -778,10 +782,11 @@ export function ComponentShowcaseView() {
       `时间线: ${picks.timeline}`,
       `空/控状态: ${picks.state}`,
       `Toast: ${picks.toast}`,
+      `列表过滤: ${picks.listFilter}`,
     ].join('\n');
     navigator.clipboard?.writeText(summary).catch(() => {});
     setCopiedSummary(true);
-    pushToast('capsule', 'success', '已复制全部 13 项选型偏好');
+    pushToast('capsule', 'success', '已复制全部 14 项选型偏好');
     setTimeout(() => setCopiedSummary(false), 1800);
   };
 
@@ -798,7 +803,7 @@ export function ComponentShowcaseView() {
             leftIcon={copiedSummary ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
             onClick={handleCopySummary}
           >
-            {copiedSummary ? '已复制选型清单' : '复制 13 项选型偏好'}
+            {copiedSummary ? '已复制选型清单' : '复制 14 项选型偏好'}
           </AegisButton>
         }
       />
@@ -2264,6 +2269,16 @@ export function ComponentShowcaseView() {
             </div>
           </div>
         </section>
+      )}
+
+      {showSection('list-filter') && (
+        <ListFilterSpec
+          selected={picks.listFilter === LIST_FILTER_PICK}
+          onPick={() => {
+            setPicks((prev) => ({ ...prev, listFilter: LIST_FILTER_PICK }));
+            pushToast('capsule', 'success', '已记录列表过滤偏好：方案一（清透磨砂独立区）');
+          }}
+        />
       )}
 
       {/* 02. PAGINATION (6 styles) */}

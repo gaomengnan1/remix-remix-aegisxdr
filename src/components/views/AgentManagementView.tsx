@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   Clock,
   Eye,
-  Package,
   PackagePlus,
   RefreshCw,
   Rocket,
@@ -552,46 +551,19 @@ export function AgentManagementView() {
         }
       />
 
-      {/* 统一分段 Tab 与过滤工具栏（无顶部概览卡片） */}
-      <div className="shrink-0 rounded-2xl bg-white/86 dark:bg-[#172136]/80 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_8px_24px_-16px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_28px_-16px_rgba(0,0,0,0.55)] p-3 space-y-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <AegisTabs
-            variant="segmented"
-            size="compact"
-            value={tab}
-            onChange={setTab}
-            ariaLabel="Agent 管理切换"
-            items={[
-              { id: 'packages', label: '升级包管理', icon: Package, count: packages.length },
-              { id: 'operations', label: '升级操作', icon: Rocket, count: operations.length },
-            ]}
-          />
+      <AegisTabs
+        variant="underline"
+        className="shrink-0"
+        value={tab}
+        onChange={setTab}
+        ariaLabel="Agent 管理切换"
+        items={[
+          { id: 'packages', label: '升级包管理', count: packages.length },
+          { id: 'operations', label: '升级操作', count: operations.length },
+        ]}
+      />
 
-          {tab === 'packages' ? (
-            <span className="font-mono text-[12px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
-              {hasPackageFilters
-                ? `命中 ${filteredPackages.length} / ${packages.length}`
-                : `共 ${filteredPackages.length} 个升级包`}
-            </span>
-          ) : (
-            <div className="flex flex-wrap items-center gap-3 text-[12px] text-slate-500 dark:text-slate-400">
-              <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap">
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                控制通道已连接
-              </span>
-              <span className="hidden sm:inline text-slate-300 dark:text-slate-700">|</span>
-              <span className="font-mono tabular-nums whitespace-nowrap">
-                核心 v1.1.34 · linux-amd64
-              </span>
-              <span className="hidden sm:inline text-slate-300 dark:text-slate-700">|</span>
-              <span className="font-mono tabular-nums whitespace-nowrap">
-                共 {filteredOperations.length} 条任务
-              </span>
-            </div>
-          )}
-        </div>
-
-        <div className="pt-2.5 border-t border-slate-200/70 dark:border-white/[0.06] flex flex-wrap items-center gap-2">
+      <div className="shrink-0 rounded-2xl bg-white/86 dark:bg-[#172136]/80 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_8px_24px_-16px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_28px_-16px_rgba(0,0,0,0.55)] px-3 py-2.5 flex flex-wrap items-center gap-2">
           {tab === 'packages' ? (
             <>
               <div className="flex-1 min-w-[220px] max-w-sm">
@@ -642,6 +614,12 @@ export function AgentManagementView() {
                   <span>重置</span>
                 </button>
               )}
+
+              <span className="ml-auto font-mono text-[12px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                {hasPackageFilters
+                  ? `命中 ${filteredPackages.length} / ${packages.length}`
+                  : `共 ${filteredPackages.length} 个升级包`}
+              </span>
             </>
           ) : (
             <>
@@ -686,9 +664,23 @@ export function AgentManagementView() {
                   <span>重置</span>
                 </button>
               )}
+
+              <div className="ml-auto flex flex-wrap items-center gap-3 text-[12px] text-slate-500 dark:text-slate-400">
+                <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  控制通道已连接
+                </span>
+                <span className="hidden sm:inline text-slate-300 dark:text-slate-700">|</span>
+                <span className="font-mono tabular-nums whitespace-nowrap">
+                  核心 v1.1.34 · linux-amd64
+                </span>
+                <span className="hidden sm:inline text-slate-300 dark:text-slate-700">|</span>
+                <span className="font-mono tabular-nums whitespace-nowrap">
+                  共 {filteredOperations.length} 条任务
+                </span>
+              </div>
             </>
           )}
-        </div>
       </div>
 
       {tab === 'packages' ? (

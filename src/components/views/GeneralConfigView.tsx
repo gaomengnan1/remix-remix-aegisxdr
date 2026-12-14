@@ -1,17 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, type ReactNode } from 'react';
 import {
   Check,
-  Copy,
-  KeyRound,
-  Loader2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Inbox,
+  Lock,
   Mail,
+  Network,
+  Palette,
   Pencil,
   Plus,
-  RefreshCw,
-  RotateCcw,
   Send,
-  ShieldCheck,
-  Trash2,
+  Shield,
+  Timer,
+  type LucideIcon,
 } from 'lucide-react';
 import { useAuditLog } from '../../context/AuditLogContext';
 import { useThreatEngine } from '../../context/ThreatEngineContext';
@@ -37,8 +40,7 @@ type GeneralTabId =
   | 'notification'
   | 'network-config'
   | 'host-acl'
-  | 'syslog-config'
-  | 'group-open-key';
+  | 'syslog-config';
 
 interface ScheduledTaskItem {
   id: string;
@@ -148,28 +150,10 @@ const INITIAL_TASKS: ScheduledTaskItem[] = [
 const INITIAL_INTERFACES: NetworkInterfaceRow[] = [
   {
     seq: 1,
-    name: 'ETH3',
-    ip: '-',
-    netmask: '-',
-    mac: '24:6e:96:1b:5c:f7',
-    speed: 'Unknown!',
-    connected: false,
-  },
-  {
-    seq: 2,
-    name: 'ETH5',
-    ip: '-',
-    netmask: '-',
-    mac: '90:e2:ba:9c:97:39',
-    speed: 'Unknown!',
-    connected: false,
-  },
-  {
-    seq: 3,
-    name: 'MGMT0',
-    ip: '10.70.70.120',
+    name: 'ENS34',
+    ip: '10.60.66.59',
     netmask: '255.255.255.0',
-    mac: '24:6e:96:1b:5c:f4',
+    mac: '00:0c:29:ac:74:8c',
     speed: '1000Mb/s',
     connected: true,
   },
@@ -221,13 +205,194 @@ function nowStamp() {
 const CARD_SURFACE =
   'rounded-2xl bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] shadow-[0_1px_2px_rgba(15,23,42,0.04)]';
 
-const DEFAULT_OEM = {
-  platformName: 'AegisXDR',
-  browserTitle: 'AegisXDR · 风险治理平台',
-  loginTitle: '风险治理与威胁响应控制台',
-  loginSubtitle: '全域资产测绘 · 旁路 NDR 检测 · 闭环风险处置',
-  copyright: '© 2026 澜弧科技 · 保留所有权利',
+const DIVIDER = 'border-slate-200/75 dark:border-white/[0.07]';
+
+const IPV4_PATTERN =
+  /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
+
+const DEFAULT_PASSWORD_POLICY = {
+  complexEnabled: true,
+  minLength: 8,
+  maxAgeDays: 30,
+  failLockCount: 5,
+  lockSeconds: 300,
+  whitelist: [] as string[],
 };
+
+function NumberStepper({
+  value,
+  min,
+  max,
+  onChange,
+  disabled = false,
+}: {
+  value: number;
+  min: number;
+  max: number;
+  onChange: (next: number) => void;
+  disabled?: boolean;
+}) {
+  const clamp = (next: number) => Math.min(max, Math.max(min, Math.round(next)));
+  return (
+    <div
+      className={`inline-flex items-stretch h-8 rounded-lg border border-slate-200/90 dark:border-white/10 bg-white dark:bg-slate-900/80 overflow-hidden ${
+        disabled ? 'opacity-45 pointer-events-none' : ''
+      }`}
+    >
+      <input
+        type="number"
+        min={min}
+        max={max}
+        value={value}
+        disabled={disabled}
+        aria-label="数值"
+        onChange={(e) => {
+          const next = Number(e.target.value);
+          if (Number.isFinite(next)) onChange(clamp(next));
+        }}
+        className="w-12 bg-transparent text-center text-[13px] font-mono tabular-nums text-slate-800 dark:text-slate-100 focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+      />
+      <div className="flex flex-col border-l border-slate-200/90 dark:border-white/10">
+        <button
+          type="button"
+          aria-label="增加"
+          className="flex-1 px-1 text-slate-400 hover:text-violet-600 dark:hover:text-violet-300"
+          onClick={() => onChange(clamp(value + 1))}
+        >
+          <ChevronUp className="w-3 h-3" />
+        </button>
+        <button
+          type="button"
+          aria-label="减少"
+          className="flex-1 px-1 border-t border-slate-200/90 dark:border-white/10 text-slate-400 hover:text-violet-600 dark:hover:text-violet-300"
+          onClick={() => onChange(clamp(value - 1))}
+        >
+          <ChevronDown className="w-3 h-3" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function QuietEmpty({ label }: { label: string }) {
+  return (
+    <div className="flex-1 min-h-[180px] flex flex-col items-center justify-center gap-2 text-slate-400 dark:text-slate-500">
+      <Inbox className="w-7 h-7 stroke-[1.4]" />
+      <span className="text-[13px]">{label}</span>
+    </div>
+  );
+}
+
+function SectionIcon({ icon: Icon }: { icon: LucideIcon }) {
+  return (
+    <div className="w-8 h-8 rounded-lg bg-violet-500/10 dark:bg-violet-500/15 border border-violet-500/15 flex items-center justify-center text-violet-600 dark:text-violet-300 shrink-0">
+      <Icon className="w-4 h-4" />
+    </div>
+  );
+}
+
+function SectionHeading({
+  icon,
+  title,
+  description,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description?: string;
+}) {
+  return (
+    <div className="flex items-center gap-3 min-w-0">
+      <SectionIcon icon={icon} />
+      <div className="min-w-0">
+        <h2 className="text-[14px] font-semibold text-slate-900 dark:text-white font-display leading-tight">
+          {title}
+        </h2>
+        {description && (
+          <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400 leading-snug">
+            {description}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ConfigSection({
+  icon,
+  title,
+  description,
+  extra,
+  footer,
+  children,
+  bodyClassName = 'p-5 space-y-4',
+  className = '',
+  fill = false,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description?: string;
+  extra?: ReactNode;
+  footer?: ReactNode;
+  children: ReactNode;
+  bodyClassName?: string;
+  className?: string;
+  fill?: boolean;
+}) {
+  return (
+    <section
+      className={`${CARD_SURFACE} overflow-hidden flex flex-col ${fill ? 'flex-1 min-h-0' : ''} ${className}`}
+    >
+      <header
+        className={`shrink-0 px-5 py-3.5 border-b ${DIVIDER} flex flex-wrap items-center justify-between gap-3`}
+      >
+        <SectionHeading icon={icon} title={title} description={description} />
+        {extra && <div className="shrink-0">{extra}</div>}
+      </header>
+      <div
+        className={`${fill ? 'flex-1 min-h-0 overflow-y-auto workspace-scroll ' : ''}${bodyClassName}`}
+      >
+        {children}
+      </div>
+      {footer && (
+        <footer
+          className={`shrink-0 px-5 py-3 border-t ${DIVIDER} flex flex-wrap items-center justify-between gap-3 bg-slate-50/45 dark:bg-white/[0.02]`}
+        >
+          {footer}
+        </footer>
+      )}
+    </section>
+  );
+}
+
+function ListIntro({
+  icon,
+  title,
+  description,
+  extra,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description: string;
+  extra?: ReactNode;
+}) {
+  return (
+    <div
+      className={`${CARD_SURFACE} px-5 py-3.5 flex flex-wrap items-center justify-between gap-3`}
+    >
+      <SectionHeading icon={icon} title={title} description={description} />
+      {extra && <div className="shrink-0">{extra}</div>}
+    </div>
+  );
+}
+
+function FormActions({ hint, children }: { hint?: ReactNode; children: ReactNode }) {
+  return (
+    <>
+      <div className="min-w-0 text-[12px] text-slate-400 dark:text-slate-500">{hint}</div>
+      <div className="flex items-center gap-2 ml-auto">{children}</div>
+    </>
+  );
+}
 
 export function GeneralConfigView() {
   const { pushToast } = useAegisToast();
@@ -253,54 +418,39 @@ export function GeneralConfigView() {
   }>({ mode: 'daily', dailyTime: '00:00:00', intervalMinutes: '5' });
 
   // 2. 时间配置
-  const [timeConfig, setTimeConfig] = useState({
-    timezone: 'Asia/Shanghai',
-    ntpEnabled: true,
-    primaryNtp: 'ntp1.aliyun.com',
-    secondaryNtp: 'pool.ntp.org',
-    syncIntervalHours: '6',
-    lastSyncedAt: '2026-12-09 06:00:00',
-  });
+  const [timeServer, setTimeServer] = useState('ntp.aliyun.com');
+  const [systemTime, setSystemTime] = useState(() => nowStamp());
 
-  // 3. 登录配置（含 OEM 定制）
-  const [loginConfig, setLoginConfig] = useState({
-    sessionTimeoutMin: '30',
-    maxFailAttempts: '5',
-    lockMinutes: '15',
-    captchaEnabled: true,
-    singleSessionOnly: false,
-    mfaRequired: false,
-  });
-  const [oemConfig, setOemConfig] = useState(DEFAULT_OEM);
+  useEffect(() => {
+    const timer = window.setInterval(() => setSystemTime(nowStamp()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // 3. 登录配置
+  const [companyName, setCompanyName] = useState('风险治理平台');
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const [logoName, setLogoName] = useState('');
+  const [captchaEnabled, setCaptchaEnabled] = useState(false);
+  const [loginTimeoutMin, setLoginTimeoutMin] = useState('5');
 
   // 4. 密码策略
-  const [passwordPolicy, setPasswordPolicy] = useState({
-    minLength: '10',
-    requireUpper: true,
-    requireLower: true,
-    requireDigit: true,
-    requireSpecial: true,
-    expireDays: '90',
-    historyCount: '5',
-    forceChangeFirstLogin: true,
-  });
+  const [passwordSaved, setPasswordSaved] = useState(DEFAULT_PASSWORD_POLICY);
+  const [passwordPolicy, setPasswordPolicy] = useState(DEFAULT_PASSWORD_POLICY);
+  const [whitelistDraft, setWhitelistDraft] = useState('');
+  const passwordDirty = JSON.stringify(passwordPolicy) !== JSON.stringify(passwordSaved);
+  const lockedLoginIps: { ip: string; failCount: number; remaining: string; until: string }[] = [];
 
-  // 5. 通知配置（独立 Tab）
-  const [notifyConfig, setNotifyConfig] = useState({
-    emailEnabled: true,
-    smtpHost: 'smtp.corp.local',
-    smtpPort: '465',
-    smtpSsl: true,
-    senderEmail: 'aegis-alert@corp.local',
-    alertReceivers: 'soc-team@corp.local, sec-oncall@corp.local',
-    webhookEnabled: false,
-    webhookUrl: 'https://hooks.corp.local/aegis-alert',
+  // 5. 通知配置
+  const [mailNotify, setMailNotify] = useState({
+    protocol: 'smtps' as 'smtp' | 'smtps',
+    host: 'smtp.163.com',
+    port: '465',
+    sender: 'swwacln@163.com',
+    password: 'mail-demo-secret',
   });
 
   // 6. 网络配置（独立 Tab，接口列表）
-  const [interfaces, setInterfaces] = useState<NetworkInterfaceRow[]>(INITIAL_INTERFACES);
-  const [editingIface, setEditingIface] = useState<NetworkInterfaceRow | null>(null);
-  const [ifaceDraft, setIfaceDraft] = useState({ ip: '', netmask: '' });
+  const interfaces = INITIAL_INTERFACES;
 
   // 7. 本机访问控制（独立 Tab）
   const [oneClickProtect, setOneClickProtect] = useState(true);
@@ -313,26 +463,17 @@ export function GeneralConfigView() {
     remark: '',
   });
 
-  // 8. Syslog 配置（独立 Tab，参考截图三）
-  const [syslogConfig, setSyslogConfig] = useState({
+  // 8. Syslog 配置
+  const [syslogSaved, setSyslogSaved] = useState({
     enabled: false,
     host: '',
     port: '514',
     protocol: 'TCP',
     fixedTag: 'nta_alert:',
     logType: '告警日志',
-    lastSyncedAt: '2026-12-09 09:42:00',
   });
-
-  // 9. 集团开放密钥
-  const [groupOpenKey, setGroupOpenKey] = useState({
-    enabled: true,
-    appId: 'grp-aegis-904182a0',
-    secretKey: 'ak_live_7f92c810e43b49d28a11c39f2094be81',
-    allowedIps: '10.70.0.0/16',
-    updatedAt: '2026-12-09 09:10:00',
-  });
-  const [copiedSecret, setCopiedSecret] = useState(false);
+  const [syslogConfig, setSyslogConfig] = useState(syslogSaved);
+  const syslogDirty = JSON.stringify(syslogConfig) !== JSON.stringify(syslogSaved);
 
   const openEditTask = (t: ScheduledTaskItem) => {
     setEditingTask(t);
@@ -550,32 +691,18 @@ export function GeneralConfigView() {
     },
   ];
 
+  const dailyTaskCount = tasks.filter((task) => task.mode === 'daily').length;
+
   return (
-    <div className="space-y-4">
-      <PageHeader
-        title="通用配置"
-        subtitle="配置系统基础参数与全局运行策略"
-        actions={
-          activeTab === 'host-acl' ? (
-            <AegisButton
-              variant="primary"
-              size="default"
-              leftIcon={<Plus className="w-3.5 h-3.5" />}
-              onClick={() => {
-                setAclDraft({ srcIp: '', action: '允许', scope: 'HTTPS 443', remark: '' });
-                setAclModalOpen(true);
-              }}
-            >
-              添加
-            </AegisButton>
-          ) : undefined
-        }
-      />
+    <div className="flex-1 min-h-0 flex flex-col gap-3">
+      <PageHeader title="通用配置" subtitle="配置系统基础参数与全局运行策略" />
 
       <AegisTabs
         variant="underline"
+        className="shrink-0"
         value={activeTab}
         onChange={(v) => setActiveTab(v)}
+        ariaLabel="通用配置切换"
         items={[
           { id: 'scheduled-tasks', label: '定时任务' },
           { id: 'time-sync', label: '时间配置' },
@@ -585,619 +712,656 @@ export function GeneralConfigView() {
           { id: 'network-config', label: '网络配置' },
           { id: 'host-acl', label: '本机访问控制' },
           { id: 'syslog-config', label: 'Syslog配置' },
-          { id: 'group-open-key', label: '集团开放密钥' },
         ]}
       />
 
       {/* 1. 定时任务 */}
       {activeTab === 'scheduled-tasks' && (
-        <section className={`${CARD_SURFACE} overflow-hidden divide-y divide-slate-200/75 dark:divide-white/[0.07]`}>
-          {tasks.map((task) => (
-            <div
-              key={task.id}
-              className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-white/[0.02] transition-colors"
-            >
-              <div className="min-w-[160px] flex-1">
-                <div className="text-[13.5px] font-medium text-slate-900 dark:text-white">
-                  {task.name}
-                </div>
-                <div className="mt-0.5 font-mono text-[11.5px] tabular-nums text-slate-400 dark:text-slate-500">
-                  上次执行：{task.lastRunAt} · 耗时 {task.lastDuration}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 text-[13px] text-slate-600 dark:text-slate-300">
-                <span>执行频率：</span>
-                <span className="font-mono tabular-nums text-slate-800 dark:text-slate-100">
-                  {formatFrequencyText(task)}
-                </span>
-                <button
-                  type="button"
-                  title="修改执行频率"
-                  onClick={() => openEditTask(task)}
-                  className="p-1.5 rounded-lg text-violet-600 dark:text-violet-300 hover:bg-violet-500/10 transition-colors cursor-pointer"
-                >
-                  <Pencil className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              <div className="flex items-center justify-end min-w-[100px]">
-                <button
-                  type="button"
-                  disabled={task.running}
-                  onClick={() => handleRunTaskNow(task)}
-                  title="立即执行一次"
-                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-[12.5px] font-medium text-violet-600 dark:text-violet-300 hover:bg-violet-500/10 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {task.running ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Send className="w-3.5 h-3.5" />
-                  )}
-                  <span>{task.running ? '执行中...' : '立即执行'}</span>
-                </button>
-              </div>
+        <div className="flex-1 min-h-0 flex flex-col gap-3">
+          <div
+            className={`${CARD_SURFACE} shrink-0 h-11 px-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1`}
+          >
+            <div className="flex items-center gap-2.5 min-w-0 text-[12.5px]">
+              <Timer className="w-3.5 h-3.5 text-violet-600 dark:text-violet-300 shrink-0" />
+              <span className="font-medium text-slate-800 dark:text-slate-100">
+                共 {tasks.length} 项
+              </span>
+              <span className="h-3.5 w-px bg-slate-200 dark:bg-white/10" aria-hidden="true" />
+              <span className="text-slate-500 dark:text-slate-400">每日定时 {dailyTaskCount}</span>
+              <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
+                ·
+              </span>
+              <span className="text-slate-500 dark:text-slate-400">
+                固定间隔 {tasks.length - dailyTaskCount}
+              </span>
             </div>
-          ))}
-        </section>
+            <span className="text-[12px] text-slate-400 dark:text-slate-500">
+              调整频率后按新策略调度，立即执行不改变既定计划
+            </span>
+          </div>
+          <div className="flex-1 min-h-0 overflow-y-auto workspace-scroll pr-0.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+              {tasks.map((task) => (
+                <article
+                  key={task.id}
+                  className={`${CARD_SURFACE} p-4 flex flex-col gap-3 min-h-[176px]`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                          task.running ? 'bg-violet-500 animate-pulse' : 'bg-emerald-500'
+                        }`}
+                      />
+                      <h3 className="text-[14px] font-semibold text-slate-900 dark:text-white truncate">
+                        {task.name}
+                      </h3>
+                    </div>
+                    <span
+                      className={`inline-flex h-5 items-center px-1.5 rounded-md text-[11px] font-medium shrink-0 ${
+                        task.mode === 'interval'
+                          ? 'bg-slate-100 text-slate-600 dark:bg-white/[0.08] dark:text-slate-300'
+                          : 'bg-violet-500/10 text-violet-700 dark:text-violet-300'
+                      }`}
+                    >
+                      {task.mode === 'interval' ? '间隔' : '每日'}
+                    </span>
+                  </div>
+
+                  <div className="font-mono text-[20px] font-semibold tabular-nums tracking-tight text-slate-900 dark:text-white leading-none">
+                    {task.mode === 'interval' ? `每 ${task.intervalMinutes} 分钟` : task.dailyTime}
+                  </div>
+
+                  <div className="font-mono text-[11.5px] tabular-nums text-slate-400 dark:text-slate-500">
+                    上次 {task.lastRunAt}
+                    <span className="mx-1.5 text-slate-300 dark:text-slate-600">·</span>
+                    耗时 {task.lastDuration}
+                  </div>
+
+                  <div className={`mt-auto pt-3 border-t ${DIVIDER} flex items-center gap-2`}>
+                    <AegisButton
+                      variant="default"
+                      size="table"
+                      className="flex-1"
+                      leftIcon={<Pencil className="w-3 h-3" />}
+                      onClick={() => openEditTask(task)}
+                    >
+                      调整频率
+                    </AegisButton>
+                    <AegisButton
+                      variant="subtle"
+                      size="table"
+                      className="flex-1"
+                      disabled={task.running}
+                      loading={task.running}
+                      leftIcon={<Send className="w-3 h-3" />}
+                      onClick={() => handleRunTaskNow(task)}
+                    >
+                      {task.running ? '执行中' : '立即执行'}
+                    </AegisButton>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* 2. 时间配置 */}
       {activeTab === 'time-sync' && (
-        <section className={`${CARD_SURFACE} p-6 space-y-5`}>
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200/75 dark:border-white/[0.07]">
-            <div>
-              <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white font-display">
-                系统时区与 NTP 校时
-              </h2>
-              <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">
-                确保审计日志、告警五元组与调度任务时间基准一致
-              </p>
-            </div>
-            <div className="font-mono text-[12.5px] tabular-nums text-slate-600 dark:text-slate-300">
-              当前设备时间：{nowStamp()}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <AegisSelect
-              label="系统时区"
-              variant="standard"
-              value={timeConfig.timezone}
-              onChange={(v) => setTimeConfig((prev) => ({ ...prev, timezone: v }))}
-              options={[
-                { value: 'Asia/Shanghai', label: 'Asia/Shanghai (UTC+08:00 北京时间)' },
-                { value: 'UTC', label: 'UTC (协调世界时)' },
-                { value: 'Asia/Tokyo', label: 'Asia/Tokyo (UTC+09:00)' },
-              ]}
-            />
-            <AegisSelect
-              label="自动校时周期"
-              variant="standard"
-              value={timeConfig.syncIntervalHours}
-              onChange={(v) => setTimeConfig((prev) => ({ ...prev, syncIntervalHours: v }))}
-              options={[
-                { value: '1', label: '每 1 小时同步' },
-                { value: '6', label: '每 6 小时同步（推荐）' },
-                { value: '24', label: '每 24 小时同步' },
-              ]}
+        <ConfigSection
+          icon={Clock}
+          title="时间配置"
+          description="查看当前系统时间，并指定用于校时的时间服务器"
+        >
+          <div className="space-y-5">
+            <AegisInput
+              label="系统时间"
+              value={systemTime}
+              readOnly
+              clearable={false}
+              className="font-mono tabular-nums"
             />
             <AegisInput
-              label="主 NTP 服务器地址"
-              value={timeConfig.primaryNtp}
-              onChange={(e) => setTimeConfig((prev) => ({ ...prev, primaryNtp: e.target.value }))}
+              label="时间服务器"
+              value={timeServer}
+              placeholder="请输入内容"
+              onChange={(e) => setTimeServer(e.target.value)}
             />
-            <AegisInput
-              label="备用 NTP 服务器地址"
-              value={timeConfig.secondaryNtp}
-              onChange={(e) => setTimeConfig((prev) => ({ ...prev, secondaryNtp: e.target.value }))}
-            />
+            <div className="flex justify-end pt-1">
+              <AegisButton
+                variant="primary"
+                onClick={() => {
+                  const server = timeServer.trim();
+                  if (!server) {
+                    pushToast({ tone: 'warning', title: '请填写时间服务器' });
+                    return;
+                  }
+                  addLog({
+                    module: '通用配置',
+                    action: '保存时间配置',
+                    target: server,
+                    detail: `系统时间 ${systemTime}，时间服务器 ${server}`,
+                  });
+                  pushToast({
+                    tone: 'success',
+                    title: '时间配置已保存',
+                    description: `时间服务器 ${server}`,
+                  });
+                }}
+              >
+                保存
+              </AegisButton>
+            </div>
           </div>
-
-          <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.08]">
-            <AegisSwitch
-              label="启用 NTP 自动时间同步"
-              description={`上次校时成功时间：${timeConfig.lastSyncedAt}`}
-              checked={timeConfig.ntpEnabled}
-              onChange={(checked) => setTimeConfig((prev) => ({ ...prev, ntpEnabled: checked }))}
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-2.5 pt-2">
-            <AegisButton
-              variant="default"
-              onClick={() => {
-                const stamp = nowStamp();
-                setTimeConfig((prev) => ({ ...prev, lastSyncedAt: stamp }));
-                addLog({
-                  module: '通用配置',
-                  action: '立即 NTP 校时',
-                  target: timeConfig.primaryNtp,
-                  detail: `向 ${timeConfig.primaryNtp} 校时成功，时间偏差 +2ms`,
-                });
-                pushToast({
-                  tone: 'success',
-                  title: 'NTP 校时成功',
-                  description: `同步节点 ${timeConfig.primaryNtp} · 偏差 +2ms`,
-                });
-              }}
-            >
-              立即校时
-            </AegisButton>
-            <AegisButton
-              variant="primary"
-              onClick={() => {
-                addLog({
-                  module: '通用配置',
-                  action: '保存时间配置',
-                  target: `${timeConfig.timezone} · ${timeConfig.primaryNtp}`,
-                  detail: `时区 ${timeConfig.timezone}，NTP ${
-                    timeConfig.ntpEnabled ? '开启' : '关闭'
-                  }`,
-                });
-                pushToast({ tone: 'success', title: '时间配置已保存生效' });
-              }}
-            >
-              保存配置
-            </AegisButton>
-          </div>
-        </section>
+        </ConfigSection>
       )}
 
-      {/* 3. 登录配置（合并 OEM 品牌与门户定制） */}
+      {/* 3. 登录配置 */}
       {activeTab === 'login-policy' && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-          {/* 左 7 列：登录安全策略 + OEM 品牌定制表单 */}
-          <div className="xl:col-span-7 space-y-4">
-            <section className={`${CARD_SURFACE} p-6 space-y-5`}>
-              <div className="pb-3 border-b border-slate-200/75 dark:border-white/[0.07]">
-                <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white font-display">
-                  会话与登录安全策略
-                </h2>
-                <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">
-                  控制空闲会话超时、登录失败锁定及认证方式
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <AegisInput
-                  label="空闲会话超时（分钟）"
-                  type="number"
-                  min={5}
-                  value={loginConfig.sessionTimeoutMin}
-                  onChange={(e) =>
-                    setLoginConfig((prev) => ({ ...prev, sessionTimeoutMin: e.target.value }))
-                  }
-                />
-                <AegisInput
-                  label="连续失败锁定阈值（次）"
-                  type="number"
-                  min={3}
-                  value={loginConfig.maxFailAttempts}
-                  onChange={(e) =>
-                    setLoginConfig((prev) => ({ ...prev, maxFailAttempts: e.target.value }))
-                  }
-                />
-                <AegisInput
-                  label="账号锁定时长（分钟）"
-                  type="number"
-                  min={5}
-                  value={loginConfig.lockMinutes}
-                  onChange={(e) =>
-                    setLoginConfig((prev) => ({ ...prev, lockMinutes: e.target.value }))
-                  }
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-xl bg-slate-50/80 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.08]">
-                <AegisSwitch
-                  label="登录图形验证码"
-                  description="防止自动化口令爆破"
-                  checked={loginConfig.captchaEnabled}
-                  onChange={(checked) =>
-                    setLoginConfig((prev) => ({ ...prev, captchaEnabled: checked }))
-                  }
-                />
-                <AegisSwitch
-                  label="限制单终端登录"
-                  description="同账号新登录踢出旧会话"
-                  checked={loginConfig.singleSessionOnly}
-                  onChange={(checked) =>
-                    setLoginConfig((prev) => ({ ...prev, singleSessionOnly: checked }))
-                  }
-                />
-                <AegisSwitch
-                  label="双因素认证 (MFA)"
-                  description="登录校验 TOTP 动态令牌"
-                  checked={loginConfig.mfaRequired}
-                  onChange={(checked) =>
-                    setLoginConfig((prev) => ({ ...prev, mfaRequired: checked }))
-                  }
-                />
-              </div>
-            </section>
-
-            {/* 同页下方：OEM 品牌与登录页定制 */}
-            <section className={`${CARD_SURFACE} p-6 space-y-4`}>
-              <div className="pb-3 border-b border-slate-200/75 dark:border-white/[0.07]">
-                <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white font-display">
-                  OEM 品牌与登录门户定制
-                </h2>
-                <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">
-                  自定义平台名称、登录页标题欢迎语、浏览器页签标题与页脚版权声明
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <AegisInput
-                  label="平台品牌名称"
-                  value={oemConfig.platformName}
-                  onChange={(e) =>
-                    setOemConfig((prev) => ({ ...prev, platformName: e.target.value }))
-                  }
-                />
-                <AegisInput
-                  label="浏览器标签页标题"
-                  value={oemConfig.browserTitle}
-                  onChange={(e) =>
-                    setOemConfig((prev) => ({ ...prev, browserTitle: e.target.value }))
-                  }
-                />
-              </div>
-
+        <div className="flex-1 min-h-0 overflow-y-auto workspace-scroll flex flex-col gap-3">
+          <ConfigSection className="shrink-0" icon={Palette} title="OEM设置">
+            <div className="space-y-4">
               <AegisInput
-                label="登录页主标题"
-                value={oemConfig.loginTitle}
-                onChange={(e) =>
-                  setOemConfig((prev) => ({ ...prev, loginTitle: e.target.value }))
-                }
+                label="公司名称"
+                value={companyName}
+                placeholder="请输入公司名称"
+                containerClassName="max-w-sm"
+                onChange={(e) => setCompanyName(e.target.value)}
               />
-              <AegisInput
-                label="登录页副标题 / 欢迎语"
-                value={oemConfig.loginSubtitle}
-                onChange={(e) =>
-                  setOemConfig((prev) => ({ ...prev, loginSubtitle: e.target.value }))
-                }
-              />
-              <AegisInput
-                label="页脚版权声明"
-                value={oemConfig.copyright}
-                onChange={(e) =>
-                  setOemConfig((prev) => ({ ...prev, copyright: e.target.value }))
-                }
-              />
-
-              <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
-                <AegisButton
-                  variant="default"
-                  leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
-                  onClick={() => {
-                    setOemConfig(DEFAULT_OEM);
-                    addLog({
-                      module: '通用配置',
-                      action: '恢复默认 OEM 配置',
-                      target: '登录门户与品牌标识',
-                      detail: '恢复为默认 AegisXDR 品牌与版权信息',
-                    });
-                    pushToast({ tone: 'info', title: '已恢复默认 OEM 品牌信息' });
-                  }}
-                >
-                  恢复默认 OEM
-                </AegisButton>
-                <AegisButton
-                  variant="primary"
-                  onClick={() => {
-                    document.title = oemConfig.browserTitle || 'AegisXDR';
-                    addLog({
-                      module: '通用配置',
-                      action: '保存登录与 OEM 配置',
-                      target: oemConfig.platformName,
-                      highSensitivity: true,
-                      detail: `会话超时 ${loginConfig.sessionTimeoutMin} 分钟，失败锁定 ${loginConfig.maxFailAttempts} 次，平台名称「${oemConfig.platformName}」`,
-                    });
-                    pushToast({
-                      tone: 'success',
-                      title: '登录与 OEM 配置已保存生效',
-                      description: `已同步更新门户标识「${oemConfig.platformName}」`,
-                    });
-                  }}
-                >
-                  保存配置
-                </AegisButton>
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-slate-700 dark:text-slate-300">LOGO文件</p>
+                <label className="inline-flex w-16 h-16 rounded-lg border border-dashed border-slate-300 dark:border-white/15 bg-slate-50/80 dark:bg-white/[0.03] items-center justify-center cursor-pointer overflow-hidden hover:border-violet-400 dark:hover:border-violet-400/70 transition-colors">
+                  <input
+                    type="file"
+                    accept="image/png,.png"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const isPng =
+                        file.type === 'image/png' || file.name.toLowerCase().endsWith('.png');
+                      if (!isPng) {
+                        pushToast({ tone: 'warning', title: '只能上传 png 格式图片' });
+                        e.target.value = '';
+                        return;
+                      }
+                      const reader = new FileReader();
+                      reader.onload = () => setLogoPreview(String(reader.result || ''));
+                      reader.readAsDataURL(file);
+                      setLogoName(file.name);
+                    }}
+                  />
+                  {logoPreview ? (
+                    <img src={logoPreview} alt={logoName || '公司 Logo'} className="w-full h-full object-contain" />
+                  ) : (
+                    <Plus className="w-5 h-5 text-slate-400" />
+                  )}
+                </label>
+                <p className="text-[12px] text-rose-500">*请上传图片（只能上传png格式图片）</p>
               </div>
-            </section>
-          </div>
-
-          {/* 右 5 列：登录门户实时预览 */}
-          <section className={`xl:col-span-5 ${CARD_SURFACE} p-6 space-y-4`}>
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200/75 dark:border-white/[0.07]">
-              <h3 className="text-[14.5px] font-semibold text-slate-900 dark:text-white font-display">
-                登录门户实时预览
-              </h3>
-              <span className="text-[11.5px] text-slate-400">所见即所得</span>
+              <AegisButton
+                variant="primary"
+                onClick={() => {
+                  const name = companyName.trim();
+                  if (!name) {
+                    pushToast({ tone: 'warning', title: '请填写公司名称' });
+                    return;
+                  }
+                  addLog({
+                    module: '通用配置',
+                    action: '保存 OEM 设置',
+                    target: name,
+                    detail: `公司名称「${name}」${logoName ? `，Logo ${logoName}` : ''}`,
+                  });
+                  pushToast({
+                    tone: 'success',
+                    title: 'OEM 设置已保存',
+                    description: name,
+                  });
+                }}
+              >
+                保存
+              </AegisButton>
             </div>
+          </ConfigSection>
 
-            <div className="rounded-xl bg-[#111827] border border-white/10 p-6 space-y-5 text-white">
-              <div className="text-center space-y-2.5">
-                <div className="mx-auto w-10 h-10 rounded-xl bg-gradient-to-br from-violet-500 to-purple-800 flex items-center justify-center shadow-lg">
-                  <ShieldCheck className="w-5 h-5 text-white" />
-                </div>
-                <div className="text-[15px] font-semibold tracking-tight">
-                  {oemConfig.platformName || 'AegisXDR'}
-                </div>
-                <div className="text-[13px] text-slate-200">{oemConfig.loginTitle}</div>
-                <div className="text-[11.5px] text-slate-400">{oemConfig.loginSubtitle}</div>
+          <ConfigSection className="shrink-0" icon={Shield} title="登录设置">
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                  启用验证码认证
+                </p>
+                <AegisSwitch checked={captchaEnabled} onChange={setCaptchaEnabled} />
               </div>
-
-              <div className="space-y-2.5 text-left">
-                <div className="h-8 rounded-lg bg-white/[0.06] border border-white/10 px-3 flex items-center text-[11.5px] text-slate-400">
-                  账号：admin
-                </div>
-                <div className="h-8 rounded-lg bg-white/[0.06] border border-white/10 px-3 flex items-center text-[11.5px] text-slate-400">
-                  密码：••••••••••
-                </div>
-                {loginConfig.captchaEnabled && (
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="col-span-2 h-8 rounded-lg bg-white/[0.06] border border-white/10 px-3 flex items-center text-[11.5px] text-slate-400">
-                      验证码
-                    </div>
-                    <div className="h-8 rounded-lg bg-violet-500/20 border border-violet-400/30 flex items-center justify-center font-mono text-[12px] tracking-widest text-violet-200">
-                      7K9M
-                    </div>
-                  </div>
-                )}
-                <div className="h-8 rounded-lg bg-violet-600 flex items-center justify-center text-[12px] font-medium">
-                  登录控制台
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                  登录超时时间配置
+                </p>
+                <div className="flex items-center gap-2">
+                  <AegisInput
+                    type="number"
+                    min={1}
+                    clearable={false}
+                    value={loginTimeoutMin}
+                    containerClassName="w-28"
+                    onChange={(e) => setLoginTimeoutMin(e.target.value)}
+                  />
+                  <span className="text-[13px] text-slate-500 dark:text-slate-400">分钟</span>
                 </div>
               </div>
-
-              <div className="pt-3 border-t border-white/10 text-center text-[11px] text-slate-500">
-                {oemConfig.copyright}
-              </div>
+              <AegisButton
+                variant="primary"
+                onClick={() => {
+                  const minutes = Number(loginTimeoutMin);
+                  if (!Number.isFinite(minutes) || minutes <= 0) {
+                    pushToast({ tone: 'warning', title: '请填写有效的登录超时时间' });
+                    return;
+                  }
+                  addLog({
+                    module: '通用配置',
+                    action: '保存登录设置',
+                    target: '登录验证码与超时',
+                    highSensitivity: true,
+                    detail: `验证码${captchaEnabled ? '已启用' : '已关闭'}，超时 ${minutes} 分钟`,
+                  });
+                  pushToast({
+                    tone: 'success',
+                    title: '登录设置已保存',
+                    description: `超时 ${minutes} 分钟`,
+                  });
+                }}
+              >
+                保存
+              </AegisButton>
             </div>
-          </section>
+          </ConfigSection>
         </div>
       )}
 
       {/* 4. 密码策略 */}
       {activeTab === 'password-policy' && (
-        <section className={`${CARD_SURFACE} p-6 space-y-5`}>
-          <div className="pb-4 border-b border-slate-200/75 dark:border-white/[0.07]">
-            <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white font-display">
-              口令复杂度与定期轮换策略
-            </h2>
-            <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">
-              新建账号、密码重置与用户自助改密均受此策略校验
-            </p>
-          </div>
+        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-3 lg:[grid-template-rows:minmax(0,1fr)]">
+          <ConfigSection
+            fill
+            icon={Lock}
+            title="密码策略"
+            description="配置密码复杂度、定期轮换与登录失败锁定"
+            footer={
+              <FormActions
+                hint={
+                  <span className="inline-flex items-center gap-1.5">
+                    <Check className="w-3.5 h-3.5" />
+                    {passwordDirty
+                      ? '配置已修改，点击保存后才会生效'
+                      : '配置已与服务器同步'}
+                  </span>
+                }
+              >
+                <AegisButton
+                  variant="primary"
+                  disabled={!passwordDirty}
+                  onClick={() => {
+                    if (
+                      passwordPolicy.minLength < 6 ||
+                      passwordPolicy.maxAgeDays < 1 ||
+                      passwordPolicy.failLockCount < 1 ||
+                      passwordPolicy.lockSeconds < 1
+                    ) {
+                      pushToast({ tone: 'warning', title: '请填写有效的密码策略数值' });
+                      return;
+                    }
+                    setPasswordSaved(passwordPolicy);
+                    addLog({
+                      module: '通用配置',
+                      action: '更新密码策略',
+                      target: '登录口令与失败锁定',
+                      highSensitivity: true,
+                      detail: `复杂密码${passwordPolicy.complexEnabled ? '开启' : '关闭'}，最小长度 ${passwordPolicy.minLength}，有效期 ${passwordPolicy.maxAgeDays} 天，失败 ${passwordPolicy.failLockCount} 次锁定 ${passwordPolicy.lockSeconds} 秒，白名单 ${passwordPolicy.whitelist.length} 条`,
+                    });
+                    pushToast({ tone: 'success', title: '密码策略已保存' });
+                  }}
+                >
+                  保存配置
+                </AegisButton>
+              </FormActions>
+            }
+          >
+            <div className="rounded-xl border border-violet-200/70 dark:border-violet-400/20 bg-violet-500/[0.07] dark:bg-violet-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-[14px] font-semibold text-violet-700 dark:text-violet-200">复杂密码</p>
+                <p className="mt-1 text-[12px] text-slate-500 dark:text-slate-400">
+                  关闭后仅校验登录失败锁定，不再限制长度与有效期
+                </p>
+              </div>
+              <div className="shrink-0 rounded-xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#161F33] px-3 py-2 flex items-center gap-3">
+                <div>
+                  <p className="text-[11px] text-slate-400 mb-1">密码最小长度</p>
+                  <NumberStepper
+                    value={passwordPolicy.minLength}
+                    min={6}
+                    max={32}
+                    disabled={!passwordPolicy.complexEnabled}
+                    onChange={(minLength) => setPasswordPolicy((prev) => ({ ...prev, minLength }))}
+                  />
+                </div>
+                <div className="pl-3 border-l border-slate-200/80 dark:border-white/10">
+                  <p className="text-[11px] text-slate-400 mb-1">
+                    {passwordPolicy.complexEnabled ? '已启用' : '已关闭'}
+                  </p>
+                  <AegisSwitch
+                    checked={passwordPolicy.complexEnabled}
+                    onChange={(checked) =>
+                      setPasswordPolicy((prev) => ({ ...prev, complexEnabled: checked }))
+                    }
+                  />
+                </div>
+              </div>
+            </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <AegisInput
-              label="最小密码长度（位）"
-              type="number"
-              min={8}
-              value={passwordPolicy.minLength}
-              onChange={(e) =>
-                setPasswordPolicy((prev) => ({ ...prev, minLength: e.target.value }))
-              }
-            />
-            <AegisInput
-              label="密码最长有效期（天）"
-              type="number"
-              min={30}
-              value={passwordPolicy.expireDays}
-              onChange={(e) =>
-                setPasswordPolicy((prev) => ({ ...prev, expireDays: e.target.value }))
-              }
-            />
-            <AegisInput
-              label="历史密码禁止重复次数"
-              type="number"
-              min={1}
-              value={passwordPolicy.historyCount}
-              onChange={(e) =>
-                setPasswordPolicy((prev) => ({ ...prev, historyCount: e.target.value }))
-              }
-            />
-          </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {(
+                [
+                  {
+                    label: '密码最长使用天数',
+                    hint: '1 表示不限制天数',
+                    value: passwordPolicy.maxAgeDays,
+                    min: 1,
+                    max: 3650,
+                    disabled: !passwordPolicy.complexEnabled,
+                    onChange: (maxAgeDays: number) =>
+                      setPasswordPolicy((prev) => ({ ...prev, maxAgeDays })),
+                  },
+                  {
+                    label: '登录失败锁定次数',
+                    hint: '连续失败此次数后触发保护',
+                    value: passwordPolicy.failLockCount,
+                    min: 1,
+                    max: 20,
+                    disabled: false,
+                    onChange: (failLockCount: number) =>
+                      setPasswordPolicy((prev) => ({ ...prev, failLockCount })),
+                  },
+                  {
+                    label: '锁定时长（秒）',
+                    hint:
+                      passwordPolicy.lockSeconds % 60 === 0
+                        ? `锁定时长 = ${passwordPolicy.lockSeconds / 60} 分钟`
+                        : `锁定时长 = ${passwordPolicy.lockSeconds} 秒`,
+                    value: passwordPolicy.lockSeconds,
+                    min: 30,
+                    max: 86400,
+                    disabled: false,
+                    onChange: (lockSeconds: number) =>
+                      setPasswordPolicy((prev) => ({ ...prev, lockSeconds })),
+                  },
+                ] as const
+              ).map((field) => (
+                <div
+                  key={field.label}
+                  className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] px-3 py-2.5"
+                >
+                  <p className="text-[12px] text-slate-500 dark:text-slate-400">{field.label}</p>
+                  <div className="mt-2">
+                    <NumberStepper
+                      value={field.value}
+                      min={field.min}
+                      max={field.max}
+                      disabled={field.disabled}
+                      onChange={field.onChange}
+                    />
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-slate-400">{field.hint}</p>
+                </div>
+              ))}
+            </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 p-4 rounded-xl bg-slate-50/80 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/[0.08]">
-            <AegisSwitch
-              label="必须包含大写字母"
-              checked={passwordPolicy.requireUpper}
-              onChange={(checked) =>
-                setPasswordPolicy((prev) => ({ ...prev, requireUpper: checked }))
-              }
-            />
-            <AegisSwitch
-              label="必须包含小写字母"
-              checked={passwordPolicy.requireLower}
-              onChange={(checked) =>
-                setPasswordPolicy((prev) => ({ ...prev, requireLower: checked }))
-              }
-            />
-            <AegisSwitch
-              label="必须包含数字"
-              checked={passwordPolicy.requireDigit}
-              onChange={(checked) =>
-                setPasswordPolicy((prev) => ({ ...prev, requireDigit: checked }))
-              }
-            />
-            <AegisSwitch
-              label="必须包含特殊字符"
-              checked={passwordPolicy.requireSpecial}
-              onChange={(checked) =>
-                setPasswordPolicy((prev) => ({ ...prev, requireSpecial: checked }))
-              }
-            />
-            <AegisSwitch
-              label="首次登录强制改密"
-              checked={passwordPolicy.forceChangeFirstLogin}
-              onChange={(checked) =>
-                setPasswordPolicy((prev) => ({ ...prev, forceChangeFirstLogin: checked }))
-              }
-            />
-          </div>
+            <div className="rounded-xl border border-slate-200/80 dark:border-white/[0.08] overflow-hidden flex flex-col min-h-[240px]">
+              <div className="px-3 py-2.5 flex items-center justify-between gap-3 border-b border-slate-200/75 dark:border-white/[0.07]">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-[13px] font-medium text-slate-800 dark:text-slate-100">IP 白名单</span>
+                  <span className="text-[11px] text-slate-400">{passwordPolicy.whitelist.length} 条</span>
+                </div>
+              </div>
+              <div className="px-3 py-2.5 flex items-center gap-2 border-b border-slate-200/75 dark:border-white/[0.07]">
+                <div className="flex-1 min-w-0">
+                  <AegisInput
+                    value={whitelistDraft}
+                    placeholder="请输入 IP 地址，如 10.0.0.1"
+                    onChange={(e) => setWhitelistDraft(e.target.value)}
+                  />
+                </div>
+                <AegisButton
+                  variant="default"
+                  className="shrink-0"
+                  onClick={() => {
+                    const ip = whitelistDraft.trim();
+                    if (!IPV4_PATTERN.test(ip)) {
+                      pushToast({ tone: 'warning', title: '请输入有效的 IPv4 地址' });
+                      return;
+                    }
+                    if (passwordPolicy.whitelist.includes(ip)) {
+                      pushToast({ tone: 'warning', title: '该 IP 已在白名单中' });
+                      return;
+                    }
+                    setPasswordPolicy((prev) => ({ ...prev, whitelist: [...prev.whitelist, ip] }));
+                    setWhitelistDraft('');
+                  }}
+                >
+                  添加
+                </AegisButton>
+              </div>
+              <div className="grid grid-cols-[64px_1fr_72px] px-3 h-9 items-center text-[12px] text-slate-400 border-b border-slate-200/75 dark:border-white/[0.07]">
+                <span>序号</span>
+                <span>IP 地址</span>
+                <span className="text-right">操作</span>
+              </div>
+              {passwordPolicy.whitelist.length === 0 ? (
+                <QuietEmpty label="暂无白名单 IP" />
+              ) : (
+                <div className="divide-y divide-slate-200/75 dark:divide-white/[0.07]">
+                  {passwordPolicy.whitelist.map((ip, index) => (
+                    <div
+                      key={ip}
+                      className="grid grid-cols-[64px_1fr_72px] px-3 h-10 items-center text-[13px]"
+                    >
+                      <span className="font-mono tabular-nums text-slate-500">{index + 1}</span>
+                      <span className="font-mono text-slate-800 dark:text-slate-100">{ip}</span>
+                      <div className="text-right">
+                        <AegisButton
+                          variant="subtle"
+                          size="table"
+                          onClick={() =>
+                            setPasswordPolicy((prev) => ({
+                              ...prev,
+                              whitelist: prev.whitelist.filter((item) => item !== ip),
+                            }))
+                          }
+                        >
+                          删除
+                        </AegisButton>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </ConfigSection>
 
-          <div className="flex justify-end pt-2">
-            <AegisButton
-              variant="primary"
-              onClick={() => {
-                addLog({
-                  module: '通用配置',
-                  action: '更新密码策略',
-                  target: '全局口令复杂度规则',
-                  highSensitivity: true,
-                  detail: `最小长度 ${passwordPolicy.minLength} 位，有效期 ${passwordPolicy.expireDays} 天`,
-                });
-                pushToast({ tone: 'success', title: '密码策略已保存生效' });
-              }}
-            >
-              保存配置
-            </AegisButton>
-          </div>
-        </section>
+          <ConfigSection
+            fill
+            icon={Shield}
+            title="解锁登录 IP"
+            description="查看因登录失败而暂时锁定的 IP，解锁后可立即重新尝试登录"
+            extra={
+              <span className="text-[12px] text-slate-400 tabular-nums">{lockedLoginIps.length} 条</span>
+            }
+            bodyClassName="p-0 flex flex-col min-h-0"
+          >
+            <div className="grid grid-cols-[1.1fr_0.8fr_1fr_1.2fr_72px] px-4 h-10 items-center text-[12px] text-slate-400 border-b border-slate-200/75 dark:border-white/[0.07]">
+              <span>IP 地址</span>
+              <span>失败次数</span>
+              <span>剩余锁定时间</span>
+              <span>锁定截止时间</span>
+              <span className="text-right">操作</span>
+            </div>
+            {lockedLoginIps.length === 0 ? (
+              <QuietEmpty label="暂无锁定 IP" />
+            ) : (
+              <div className="divide-y divide-slate-200/75 dark:divide-white/[0.07]">
+                {lockedLoginIps.map((row) => (
+                  <div
+                    key={row.ip}
+                    className="grid grid-cols-[1.1fr_0.8fr_1fr_1.2fr_72px] px-4 h-11 items-center text-[13px]"
+                  >
+                    <span className="font-mono">{row.ip}</span>
+                    <span className="tabular-nums">{row.failCount}</span>
+                    <span>{row.remaining}</span>
+                    <span className="font-mono text-[12px]">{row.until}</span>
+                    <span />
+                  </div>
+                ))}
+              </div>
+            )}
+          </ConfigSection>
+        </div>
       )}
 
-      {/* 5. 通知配置（独立页） */}
+      {/* 5. 通知配置 */}
       {activeTab === 'notification' && (
-        <section className={`${CARD_SURFACE} p-6 space-y-5`}>
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200/75 dark:border-white/[0.07]">
-            <div>
-              <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white font-display">
-                邮件与 Webhook 告警通知配置
-              </h2>
-              <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">
-                配置安全告警、漏洞通告与授权到期提醒的邮件及 Webhook 推送通道
-              </p>
-            </div>
-            <AegisSwitch
-              label="启用邮件告警通知"
-              checked={notifyConfig.emailEnabled}
-              onChange={(checked) =>
-                setNotifyConfig((prev) => ({ ...prev, emailEnabled: checked }))
+        <ConfigSection icon={Mail} title="邮件通知">
+          <div className="space-y-5">
+            <AegisRadioGroup
+              label="协议"
+              layout="horizontal"
+              value={mailNotify.protocol}
+              onChange={(protocol) =>
+                setMailNotify((prev) => ({
+                  ...prev,
+                  protocol,
+                  port:
+                    protocol === 'smtp'
+                      ? prev.port === '465'
+                        ? '25'
+                        : prev.port
+                      : prev.port === '25'
+                        ? '465'
+                        : prev.port,
+                }))
               }
-            />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <AegisInput
-              label="SMTP 服务器地址"
-              value={notifyConfig.smtpHost}
-              onChange={(e) => setNotifyConfig((prev) => ({ ...prev, smtpHost: e.target.value }))}
+              options={[
+                { value: 'smtp', label: 'SMTP' },
+                { value: 'smtps', label: 'SMTPS' },
+              ]}
             />
             <AegisInput
-              label="SMTP 端口"
+              label="服务地址"
+              required
+              value={mailNotify.host}
+              placeholder="请输入服务地址"
+              onChange={(e) => setMailNotify((prev) => ({ ...prev, host: e.target.value }))}
+            />
+            <AegisInput
+              label="服务端口"
+              required
               type="number"
-              value={notifyConfig.smtpPort}
-              onChange={(e) => setNotifyConfig((prev) => ({ ...prev, smtpPort: e.target.value }))}
+              min={1}
+              clearable={false}
+              value={mailNotify.port}
+              placeholder="请输入服务端口"
+              onChange={(e) => setMailNotify((prev) => ({ ...prev, port: e.target.value }))}
             />
             <AegisInput
-              label="发件人邮箱"
-              value={notifyConfig.senderEmail}
-              onChange={(e) =>
-                setNotifyConfig((prev) => ({ ...prev, senderEmail: e.target.value }))
-              }
-            />
-          </div>
-
-          <AegisInput
-            label="接收通知邮箱（多个以逗号分隔）"
-            value={notifyConfig.alertReceivers}
-            onChange={(e) =>
-              setNotifyConfig((prev) => ({ ...prev, alertReceivers: e.target.value }))
-            }
-          />
-
-          <div className="pt-4 border-t border-slate-200/75 dark:border-white/[0.07] space-y-4">
-            <AegisSwitch
-              label="启用 Webhook 机器人推送"
-              description="支持对接企微、钉钉或飞书安全运维群机器人"
-              checked={notifyConfig.webhookEnabled}
-              onChange={(checked) =>
-                setNotifyConfig((prev) => ({ ...prev, webhookEnabled: checked }))
-              }
+              label="发送邮箱"
+              required
+              value={mailNotify.sender}
+              placeholder="请输入发送邮箱"
+              onChange={(e) => setMailNotify((prev) => ({ ...prev, sender: e.target.value }))}
             />
             <AegisInput
-              label="Webhook 回调地址"
-              value={notifyConfig.webhookUrl}
-              onChange={(e) =>
-                setNotifyConfig((prev) => ({ ...prev, webhookUrl: e.target.value }))
-              }
+              label="密码"
+              required
+              type="password"
+              value={mailNotify.password}
+              placeholder="请输入密码"
+              onChange={(e) => setMailNotify((prev) => ({ ...prev, password: e.target.value }))}
             />
+            <div className="flex justify-end pt-1">
+              <AegisButton
+                variant="primary"
+                onClick={() => {
+                  const host = mailNotify.host.trim();
+                  const sender = mailNotify.sender.trim();
+                  const port = Number(mailNotify.port);
+                  if (!host || !sender || !mailNotify.password.trim()) {
+                    pushToast({ tone: 'warning', title: '请填写完整的邮件通知信息' });
+                    return;
+                  }
+                  if (!sender.includes('@')) {
+                    pushToast({ tone: 'warning', title: '发送邮箱格式不正确' });
+                    return;
+                  }
+                  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+                    pushToast({ tone: 'warning', title: '请填写有效的服务端口' });
+                    return;
+                  }
+                  addLog({
+                    module: '通用配置',
+                    action: '保存通知配置',
+                    target: host,
+                    detail: `${mailNotify.protocol.toUpperCase()} ${host}:${port}，发送邮箱 ${sender}`,
+                  });
+                  pushToast({
+                    tone: 'success',
+                    title: '通知配置已保存',
+                    description: `${mailNotify.protocol.toUpperCase()} · ${host}:${port}`,
+                  });
+                }}
+              >
+                保存
+              </AegisButton>
+            </div>
           </div>
-
-          <div className="flex items-center justify-end gap-2.5 pt-2">
-            <AegisButton
-              variant="default"
-              onClick={() => {
-                addLog({
-                  module: '通用配置',
-                  action: '发送测试通知',
-                  target: notifyConfig.alertReceivers,
-                  detail: `向 ${notifyConfig.alertReceivers} 发送测试告警通知成功`,
-                });
-                pushToast({ tone: 'success', title: '测试通知发送成功' });
-              }}
-            >
-              发送测试
-            </AegisButton>
-            <AegisButton
-              variant="primary"
-              onClick={() => {
-                addLog({
-                  module: '通用配置',
-                  action: '保存通知配置',
-                  target: notifyConfig.smtpHost,
-                  detail: `邮件通知${notifyConfig.emailEnabled ? '开启' : '关闭'}，Webhook ${
-                    notifyConfig.webhookEnabled ? '开启' : '关闭'
-                  }`,
-                });
-                pushToast({ tone: 'success', title: '通知配置已保存' });
-              }}
-            >
-              保存配置
-            </AegisButton>
-          </div>
-        </section>
+        </ConfigSection>
       )}
 
       {/* 6. 网络配置（独立页，物理接口列表，参考截图一） */}
       {activeTab === 'network-config' && (
-        <div className="space-y-4">
+        <div className="flex-1 min-h-0 flex flex-col gap-3">
+          <ListIntro
+            icon={Network}
+            title="物理网卡"
+            description="管理口与业务口的地址、掩码、速率与链路状态"
+            extra={
+              <span className="font-mono text-[12px] tabular-nums text-slate-400 dark:text-slate-500">
+                {interfaces.filter((row) => row.connected).length}/{interfaces.length} 已接入
+              </span>
+            }
+          />
           <AegisTable
+            fillHeight
+            className="flex-1 min-h-0"
             variant="glass"
             columns={networkColumns}
             data={interfaces}
             rowKey={(row) => row.name}
-            rowActions={(row) => [
-              {
-                id: 'edit-iface',
-                label: '配置 IP',
-                onClick: () => {
-                  setEditingIface(row);
-                  setIfaceDraft({
-                    ip: row.ip === '-' ? '' : row.ip,
-                    netmask: row.netmask === '-' ? '255.255.255.0' : row.netmask,
-                  });
-                },
-              },
-            ]}
           />
         </div>
       )}
 
       {/* 7. 本机访问控制（独立页，参考截图二） */}
       {activeTab === 'host-acl' && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-[12.5px] text-slate-500 dark:text-slate-400">
-              限制允许访问本机 HTTPS 443 管理控制台的源 IP 白名单策略
-            </span>
-            <AegisSwitch
-              label="一键防护"
-              checked={oneClickProtect}
-              onChange={(checked) => {
+        <div className="flex-1 min-h-0 flex flex-col gap-3">
+          <ListIntro
+            icon={Shield}
+            title="本机访问控制"
+            description="限制允许访问本机 HTTPS 443 管理控制台的源 IP"
+            extra={
+              <div className="flex items-center gap-3">
+                <AegisSwitch
+                  label="一键防护"
+                  checked={oneClickProtect}
+                  onChange={(checked) => {
                 setOneClickProtect(checked);
                 if (checked) {
                   setAclRules((prev) =>
@@ -1233,9 +1397,23 @@ export function GeneralConfigView() {
                 });
               }}
             />
-          </div>
+                <AegisButton
+                  variant="primary"
+                  leftIcon={<Plus className="w-3.5 h-3.5" />}
+                  onClick={() => {
+                    setAclDraft({ srcIp: '', action: '允许', scope: 'HTTPS 443', remark: '' });
+                    setAclModalOpen(true);
+                  }}
+                >
+                  添加规则
+                </AegisButton>
+              </div>
+            }
+          />
 
           <AegisTable
+            fillHeight
+            className="flex-1 min-h-0"
             variant="glass"
             columns={aclColumns}
             data={aclRules}
@@ -1264,57 +1442,105 @@ export function GeneralConfigView() {
         </div>
       )}
 
-      {/* 8. Syslog 配置（独立页，参考截图三） */}
+      {/* 8. Syslog 配置 */}
       {activeTab === 'syslog-config' && (
-        <section className={`${CARD_SURFACE} max-w-4xl p-6 space-y-5`}>
-          <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-200/75 dark:border-white/[0.07]">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-violet-500/10 dark:bg-violet-500/15 border border-violet-500/20 flex items-center justify-center text-violet-600 dark:text-violet-300 shrink-0">
-                <Mail className="w-4 h-4" />
-              </div>
-              <div>
-                <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white font-display">
-                  Syslog 配置
-                </h2>
-                <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">
-                  将 NTA 告警实时外发至客户侧 Syslog 接收端。仅外发告警；关闭后不补发暂停期间日志。
-                </p>
-              </div>
-            </div>
+        <ConfigSection
+          icon={Mail}
+          title="Syslog 配置"
+          description="将 NTA 告警实时外发至客户侧 Syslog 接收端。仅外发告警；关闭后不补发暂停期间日志。"
+          extra={
             <span
-              className={`inline-flex items-center gap-1.5 text-[12px] font-medium ${
+              className={`inline-flex items-center h-7 px-2.5 rounded-lg border text-[12px] font-medium ${
                 syslogConfig.enabled
-                  ? 'text-emerald-600 dark:text-emerald-400'
-                  : 'text-slate-400 dark:text-slate-500'
+                  ? 'border-emerald-200/90 bg-emerald-50 text-emerald-600 dark:border-emerald-400/30 dark:bg-emerald-500/10 dark:text-emerald-300'
+                  : 'border-slate-200/90 bg-white text-slate-500 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300'
               }`}
             >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  syslogConfig.enabled ? 'bg-emerald-500' : 'bg-slate-400'
-                }`}
-              />
-              <span>{syslogConfig.enabled ? '外发运行中' : '外发已关闭'}</span>
+              {syslogConfig.enabled ? '外发运行中' : '外发已关闭'}
             </span>
-          </div>
-
-          <div className="p-4 rounded-xl bg-violet-500/[0.06] dark:bg-violet-500/[0.08] border border-violet-500/15 flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <div className="text-[13.5px] font-semibold text-violet-900 dark:text-violet-200">
-                外发启停
-              </div>
-              <div className="text-[12px] text-slate-600 dark:text-slate-300 mt-0.5">
-                {syslogConfig.enabled
-                  ? '已开启，实时推送匹配日志至客户侧 Syslog 接收端'
-                  : '已关闭，停止外发；再次开启不会补发关闭期间日志'}
-              </div>
-            </div>
-            <AegisSwitch
-              label="外发状态"
-              checked={syslogConfig.enabled}
-              onChange={(checked) =>
-                setSyslogConfig((prev) => ({ ...prev, enabled: checked }))
+          }
+          footer={
+            <FormActions
+              hint={
+                <span className="inline-flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5 text-slate-400" />
+                  {syslogDirty
+                    ? '配置已修改，点击保存后才会生效'
+                    : '配置已与服务器同步，修改后需点击保存才会生效'}
+                </span>
               }
-            />
+            >
+              <AegisButton
+                variant="default"
+                disabled={!syslogDirty}
+                onClick={() => {
+                  setSyslogConfig(syslogSaved);
+                  pushToast({ tone: 'info', title: '已恢复为服务器上的 Syslog 配置' });
+                }}
+              >
+                刷新
+              </AegisButton>
+              <AegisButton
+                variant="primary"
+                disabled={!syslogDirty}
+                onClick={() => {
+                  const host = syslogConfig.host.trim();
+                  const port = Number(syslogConfig.port);
+                  if (!host) {
+                    pushToast({
+                      tone: 'warning',
+                      title: '请填写接收端地址',
+                      description: '请输入接收端 IP 或主机名',
+                    });
+                    return;
+                  }
+                  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+                    pushToast({ tone: 'warning', title: '请填写有效的端口' });
+                    return;
+                  }
+                  const next = { ...syslogConfig, host, port: String(port) };
+                  setSyslogConfig(next);
+                  setSyslogSaved(next);
+                  addLog({
+                    module: '通用配置',
+                    action: '保存 Syslog 配置',
+                    target: host,
+                    detail: `外发${next.enabled ? '开启' : '关闭'} · ${next.protocol} ${host}:${next.port} · ${next.logType}`,
+                  });
+                  pushToast({
+                    tone: 'success',
+                    title: 'Syslog 配置已保存',
+                    description: next.enabled ? `${next.protocol} ${host}:${next.port}` : '外发已关闭',
+                  });
+                }}
+              >
+                保存
+              </AegisButton>
+            </FormActions>
+          }
+        >
+          <div
+            className={`rounded-xl border px-4 py-3.5 flex flex-wrap items-center justify-between gap-4 ${
+              syslogConfig.enabled
+                ? 'bg-emerald-500/[0.08] border-emerald-200/80 dark:bg-emerald-500/10 dark:border-emerald-400/25'
+                : 'bg-violet-500/[0.07] border-violet-200/70 dark:bg-violet-500/10 dark:border-violet-400/20'
+            }`}
+          >
+            <div className="min-w-0">
+              <p className="text-[14px] font-semibold text-violet-700 dark:text-violet-200">外发启停</p>
+              <p className="mt-1 text-[12px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                {syslogConfig.enabled
+                  ? '已开启，告警将实时外发；关闭后不补发暂停期间日志'
+                  : '已关闭，停止外发；再次开启不会补发关闭期间日志'}
+              </p>
+            </div>
+            <div className="shrink-0 rounded-xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-[#161F33] px-3 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+              <p className="text-[12px] text-slate-500 dark:text-slate-400 mb-1.5">外发状态</p>
+              <AegisSwitch
+                checked={syslogConfig.enabled}
+                onChange={(checked) => setSyslogConfig((prev) => ({ ...prev, enabled: checked }))}
+              />
+            </div>
           </div>
 
           <AegisInput
@@ -1330,6 +1556,9 @@ export function GeneralConfigView() {
               label="端口"
               required
               type="number"
+              min={1}
+              max={65535}
+              clearable={false}
               value={syslogConfig.port}
               onChange={(e) => setSyslogConfig((prev) => ({ ...prev, port: e.target.value }))}
             />
@@ -1342,185 +1571,19 @@ export function GeneralConfigView() {
               options={[
                 { value: 'TCP', label: 'TCP' },
                 { value: 'UDP', label: 'UDP' },
-                { value: 'TLS', label: 'TLS' },
               ]}
             />
-            <AegisInput label="Tag（固定）" disabled value={syslogConfig.fixedTag} onChange={() => {}} />
+            <AegisInput label="Tag (固定)" disabled value={syslogConfig.fixedTag} onChange={() => {}} />
             <AegisSelect
               label="外发日志"
               required
               variant="standard"
               value={syslogConfig.logType}
               onChange={(v) => setSyslogConfig((prev) => ({ ...prev, logType: v }))}
-              options={[
-                { value: '告警日志', label: '告警日志' },
-                { value: '阻断日志', label: '阻断日志' },
-                { value: '操作日志', label: '操作日志' },
-                { value: '全部日志', label: '全部日志' },
-              ]}
+              options={[{ value: '告警日志', label: '告警日志' }]}
             />
           </div>
-
-          <div className="pt-3 border-t border-slate-200/75 dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
-            <span className="text-[12px] text-slate-400 dark:text-slate-500">
-              配置已与服务器同步，修改后需点击保存才会生效（上次同步 {syslogConfig.lastSyncedAt}）
-            </span>
-            <div className="flex items-center gap-2">
-              <AegisButton
-                variant="default"
-                onClick={() => {
-                  setSyslogConfig((prev) => ({ ...prev, lastSyncedAt: nowStamp() }));
-                  pushToast({ tone: 'info', title: '已刷新 Syslog 当前同步配置' });
-                }}
-              >
-                刷新
-              </AegisButton>
-              <AegisButton
-                variant="primary"
-                onClick={() => {
-                  if (syslogConfig.enabled && !syslogConfig.host.trim()) {
-                    pushToast({
-                      tone: 'warning',
-                      title: '请填写接收端地址',
-                      description: '开启 Syslog 外发时必须指定接收端 IP 或主机名',
-                    });
-                    return;
-                  }
-                  const stamp = nowStamp();
-                  setSyslogConfig((prev) => ({ ...prev, lastSyncedAt: stamp }));
-                  addLog({
-                    module: '通用配置',
-                    action: '保存 Syslog 配置',
-                    target: syslogConfig.host.trim() || '未配置接收端',
-                    detail: `外发${syslogConfig.enabled ? '开启' : '关闭'} · 协议 ${
-                      syslogConfig.protocol
-                    } · 端口 ${syslogConfig.port} · 类型 ${syslogConfig.logType}`,
-                  });
-                  pushToast({ tone: 'success', title: 'Syslog 配置已保存生效' });
-                }}
-              >
-                保存
-              </AegisButton>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* 9. 集团开放密钥 */}
-      {activeTab === 'group-open-key' && (
-        <section className={`${CARD_SURFACE} max-w-4xl p-6 space-y-5`}>
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200/75 dark:border-white/[0.07]">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-violet-500/10 dark:bg-violet-500/15 border border-violet-500/20 flex items-center justify-center text-violet-600 dark:text-violet-300 shrink-0">
-                <KeyRound className="w-4 h-4" />
-              </div>
-              <div>
-                <h2 className="text-[15px] font-semibold text-slate-900 dark:text-white font-display">
-                  集团级开放 API 密钥
-                </h2>
-                <p className="mt-0.5 text-[12px] text-slate-500 dark:text-slate-400">
-                  用于集团态势汇总平台或三方 SOC 平台拉取资产、风险与告警数据
-                </p>
-              </div>
-            </div>
-            <AegisSwitch
-              label={groupOpenKey.enabled ? '已启用' : '已停用'}
-              checked={groupOpenKey.enabled}
-              onChange={(checked) =>
-                setGroupOpenKey((prev) => ({ ...prev, enabled: checked }))
-              }
-            />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <AegisInput label="AppID" disabled value={groupOpenKey.appId} onChange={() => {}} />
-            <div className="space-y-1.5">
-              <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                AppSecret
-              </span>
-              <div className="flex items-center gap-2">
-                <input
-                  readOnly
-                  value={groupOpenKey.secretKey}
-                  className="flex-1 h-9 px-3 rounded-xl bg-slate-100/80 dark:bg-slate-800/55 border border-slate-200/80 dark:border-slate-700/60 font-mono text-[12.5px] text-slate-700 dark:text-slate-200"
-                />
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await navigator.clipboard.writeText(groupOpenKey.secretKey);
-                    setCopiedSecret(true);
-                    window.setTimeout(() => setCopiedSecret(false), 1500);
-                    pushToast({ tone: 'success', title: 'AppSecret 已复制' });
-                  }}
-                  className="h-9 px-3 rounded-xl border border-slate-200/90 dark:border-white/[0.1] bg-white dark:bg-slate-900 hover:border-violet-400 inline-flex items-center gap-1.5 text-[12px] text-slate-700 dark:text-slate-200 cursor-pointer"
-                >
-                  {copiedSecret ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-500" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5" />
-                  )}
-                  <span>复制</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <AegisInput
-            label="允许调用源 IP / 网段白名单"
-            value={groupOpenKey.allowedIps}
-            onChange={(e) =>
-              setGroupOpenKey((prev) => ({ ...prev, allowedIps: e.target.value }))
-            }
-          />
-
-          <div className="flex items-center justify-between gap-3 pt-2">
-            <span className="font-mono text-[11.5px] text-slate-400 dark:text-slate-500">
-              最近轮换：{groupOpenKey.updatedAt}
-            </span>
-            <div className="flex items-center gap-2">
-              <AegisButton
-                variant="default"
-                leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
-                onClick={() => {
-                  const nextSecret = `ak_live_${Math.random().toString(36).slice(2, 10)}${Date.now()
-                    .toString(36)
-                    .slice(-8)}`;
-                  setGroupOpenKey((prev) => ({
-                    ...prev,
-                    secretKey: nextSecret,
-                    updatedAt: nowStamp(),
-                  }));
-                  addLog({
-                    module: '通用配置',
-                    action: '轮换集团开放密钥',
-                    target: groupOpenKey.appId,
-                    highSensitivity: true,
-                    detail: '重新签发集团开放 API AppSecret',
-                  });
-                  pushToast({ tone: 'success', title: '集团开放密钥已轮换' });
-                }}
-              >
-                轮换密钥
-              </AegisButton>
-              <AegisButton
-                variant="primary"
-                onClick={() => {
-                  addLog({
-                    module: '通用配置',
-                    action: '保存集团开放密钥配置',
-                    target: groupOpenKey.appId,
-                    detail: `调用源白名单 ${groupOpenKey.allowedIps}，状态 ${
-                      groupOpenKey.enabled ? '启用' : '停用'
-                    }`,
-                  });
-                  pushToast({ tone: 'success', title: '集团开放密钥配置已保存' });
-                }}
-              >
-                保存配置
-              </AegisButton>
-            </div>
-          </div>
-        </section>
+        </ConfigSection>
       )}
 
       {/* 弹窗 1：修改定时任务频率 */}
@@ -1574,70 +1637,7 @@ export function GeneralConfigView() {
         </div>
       </AegisModal>
 
-      {/* 弹窗 2：配置网卡接口 IP */}
-      <AegisModal
-        open={Boolean(editingIface)}
-        onClose={() => setEditingIface(null)}
-        size="standard"
-        title={editingIface ? `配置网络接口 · ${editingIface.name}` : '配置网络接口'}
-        subtitle={editingIface ? `MAC：${editingIface.mac}` : undefined}
-        footer={
-          <>
-            <AegisButton variant="default" onClick={() => setEditingIface(null)}>
-              取消
-            </AegisButton>
-            <AegisButton
-              variant="primary"
-              onClick={() => {
-                if (!editingIface) return;
-                const nextIp = ifaceDraft.ip.trim() || '-';
-                const nextMask = ifaceDraft.netmask.trim() || '-';
-                setInterfaces((prev) =>
-                  prev.map((row) =>
-                    row.name === editingIface.name
-                      ? {
-                          ...row,
-                          ip: nextIp,
-                          netmask: nextMask,
-                          connected: nextIp !== '-',
-                          speed: nextIp !== '-' ? '1000Mb/s' : 'Unknown!',
-                        }
-                      : row
-                  )
-                );
-                addLog({
-                  module: '通用配置',
-                  action: '修改网卡 IP 配置',
-                  target: editingIface.name,
-                  highSensitivity: true,
-                  detail: `接口 ${editingIface.name} IP ${nextIp} / 掩码 ${nextMask}`,
-                });
-                pushToast({ tone: 'success', title: `接口 ${editingIface.name} 配置已更新` });
-                setEditingIface(null);
-              }}
-            >
-              保存
-            </AegisButton>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <AegisInput
-            label="IPv4 地址"
-            placeholder="例如 10.70.70.120"
-            value={ifaceDraft.ip}
-            onChange={(e) => setIfaceDraft((prev) => ({ ...prev, ip: e.target.value }))}
-          />
-          <AegisInput
-            label="子网掩码"
-            placeholder="例如 255.255.255.0"
-            value={ifaceDraft.netmask}
-            onChange={(e) => setIfaceDraft((prev) => ({ ...prev, netmask: e.target.value }))}
-          />
-        </div>
-      </AegisModal>
-
-      {/* 弹窗 3：添加本机访问控制策略 */}
+      {/* 弹窗：添加本机访问控制策略 */}
       <AegisModal
         open={aclModalOpen}
         onClose={() => setAclModalOpen(false)}

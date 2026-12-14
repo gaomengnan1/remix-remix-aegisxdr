@@ -416,6 +416,7 @@ function AppShell() {
               const isConfigFillPage =
                 renderedPrimaryId === 'config' &&
                 (configSubId === 'agent-management' ||
+                  configSubId === 'general-config' ||
                   configSubId === 'model-management' ||
                   configSubId === 'user-management' ||
                   configSubId === 'operation-logs');
