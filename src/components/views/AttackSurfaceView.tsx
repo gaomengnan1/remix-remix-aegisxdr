@@ -7,7 +7,6 @@ import {
   Copy,
   Globe,
   Network,
-  RotateCcw,
   Search,
   ShieldAlert,
   ShieldBan,
@@ -16,7 +15,16 @@ import {
 } from 'lucide-react';
 import { useIncident } from '../../context/IncidentContext';
 import { isAgentInstalled } from '../../data/assetAccessGraph';
-import { AegisButton, AegisInput, AegisPagination, AegisSelect } from '../ui';
+import {
+  AegisButton,
+  AegisComplexFilterContainer,
+  AegisFilterBottomRow,
+  AegisFilterTabs,
+  AegisFilterTopRow,
+  AegisInput,
+  AegisPagination,
+  AegisSelect,
+} from '../ui';
 import { PageHeader } from '../common/SecurityPrimitives';
 import { AegisEmptyState } from '../aegis/AegisEmptyState';
 import { useAegisToast } from '../aegis/AegisToast';
@@ -659,73 +667,57 @@ export function AttackSurfaceView() {
         </div>
       </section>
 
-      {/* 主列表区：单排精简工具栏 + 主次分明的 IP:端口聚合列表 */}
+      {/* 主列表区：统一双排清透磨砂工具栏 + 主次分明的 IP:端口聚合列表 */}
       <section aria-label="攻击面 IP 端口聚合治理列表" className="flex min-h-0 flex-1 flex-col gap-3">
-        <div className="shrink-0 relative z-20 rounded-2xl px-4 py-3 bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3 min-w-0">
-            {/* 待收敛 / 已收敛 */}
-            <div
-              role="group"
-              aria-label="收敛状态切换"
-              className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-900/75 border border-slate-200/75 dark:border-white/[0.06]"
-            >
-              <button
-                type="button"
-                onClick={() => setDisposition('pending')}
-                className={`h-[28px] px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-                  disposition === 'pending'
-                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                待收敛
-                <span className="ml-1 font-mono text-[11px] opacity-80 tabular-nums">
-                  {kpiStats.pendingTotal}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDisposition('converged')}
-                className={`inline-flex items-center gap-1 h-[28px] px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-                  disposition === 'converged'
-                    ? 'bg-emerald-600 text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>已收敛</span>
-                <span className="font-mono text-[11px] opacity-85 tabular-nums">
-                  {kpiStats.convergedTotal}
-                </span>
-              </button>
-            </div>
+        <AegisComplexFilterContainer>
+          <AegisFilterTopRow
+            left={
+              <>
+                <AegisFilterTabs
+                  ariaLabel="收敛状态切换"
+                  value={disposition}
+                  onChange={setDisposition}
+                  items={[
+                    { id: 'pending', label: '待收敛', count: kpiStats.pendingTotal },
+                    {
+                      id: 'converged',
+                      label: '已收敛',
+                      count: kpiStats.convergedTotal,
+                      icon: <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />,
+                    },
+                  ]}
+                />
 
-            {focusFilter !== 'all' && (
-              <button
-                type="button"
-                onClick={() => setFocusFilter('all')}
-                className="inline-flex items-center gap-1 h-[26px] px-2.5 rounded-lg bg-violet-500/10 text-violet-700 dark:text-violet-300 text-xs font-medium hover:bg-violet-500/15 transition-colors"
-              >
-                <span>{FOCUS_FILTER_LABEL[focusFilter]}</span>
-                <X className="w-3 h-3 shrink-0" />
-              </button>
-            )}
+                {focusFilter !== 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => setFocusFilter('all')}
+                    className="inline-flex items-center gap-1 h-[27px] px-2.5 rounded-lg bg-violet-500/10 text-violet-700 dark:text-violet-300 text-xs font-medium hover:bg-violet-500/15 transition-colors cursor-pointer"
+                  >
+                    <span>{FOCUS_FILTER_LABEL[focusFilter]}</span>
+                    <X className="w-3 h-3 shrink-0" />
+                  </button>
+                )}
+              </>
+            }
+            right={
+              <AegisInput
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+                onClear={() => setKeyword('')}
+                placeholder="搜索 IP:端口、服务、CVE、负责人"
+                prefixIcon={<Search className="w-3.5 h-3.5" />}
+                containerClassName="w-full sm:w-[260px]"
+              />
+            }
+          />
 
-            <span className="text-xs font-mono text-slate-400 dark:text-slate-500 tabular-nums whitespace-nowrap">
-              共 <strong className="text-slate-700 dark:text-slate-200">{filteredItems.length}</strong> 条
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 flex-1 sm:flex-initial justify-end">
-            <AegisInput
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              onClear={() => setKeyword('')}
-              placeholder="搜索 IP:端口、服务、CVE、负责人"
-              prefixIcon={<Search className="w-3.5 h-3.5" />}
-              containerClassName="w-full sm:w-[230px] lg:w-[260px]"
-            />
-
+          <AegisFilterBottomRow
+            countText={`共 ${filteredItems.length} 条`}
+            hasActiveFilters={activeFilterCount > 0}
+            activeCount={activeFilterCount}
+            onReset={handleResetFilters}
+          >
             <AegisSelect
               value={agentFilter}
               onChange={(val) => setAgentFilter(val as AgentFilter)}
@@ -738,21 +730,11 @@ export function AttackSurfaceView() {
               value={sortBy}
               onChange={(val) => setSortBy(val as SortOption)}
               options={SORT_OPTIONS}
+              active={sortBy !== 'vuln-count'}
               className="w-[156px] shrink-0"
             />
-
-            {activeFilterCount > 0 && (
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="inline-flex items-center gap-1 h-[32px] px-2 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-500/8 transition-colors whitespace-nowrap"
-              >
-                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                <span>重置</span>
-              </button>
-            )}
-          </div>
-        </div>
+          </AegisFilterBottomRow>
+        </AegisComplexFilterContainer>
 
         {/* IP + 端口聚合列表主体 + 底部常驻分页 */}
         {filteredItems.length === 0 ? (

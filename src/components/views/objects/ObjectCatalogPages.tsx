@@ -16,12 +16,15 @@ import {
 import { PageHeader } from '../../common/SecurityPrimitives';
 import { AegisEmptyState } from '../../aegis/AegisEmptyState';
 import {
+  AEGIS_FILTER_SURFACE,
   AegisButton,
+  AegisFilterResetButton,
   AegisInput,
   AegisModal,
   AegisPagination,
   AegisRadioGroup,
   AegisSelect,
+  AegisSimpleFilterBar,
   AegisTable,
   AegisTableColumn,
   AegisToastItem,
@@ -39,39 +42,6 @@ import {
   type ObjectOwnerRow,
 } from '../../../data/objectCatalogData';
 
-function SearchInput({
-  value,
-  onChange,
-  placeholder,
-  className = 'w-[220px]',
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  placeholder: string;
-  className?: string;
-}) {
-  return (
-    <div className={`relative ${className}`}>
-      <Search className="w-3.5 h-3.5 text-[var(--c-text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-      <input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="w-full h-8 pl-8 pr-7 rounded-[var(--r-md)] border border-[var(--c-border)] bg-[var(--c-bg-input)] text-[12px] text-[var(--c-text)] placeholder:text-[var(--c-text-muted)] focus:outline-none focus:border-[var(--c-primary)]"
-      />
-      {value ? (
-        <button
-          type="button"
-          aria-label="清空"
-          onClick={() => onChange('')}
-          className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--c-text-muted)] hover:text-[var(--c-text)] cursor-pointer"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
-      ) : null}
-    </div>
-  );
-}
 
 function FieldLabel({ children, required }: { children: React.ReactNode; required?: boolean }) {
   return (
@@ -164,6 +134,8 @@ function ObjectPageShell({
   onAdd,
   searchSlot,
   count,
+  hasActiveFilters = false,
+  onReset,
   empty,
   emptyTitle,
   emptyDescription,
@@ -176,6 +148,8 @@ function ObjectPageShell({
   onAdd?: () => void;
   searchSlot: React.ReactNode;
   count: number;
+  hasActiveFilters?: boolean;
+  onReset?: () => void;
   empty: boolean;
   emptyTitle: string;
   emptyDescription: string;
@@ -205,16 +179,13 @@ function ObjectPageShell({
         />
       </div>
 
-      <div className="shrink-0 rounded-[var(--r-lg)] border border-[var(--c-border)] bg-[var(--c-bg-card)] p-3 shadow-[0_1px_0_rgba(15,23,42,0.02)]">
-        <div className="flex flex-wrap items-center gap-2.5">
-          {searchSlot}
-          <p className="ml-auto text-[12px] text-[var(--c-text-muted)]">
-            共{' '}
-            <span className="font-mono tabular-nums font-semibold text-[var(--c-text)]">{count}</span>{' '}
-            条
-          </p>
-        </div>
-      </div>
+      <AegisSimpleFilterBar
+        countText={`共 ${count} 条`}
+        hasActiveFilters={hasActiveFilters}
+        onReset={onReset}
+      >
+        {searchSlot}
+      </AegisSimpleFilterBar>
 
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {empty ? (
@@ -489,14 +460,19 @@ export function DomainResourcePage() {
         addLabel="添加域名"
         onAdd={openCreate}
         searchSlot={
-          <SearchInput
-            value={q}
-            onChange={setQ}
-            placeholder="搜索域名 / IP / 系统..."
-            className="w-[260px]"
-          />
+          <div className="w-[260px]">
+            <AegisInput
+              prefixIcon={<Search className="w-3.5 h-3.5" />}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onClear={() => setQ('')}
+              placeholder="搜索域名 / IP / 系统..."
+            />
+          </div>
         }
         count={rows.length}
+        hasActiveFilters={Boolean(q.trim())}
+        onReset={() => setQ('')}
         empty={rows.length === 0}
         emptyTitle="暂无匹配域名"
         emptyDescription="可调整搜索关键词，或点击右上角「添加域名」。"
@@ -823,14 +799,19 @@ export function HighRiskPortPage() {
         addLabel="添加端口"
         onAdd={openCreate}
         searchSlot={
-          <SearchInput
-            value={q}
-            onChange={setQ}
-            placeholder="搜索端口 / 服务 / 原因..."
-            className="w-[260px]"
-          />
+          <div className="w-[260px]">
+            <AegisInput
+              prefixIcon={<Search className="w-3.5 h-3.5" />}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onClear={() => setQ('')}
+              placeholder="搜索端口 / 服务 / 原因..."
+            />
+          </div>
         }
         count={rows.length}
+        hasActiveFilters={Boolean(q.trim())}
+        onReset={() => setQ('')}
         empty={rows.length === 0}
         emptyTitle="暂无匹配端口"
         emptyDescription="可调整搜索关键词，或点击右上角「添加端口」。"
@@ -1202,7 +1183,7 @@ export function AssetCategoryPage() {
         {/* 精简指标与搜索栏 */}
         <section
           aria-label="资产分类概览与搜索"
-          className="shrink-0 rounded-2xl bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] px-4 py-2.5"
+          className={`${AEGIS_FILTER_SURFACE} px-4 py-2.5`}
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[12.5px]">
@@ -1244,15 +1225,10 @@ export function AssetCategoryPage() {
                   onClear={() => setQ('')}
                 />
               </div>
-              {normalizedQuery ? (
-                <button
-                  type="button"
-                  onClick={() => setQ('')}
-                  className="shrink-0 text-[12px] font-medium text-violet-600 dark:text-violet-300 hover:underline cursor-pointer whitespace-nowrap"
-                >
-                  重置
-                </button>
-              ) : null}
+              <AegisFilterResetButton
+                disabled={!normalizedQuery}
+                onClick={() => setQ('')}
+              />
             </div>
           </div>
         </section>
@@ -1653,14 +1629,19 @@ export function AssetOwnerPage() {
         addLabel="添加负责人"
         onAdd={openCreate}
         searchSlot={
-          <SearchInput
-            value={q}
-            onChange={setQ}
-            placeholder="搜索姓名 / 部门 / 邮箱..."
-            className="w-[260px]"
-          />
+          <div className="w-[260px]">
+            <AegisInput
+              prefixIcon={<Search className="w-3.5 h-3.5" />}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onClear={() => setQ('')}
+              placeholder="搜索姓名 / 部门 / 邮箱..."
+            />
+          </div>
         }
         count={rows.length}
+        hasActiveFilters={Boolean(q.trim())}
+        onReset={() => setQ('')}
         empty={rows.length === 0}
         emptyTitle="暂无匹配负责人"
         emptyDescription="可调整搜索关键词，或点击右上角「添加负责人」。"

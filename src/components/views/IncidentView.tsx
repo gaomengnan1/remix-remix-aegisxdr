@@ -35,6 +35,7 @@ import {
   AegisModal,
   AegisPagination,
   AegisSelect,
+  AegisSimpleFilterBar,
   AegisTextarea,
   AegisToastItem,
   AegisToastTone,
@@ -1818,105 +1819,96 @@ export function IncidentView() {
         </div>
       </section>
 
-      {/* 表格区：自适应撑满剩余视口高度，内容超出时区域内滚动 */}
+      {/* 表格区：独立清透磨砂过滤条 + 自适应撑满剩余视口高度表格 */}
       <section className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1">
+        <AegisSimpleFilterBar
+          countText={
+            hasActiveFilters
+              ? `命中 ${filteredTickets.length} / ${tickets.length}`
+              : `共 ${filteredTickets.length} 项`
+          }
+          hasActiveFilters={hasActiveFilters}
+          onReset={() => {
+            setSearchQuery('');
+            setScopeFilter('all');
+            setSourceFilter('all');
+            setStatusFilter('all');
+            setListPage(1);
+          }}
+        >
+          <AegisInput
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setListPage(1);
+            }}
+            placeholder="搜索 IP / 主机 / CVE"
+            prefixIcon={<Search className="size-3.5" />}
+            aria-label="搜索工单"
+            onClear={() => {
+              setSearchQuery('');
+              setListPage(1);
+            }}
+            containerClassName="w-full sm:w-56"
+          />
+
+          <AegisSelect
+            value={statusFilter}
+            active={statusFilter !== 'all'}
+            onChange={(v) => {
+              setStatusFilter(v as TicketStatusFilter);
+              setListPage(1);
+            }}
+            variant="standard"
+            options={[
+              { value: 'all', label: '全部状态' },
+              { value: 'pending', label: '待处理' },
+              { value: 'active', label: '处置与催办中' },
+              { value: 'in-progress', label: '处置中' },
+              { value: 'notified', label: '已通知待修' },
+              { value: 'completed', label: '已完成' },
+            ]}
+            className="w-[124px] shrink-0"
+          />
+
+          <AegisSelect
+            value={scopeFilter}
+            active={scopeFilter !== 'all'}
+            onChange={(v) => {
+              setScopeFilter(v as 'all' | IncidentScope);
+              setListPage(1);
+            }}
+            variant="standard"
+            options={[
+              { value: 'all', label: '全部类型' },
+              ...Object.entries(INCIDENT_SCOPE_LABELS).map(([value, label]) => ({
+                value,
+                label,
+              })),
+            ]}
+            className="w-[116px] shrink-0"
+          />
+
+          <AegisSelect
+            value={sourceFilter}
+            active={sourceFilter !== 'all'}
+            onChange={(v) => {
+              setSourceFilter(v as 'all' | IncidentSourceModule);
+              setListPage(1);
+            }}
+            variant="standard"
+            options={[
+              { value: 'all', label: '全部来源' },
+              { value: '两高一弱', label: '两高一弱' },
+              { value: '暴露面', label: '暴露面' },
+              { value: '攻击面', label: '攻击面' },
+              { value: '主动协同', label: '主动协同' },
+            ]}
+            className="w-[112px] shrink-0"
+          />
+        </AegisSimpleFilterBar>
+
         <div className={`${PANEL_SHELL} flex flex-col lg:min-h-0 lg:flex-1`}>
-          <div className="shrink-0 border-b border-slate-200/75 px-4 py-2.5 dark:border-white/[0.07] sm:px-5">
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-              <span className="font-mono text-xs tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
-                共 {filteredTickets.length} 项
-              </span>
-
-              <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-                <AegisSelect
-                  value={statusFilter}
-                  active={statusFilter !== 'all'}
-                  onChange={(v) => {
-                    setStatusFilter(v as TicketStatusFilter);
-                    setListPage(1);
-                  }}
-                  variant="standard"
-                  options={[
-                    { value: 'all', label: '全部状态' },
-                    { value: 'pending', label: '待处理' },
-                    { value: 'active', label: '处置与催办中' },
-                    { value: 'in-progress', label: '处置中' },
-                    { value: 'notified', label: '已通知待修' },
-                    { value: 'completed', label: '已完成' },
-                  ]}
-                  className="w-[124px] shrink-0"
-                />
-
-                <AegisSelect
-                  value={scopeFilter}
-                  active={scopeFilter !== 'all'}
-                  onChange={(v) => {
-                    setScopeFilter(v as 'all' | IncidentScope);
-                    setListPage(1);
-                  }}
-                  variant="standard"
-                  options={[
-                    { value: 'all', label: '全部类型' },
-                    ...Object.entries(INCIDENT_SCOPE_LABELS).map(([value, label]) => ({
-                      value,
-                      label,
-                    })),
-                  ]}
-                  className="w-[116px] shrink-0"
-                />
-
-                <AegisSelect
-                  value={sourceFilter}
-                  active={sourceFilter !== 'all'}
-                  onChange={(v) => {
-                    setSourceFilter(v as 'all' | IncidentSourceModule);
-                    setListPage(1);
-                  }}
-                  variant="standard"
-                  options={[
-                    { value: 'all', label: '全部来源' },
-                    { value: '两高一弱', label: '两高一弱' },
-                    { value: '暴露面', label: '暴露面' },
-                    { value: '攻击面', label: '攻击面' },
-                    { value: '主动协同', label: '主动协同' },
-                  ]}
-                  className="w-[112px] shrink-0"
-                />
-
-                <AegisInput
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setListPage(1);
-                  }}
-                  placeholder="搜索 IP / 主机 / CVE"
-                  prefixIcon={<Search className="size-3.5" />}
-                  aria-label="搜索工单"
-                  onClear={() => {
-                    setSearchQuery('');
-                    setListPage(1);
-                  }}
-                  containerClassName="w-full sm:w-56"
-                />
-
-                {hasActiveFilters && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchQuery('');
-                      setScopeFilter('all');
-                      setSourceFilter('all');
-                      setStatusFilter('all');
-                      setListPage(1);
-                    }}
-                    className="shrink-0 whitespace-nowrap px-1.5 text-xs font-medium text-violet-700 hover:underline dark:text-violet-300"
-                  >
-                    重置
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
 
           {pagedTickets.length === 0 ? (
             <div className="flex min-h-56 flex-1 items-center justify-center px-5 py-10">

@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   Download,
   Eye,
-  RotateCcw,
   Search,
   XCircle,
 } from 'lucide-react';
@@ -23,6 +22,7 @@ import {
   AegisInput,
   AegisPagination,
   AegisSelect,
+  AegisSimpleFilterBar,
   AegisTable,
   AegisTableColumn,
   AegisTabs,
@@ -288,67 +288,59 @@ export function OperationLogsView() {
         }
       />
 
-      {/* 磨砂过滤工具栏（无顶部概览卡片） */}
-      <div className="shrink-0 rounded-2xl bg-white/86 dark:bg-[#172136]/80 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_8px_24px_-16px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_28px_-16px_rgba(0,0,0,0.55)] p-3 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
-          <div className="flex-1 min-w-[220px] max-w-sm">
-            <AegisInput
-              prefixIcon={<Search className="w-3.5 h-3.5" />}
-              value={keyword}
-              onChange={(e) => {
-                setKeyword(e.target.value);
-                setPage(1);
-              }}
-              placeholder="搜索操作人、来源 IP、对象或摘要..."
-            />
-          </div>
+      {/* 统一单排清透磨砂过滤条 */}
+      <AegisSimpleFilterBar
+        countText={
+          hasFilters ? `命中 ${filteredLogs.length} / ${logs.length}` : `共 ${logs.length} 条`
+        }
+        hasActiveFilters={hasFilters}
+        onReset={resetFilters}
+      >
+        <AegisInput
+          prefixIcon={<Search className="w-3.5 h-3.5" />}
+          value={keyword}
+          onChange={(e) => {
+            setKeyword(e.target.value);
+            setPage(1);
+          }}
+          onClear={() => {
+            setKeyword('');
+            setPage(1);
+          }}
+          placeholder="搜索操作人、来源 IP、对象或摘要..."
+          containerClassName="w-full sm:w-72"
+        />
 
-          <div className="w-36 shrink-0">
-            <AegisSelect
-              variant="standard"
-              active={moduleFilter !== 'all'}
-              value={moduleFilter}
-              onChange={(v) => {
-                setModuleFilter(v as 'all' | AuditModule);
-                setPage(1);
-              }}
-              options={MODULE_OPTIONS}
-            />
-          </div>
-
-          <div className="w-32 shrink-0">
-            <AegisSelect
-              variant="standard"
-              active={resultFilter !== 'all'}
-              value={resultFilter}
-              onChange={(v) => {
-                setResultFilter(v as 'all' | AuditResult);
-                setPage(1);
-              }}
-              options={[
-                { value: 'all', label: '结果：全部' },
-                { value: '成功', label: '仅成功' },
-                { value: '失败', label: '仅失败' },
-              ]}
-            />
-          </div>
-
-          {hasFilters && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="inline-flex items-center gap-1 h-[31px] px-2.5 text-[12px] font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap cursor-pointer"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>重置</span>
-            </button>
-          )}
+        <div className="w-36 shrink-0">
+          <AegisSelect
+            variant="standard"
+            active={moduleFilter !== 'all'}
+            value={moduleFilter}
+            onChange={(v) => {
+              setModuleFilter(v as 'all' | AuditModule);
+              setPage(1);
+            }}
+            options={MODULE_OPTIONS}
+          />
         </div>
 
-        <span className="font-mono text-[12px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
-          {hasFilters ? `命中 ${filteredLogs.length} / ${logs.length}` : `共 ${logs.length} 条`}
-        </span>
-      </div>
+        <div className="w-32 shrink-0">
+          <AegisSelect
+            variant="standard"
+            active={resultFilter !== 'all'}
+            value={resultFilter}
+            onChange={(v) => {
+              setResultFilter(v as 'all' | AuditResult);
+              setPage(1);
+            }}
+            options={[
+              { value: 'all', label: '结果：全部' },
+              { value: '成功', label: '仅成功' },
+              { value: '失败', label: '仅失败' },
+            ]}
+          />
+        </div>
+      </AegisSimpleFilterBar>
 
       {/* 审计日志表格与底部分页（遵循单行 48px 高度规范） */}
       <div className="flex-1 min-h-0 flex flex-col gap-3">

@@ -16,7 +16,6 @@ import {
   Play,
   Plus,
   RefreshCw,
-  RotateCcw,
   Search,
   Shield,
   ShieldCheck,
@@ -37,9 +36,15 @@ import {
   RuleVerifyStatus,
 } from '../../../data/threatModuleData';
 import {
+  AEGIS_FILTER_SURFACE,
   AegisButton,
+  AegisComplexFilterContainer,
   AegisDrawer,
   AegisEmptyState,
+  AegisFilterBottomRow,
+  AegisFilterTabs,
+  AegisFilterTopRow,
+  AegisFilterViewSwitch,
   AegisInput,
   AegisModal,
   AegisPagination,
@@ -703,79 +708,52 @@ export function DetectionRulesView() {
   };
 
   const renderDisplayStyleSwitcher = () => (
-    <div
-      role="group"
-      aria-label="展示方式切换"
-      className="inline-flex items-center gap-0.5 p-0.5 rounded-[11px] bg-slate-100/90 dark:bg-white/[0.05] border border-slate-200/75 dark:border-white/[0.08] shrink-0"
-    >
-      {DISPLAY_STYLE_OPTIONS.map(({ id, label, icon: Icon }) => {
-        const active = displayStyle === id;
-        return (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setDisplayStyle(id)}
-            title={label}
-            className={`inline-flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-[9px] text-[12px] font-medium transition-all whitespace-nowrap shrink-0 ${
-              active
-                ? 'bg-white dark:bg-[#1E293B] text-violet-700 dark:text-violet-300 shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/20 dark:ring-violet-400/30'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-            }`}
-          >
-            <Icon className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">{label}</span>
-          </button>
-        );
-      })}
-    </div>
+    <AegisFilterViewSwitch
+      ariaLabel="展示方式切换"
+      value={displayStyle}
+      onChange={setDisplayStyle}
+      items={DISPLAY_STYLE_OPTIONS.map(({ id, label, icon: Icon }) => ({
+        id,
+        label,
+        showLabel: true,
+        icon: <Icon className="w-3.5 h-3.5 shrink-0" />,
+      }))}
+    />
   );
 
   const renderRulesFilterControls = () => (
-    <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 flex-1 min-w-0">
-      <div className="w-full sm:flex-1 sm:min-w-[220px] sm:max-w-sm">
-        <AegisInput
-          prefixIcon={<Search className="w-3.5 h-3.5" />}
-          placeholder="搜索策略名称、CVE、IP 或端口..."
-          value={ruleSearch}
-          onChange={(e) => setRuleSearch(e.target.value)}
-        />
-      </div>
+    <AegisFilterBottomRow
+      countText={
+        hasRuleFilters ? `命中 ${filteredRules.length} / ${rules.length}` : `共 ${rules.length} 条`
+      }
+      hasActiveFilters={hasRuleFilters}
+      onReset={() => {
+        setRuleSearch('');
+        setActionFilter('all');
+        setVerifyFilter('all');
+      }}
+    >
+      <AegisFilterTabs
+        ariaLabel="按处置动作筛选"
+        value={actionFilter}
+        onChange={setActionFilter}
+        items={[
+          { id: 'all', label: '全部动作' },
+          { id: 'BLOCK', label: '拒绝' },
+          { id: 'ALERT', label: '告警' },
+          { id: 'PASS', label: '允许' },
+        ]}
+      />
 
-      {/* 分段式处置动作筛选 */}
-      <div
-        role="group"
-        aria-label="按处置动作筛选"
-        className="inline-flex items-center p-0.5 rounded-[11px] bg-white/90 dark:bg-slate-900/55 border border-slate-200/80 dark:border-white/[0.08] overflow-x-auto max-w-full"
-      >
-        {(
-          [
-            { id: 'all', label: '全部动作' },
-            { id: 'BLOCK', label: '拒绝' },
-            { id: 'ALERT', label: '告警' },
-            { id: 'PASS', label: '允许' },
-          ] as const
-        ).map((item) => {
-          const active = actionFilter === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setActionFilter(item.id)}
-              className={`h-8 px-2.5 rounded-[9px] text-[12px] font-medium transition-all whitespace-nowrap shrink-0 ${
-                active
-                  ? 'bg-white dark:bg-slate-700 text-violet-700 dark:text-violet-300 shadow-xs ring-1 ring-violet-500/20 dark:ring-violet-400/30'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
+      <span
+        aria-hidden="true"
+        className="hidden sm:inline-block w-px h-4 bg-slate-200/80 dark:bg-white/[0.1]"
+      />
 
       <div className="w-full sm:w-40 shrink-0 min-w-[9.5rem]">
         <AegisSelect
           variant="standard"
+          active={verifyFilter !== 'all'}
           value={verifyFilter}
           onChange={(v) => setVerifyFilter(v as 'all' | 'need_verify' | RuleVerifyStatus)}
           options={[
@@ -787,22 +765,7 @@ export function DetectionRulesView() {
           ]}
         />
       </div>
-
-      {hasRuleFilters && (
-        <button
-          type="button"
-          onClick={() => {
-            setRuleSearch('');
-            setActionFilter('all');
-            setVerifyFilter('all');
-          }}
-          className="inline-flex items-center gap-1 h-8 px-2.5 rounded-[9px] text-[12px] text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-500/[0.06] transition-colors whitespace-nowrap shrink-0"
-        >
-          <RotateCcw className="w-3 h-3" />
-          <span>重置</span>
-        </button>
-      )}
-    </div>
+    </AegisFilterBottomRow>
   );
 
   const renderRulesBatchBar = (roundedStandalone = false) =>
@@ -850,67 +813,35 @@ export function DetectionRulesView() {
     ) : null;
 
   const renderCustomFilterControls = () => (
-    <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 flex-1 min-w-0">
-      <div className="w-full sm:flex-1 sm:min-w-[220px] sm:max-w-sm">
-        <AegisInput
-          prefixIcon={<Search className="w-3.5 h-3.5" />}
-          placeholder="搜索策略名称、源 IP、目标 IP 或端口..."
-          value={customSearch}
-          onChange={(e) => setCustomSearch(e.target.value)}
-        />
-      </div>
-
-      {/* 分段式策略类型筛选 */}
-      <div
-        role="group"
-        aria-label="按策略类型筛选"
-        className="inline-flex items-center p-0.5 rounded-[11px] bg-white/90 dark:bg-slate-900/55 border border-slate-200/80 dark:border-white/[0.08] overflow-x-auto max-w-full"
-      >
-        {(
-          [
-            { id: 'all', label: '全部类型' },
-            { id: 'ban_src_ip', label: '封禁源IP' },
-            { id: 'isolate_dst_host', label: '隔离受害主机' },
-            { id: 'custom', label: '自定义特征' },
-          ] as const
-        ).map((item) => {
-          const active = customTypeFilter === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setCustomTypeFilter(item.id)}
-              className={`h-8 px-2.5 rounded-[9px] text-[12px] font-medium transition-all whitespace-nowrap shrink-0 ${
-                active
-                  ? 'bg-white dark:bg-slate-700 text-violet-700 dark:text-violet-300 shadow-xs ring-1 ring-violet-500/20 dark:ring-violet-400/30'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-              }`}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {hasCustomFilters && (
-        <button
-          type="button"
-          onClick={() => {
-            setCustomSearch('');
-            setCustomTypeFilter('all');
-          }}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-slate-500 dark:text-slate-400 hover:text-violet-600 dark:hover:text-violet-300 hover:bg-violet-500/[0.06] transition-colors whitespace-nowrap shrink-0"
-        >
-          <RotateCcw className="w-3 h-3" />
-          <span>重置</span>
-        </button>
-      )}
-    </div>
+    <AegisFilterBottomRow
+      countText={
+        hasCustomFilters
+          ? `命中 ${filteredCustomRules.length} / ${customRules.length}`
+          : `共 ${customRules.length} 条`
+      }
+      hasActiveFilters={hasCustomFilters}
+      onReset={() => {
+        setCustomSearch('');
+        setCustomTypeFilter('all');
+      }}
+    >
+      <AegisFilterTabs
+        ariaLabel="按策略类型筛选"
+        value={customTypeFilter}
+        onChange={setCustomTypeFilter}
+        items={[
+          { id: 'all', label: '全部类型' },
+          { id: 'ban_src_ip', label: '封禁源IP' },
+          { id: 'isolate_dst_host', label: '隔离受害主机' },
+          { id: 'custom', label: '自定义特征' },
+        ]}
+      />
+    </AegisFilterBottomRow>
   );
 
   const renderRulesMainBody = (standalone = false) => {
     const surfaceClass = standalone
-      ? 'rounded-[20px] bg-white/90 dark:bg-[#172136]/86 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_12px_32px_-18px_rgba(15,23,42,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_14px_36px_-18px_rgba(0,0,0,0.7)] overflow-hidden'
+      ? `${AEGIS_FILTER_SURFACE} flex flex-col flex-1 min-h-0 overflow-hidden`
       : '';
 
     if (filteredRules.length === 0) {
@@ -1557,7 +1488,7 @@ export function DetectionRulesView() {
 
   const renderCustomMainBody = (standalone = false) => {
     const surfaceClass = standalone
-      ? 'rounded-[20px] bg-white/90 dark:bg-[#172136]/86 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_12px_32px_-18px_rgba(15,23,42,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_14px_36px_-18px_rgba(0,0,0,0.7)] overflow-hidden'
+      ? `${AEGIS_FILTER_SURFACE} flex flex-col flex-1 min-h-0 overflow-hidden`
       : '';
 
     if (filteredCustomRules.length === 0) {
@@ -2156,64 +2087,62 @@ export function DetectionRulesView() {
         </div>
       </section>
 
-      {/* 统一主工作区 */}
-      <div className="min-h-0 flex-1 flex flex-col overflow-hidden rounded-[22px] border border-slate-200/85 dark:border-white/[0.09] bg-white/90 dark:bg-[#172136]/86 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_14px_36px_-18px_rgba(15,23,42,0.12)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_16px_40px_-18px_rgba(0,0,0,0.72)]">
-        <div className="shrink-0 px-3.5 sm:px-4 py-3 border-b border-slate-200/75 dark:border-white/[0.07] bg-gradient-to-b from-slate-50/80 to-transparent dark:from-white/[0.03] dark:to-transparent flex flex-wrap items-center justify-between gap-3">
-          <div
-            role="tablist"
-            aria-label="规则类别切换"
-            className="inline-flex items-center p-1 rounded-[12px] bg-slate-200/65 dark:bg-white/[0.06] border border-slate-200/80 dark:border-white/[0.08]"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'rules'}
-              onClick={() => setActiveTab('rules')}
-              className={`px-3 sm:px-3.5 py-1.5 rounded-[9px] text-[12px] font-semibold transition-all whitespace-nowrap shrink-0 ${
-                activeTab === 'rules'
-                  ? 'bg-white dark:bg-[#1E293B] text-slate-900 dark:text-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/15 dark:ring-violet-400/25'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              威胁检测规则 · <span className="font-mono tabular-nums">{rules.length}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'custom'}
-              onClick={() => setActiveTab('custom')}
-              className={`px-3 sm:px-3.5 py-1.5 rounded-[9px] text-[12px] font-semibold transition-all whitespace-nowrap shrink-0 ${
-                activeTab === 'custom'
-                  ? 'bg-white dark:bg-[#1E293B] text-slate-900 dark:text-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/15 dark:ring-violet-400/25'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              自定义规则 · <span className="font-mono tabular-nums">{customRules.length}</span>
-            </button>
-          </div>
+      {/* 统一主工作区：独立清透磨砂筛选区 + gap-3 + 列表卡片 */}
+      <div className="min-h-0 flex-1 flex flex-col gap-3">
+        <AegisComplexFilterContainer>
+          <AegisFilterTopRow
+            left={
+              <AegisFilterTabs
+                ariaLabel="规则类别切换"
+                value={activeTab}
+                onChange={setActiveTab}
+                items={[
+                  { id: 'rules', label: '威胁检测规则', count: rules.length },
+                  { id: 'custom', label: '自定义规则', count: customRules.length },
+                ]}
+              />
+            }
+            right={
+              <>
+                <AegisInput
+                  prefixIcon={<Search className="w-3.5 h-3.5" />}
+                  placeholder={
+                    activeTab === 'rules'
+                      ? '搜索策略名称、CVE、IP 或端口...'
+                      : '搜索策略名称、源 IP、目标 IP 或端口...'
+                  }
+                  value={activeTab === 'rules' ? ruleSearch : customSearch}
+                  onChange={(e) =>
+                    activeTab === 'rules'
+                      ? setRuleSearch(e.target.value)
+                      : setCustomSearch(e.target.value)
+                  }
+                  onClear={() =>
+                    activeTab === 'rules' ? setRuleSearch('') : setCustomSearch('')
+                  }
+                  containerClassName="w-full sm:w-64 lg:w-72"
+                />
+                {activeTab === 'custom' && (
+                  <AegisButton
+                    variant="primary"
+                    size="table"
+                    leftIcon={<Plus className="w-3.5 h-3.5" />}
+                    onClick={openCreateCustomModal}
+                  >
+                    新增自定义规则
+                  </AegisButton>
+                )}
+                {renderDisplayStyleSwitcher()}
+              </>
+            }
+          />
 
-          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-            {activeTab === 'custom' && (
-              <AegisButton
-                variant="primary"
-                size="table"
-                leftIcon={<Plus className="w-3.5 h-3.5" />}
-                onClick={openCreateCustomModal}
-              >
-                新增自定义规则
-              </AegisButton>
-            )}
-            {renderDisplayStyleSwitcher()}
-          </div>
-        </div>
-
-        <div className="shrink-0 px-3.5 sm:px-4 py-3 border-b border-slate-200/70 dark:border-white/[0.06] bg-slate-50/40 dark:bg-white/[0.015]">
           {activeTab === 'rules' ? renderRulesFilterControls() : renderCustomFilterControls()}
-        </div>
+        </AegisComplexFilterContainer>
 
-        {activeTab === 'rules' && renderRulesBatchBar(false)}
+        {activeTab === 'rules' && renderRulesBatchBar(true)}
 
-        {activeTab === 'rules' ? renderRulesMainBody(false) : renderCustomMainBody(false)}
+        {activeTab === 'rules' ? renderRulesMainBody(true) : renderCustomMainBody(true)}
       </div>
 
       {/* 全局变更日志抽屉（汇聚威胁检测规则 + 自定义规则，含已删除策略追溯） */}

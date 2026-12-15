@@ -20,10 +20,11 @@ import {
   AegisButton,
   AegisDrawer,
   AegisEmptyState,
+  AegisFilterTabs,
   AegisInput,
   AegisModal,
   AegisRadioGroup,
-  AegisTabs,
+  AegisSimpleFilterBar,
   AegisTextarea,
 } from '../../ui';
 
@@ -401,9 +402,19 @@ export function VendorFeedbackPanel({
             })}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-            <AegisTabs
-              variant="segmented"
+          <AegisSimpleFilterBar
+            countText={
+              keyword.trim() || statusFilter !== 'all'
+                ? `命中 ${filteredFeedbacks.length} / ${counts.all}`
+                : `共 ${filteredFeedbacks.length} 条`
+            }
+            hasActiveFilters={Boolean(keyword.trim()) || statusFilter !== 'all'}
+            onReset={() => {
+              setKeyword('');
+              setStatusFilter('all');
+            }}
+          >
+            <AegisFilterTabs
               value={statusFilter}
               onChange={(v) => setStatusFilter(v as StatusFilter)}
               ariaLabel="厂商反馈状态筛选"
@@ -414,15 +425,15 @@ export function VendorFeedbackPanel({
                 { id: 'completed', label: '已完成', count: counts.completed },
               ]}
             />
-            <div className="w-full sm:w-64">
-              <AegisInput
-                prefixIcon={<Search className="w-3.5 h-3.5" />}
-                placeholder="搜索 CVE / 漏洞名 / 反馈人..."
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-              />
-            </div>
-          </div>
+            <AegisInput
+              prefixIcon={<Search className="w-3.5 h-3.5" />}
+              placeholder="搜索 CVE / 漏洞名 / 反馈人..."
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              onClear={() => setKeyword('')}
+              containerClassName="w-full sm:w-64"
+            />
+          </AegisSimpleFilterBar>
 
           <div className="rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.03] px-3.5 py-2.5 text-[12px] text-slate-600 dark:text-slate-300 leading-relaxed shrink-0">
             无 POC / 无关联检测规则时可在此向厂商申请补充特征；厂商补充完成后，在列表中点击「导入并重新关联」即可写入检测规则库。

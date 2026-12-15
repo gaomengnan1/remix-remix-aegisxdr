@@ -9,7 +9,6 @@ import {
   Play,
   Plus,
   RefreshCw,
-  RotateCcw,
   Search,
   Trash2,
   X,
@@ -23,14 +22,18 @@ import {
 } from '../../types/aegis';
 import { RiskUiEdition, useRiskDiscovery } from '../../context/RiskDiscoveryContext';
 import { AegisButton } from '../aegis/AegisButton';
-import { AegisSelect } from '../aegis/AegisSelect';
 import { AegisPagination } from '../aegis/AegisPagination';
 import { AegisEmptyState } from '../aegis/AegisEmptyState';
 import {
   AegisButton as HostAegisButton,
+  AegisComplexFilterContainer,
   AegisEmptyState as HostAegisEmptyState,
+  AegisFilterBottomRow,
+  AegisFilterTabs,
+  AegisFilterTopRow,
   AegisInput as HostAegisInput,
   AegisPagination as HostAegisPagination,
+  AegisSelect as HostAegisSelect,
 } from '../ui';
 import { PageHeader } from '../common/SecurityPrimitives';
 import { useAegisToast } from '../aegis/AegisToast';
@@ -807,9 +810,38 @@ export function ScanTaskWorkspace({
     ];
 
     return (
-      <div className={`relative z-20 shrink-0 ${GLASS_CARD_SURFACE}`}>
-        <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+      <AegisComplexFilterContainer className="relative z-20">
+        <AegisFilterTopRow
+          left={
+            <AegisFilterTabs
+              ariaLabel="按任务类型筛选"
+              value={typeFilter}
+              onChange={(v) => {
+                setTypeFilter(v as 'all' | ScanTabType);
+                setPage(1);
+              }}
+              items={typeTabs.map((tab) => {
+                const Icon =
+                  tab.id === 'all'
+                    ? undefined
+                    : SCAN_CATEGORIES.find((cat) => cat.id === tab.id)?.icon;
+                return {
+                  id: tab.id,
+                  label: tab.label,
+                  count: tab.count,
+                  icon: (
+                    <>
+                      {Icon && <Icon className="w-3.5 h-3.5 shrink-0" />}
+                      {tab.running > 0 && (
+                        <Loader2 className="w-3 h-3 animate-spin text-violet-500 shrink-0" />
+                      )}
+                    </>
+                  ),
+                };
+              })}
+            />
+          }
+          right={
             <HostAegisInput
               value={keyword}
               onChange={(e) => {
@@ -822,107 +854,60 @@ export function ScanTaskWorkspace({
                 setKeyword('');
                 setPage(1);
               }}
-              containerClassName="w-full sm:w-72 md:w-80"
+              containerClassName="w-full sm:w-72"
             />
+          }
+        />
 
-            <AegisSelect
-              value={statusFilter}
-              onChange={(v) => {
-                setStatusFilter(v as 'all' | ScanTaskStatus);
-                setPage(1);
-              }}
-              groupLabel="任务状态"
-              options={[
-                { value: 'all', label: `全部状态 (${statusCounts.all})` },
-                { value: 'running', label: `进行中 (${statusCounts.running})` },
-                { value: 'completed', label: `已完成 (${statusCounts.completed})` },
-                { value: 'failed', label: `失败 (${statusCounts.failed})` },
-                { value: 'idle', label: `未启动 (${statusCounts.idle})` },
-              ]}
-              className="w-[144px]"
-            />
+        <AegisFilterBottomRow
+          countText={
+            hasActiveFilter
+              ? `命中 ${filteredTasks.length} / ${scanTasks.length}`
+              : `共 ${scanTasks.length} 条任务`
+          }
+          hasActiveFilters={hasActiveFilter}
+          activeCount={activeFilterCount}
+          onReset={resetFilters}
+          rightExtra={
+            <span className="hidden xl:inline-block text-xs text-slate-400 dark:text-slate-500 whitespace-nowrap">
+              点击任务名称查看执行时间线、目标端口与扫描结果
+            </span>
+          }
+        >
+          <HostAegisSelect
+            value={statusFilter}
+            active={statusFilter !== 'all'}
+            onChange={(v) => {
+              setStatusFilter(v as 'all' | ScanTaskStatus);
+              setPage(1);
+            }}
+            options={[
+              { value: 'all', label: `全部状态 (${statusCounts.all})` },
+              { value: 'running', label: `进行中 (${statusCounts.running})` },
+              { value: 'completed', label: `已完成 (${statusCounts.completed})` },
+              { value: 'failed', label: `失败 (${statusCounts.failed})` },
+              { value: 'idle', label: `未启动 (${statusCounts.idle})` },
+            ]}
+            className="w-[144px] shrink-0"
+          />
 
-            <AegisSelect
-              value={modeFilter}
-              onChange={(v) => {
-                setModeFilter(v);
-                setPage(1);
-              }}
-              groupLabel="扫描模式"
-              options={[
-                { value: 'all', label: '全部模式' },
-                { value: 'manual', label: '手动' },
-                { value: 'periodic', label: '周期' },
-                { value: 'scheduled', label: '定时' },
-              ]}
-              className="w-[116px]"
-            />
-
-            {hasActiveFilter && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="h-8 px-2.5 rounded-xl text-xs font-medium inline-flex items-center gap-1 text-slate-500 hover:text-violet-700 dark:text-slate-400 dark:hover:text-violet-300 hover:bg-violet-500/[0.08] transition-colors whitespace-nowrap shrink-0 tabular-nums cursor-pointer"
-              >
-                <RotateCcw className="w-3 h-3 shrink-0" />
-                <span>{activeFilterCount > 1 ? `重置 (${activeFilterCount})` : '重置'}</span>
-              </button>
-            )}
-          </div>
-
-          <span className="hidden xl:inline-block text-[12px] text-slate-400 dark:text-slate-500 shrink-0">
-            点击任务名称查看执行时间线、目标端口与扫描结果
-          </span>
-        </div>
-
-        <div className="px-4 pb-3 flex flex-wrap items-center justify-between gap-3">
-          <div
-            role="group"
-            aria-label="按任务类型筛选"
-            className="inline-flex flex-wrap items-center gap-1 p-0.5 rounded-[10px] bg-slate-100/90 dark:bg-slate-900/75 border border-slate-200/80 dark:border-white/[0.08]"
-          >
-            {typeTabs.map((tab) => {
-              const active = typeFilter === tab.id;
-              const Icon = tab.id === 'all' ? undefined : SCAN_CATEGORIES.find((cat) => cat.id === tab.id)?.icon;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    setTypeFilter(tab.id);
-                    setPage(1);
-                  }}
-                  className={`h-7 px-2.5 rounded-[8px] inline-flex items-center gap-1.5 text-[12px] transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 ${
-                    active
-                      ? 'bg-white dark:bg-[#1E293B] text-violet-700 dark:text-violet-300 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/25 dark:ring-violet-400/35'
-                      : 'text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-slate-100'
-                  }`}
-                >
-                  {Icon && <Icon className="w-3.5 h-3.5 shrink-0" />}
-                  {tab.running > 0 && (
-                    <Loader2 className="w-3 h-3 animate-spin text-violet-500 shrink-0" />
-                  )}
-                  <span>{tab.label}</span>
-                  <span
-                    className={`font-mono text-[11px] tabular-nums ${
-                      active ? 'text-violet-600/80 dark:text-violet-300/80' : 'text-slate-400 dark:text-slate-500'
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <span className="text-[12px] text-slate-400 dark:text-slate-500 tabular-nums whitespace-nowrap">
-            {hasActiveFilter
-              ? `已筛选 ${filteredTasks.length} / ${scanTasks.length} 条任务`
-              : `共 ${scanTasks.length} 条任务`}
-          </span>
-        </div>
-      </div>
+          <HostAegisSelect
+            value={modeFilter}
+            active={modeFilter !== 'all'}
+            onChange={(v) => {
+              setModeFilter(v);
+              setPage(1);
+            }}
+            options={[
+              { value: 'all', label: '全部模式' },
+              { value: 'manual', label: '手动' },
+              { value: 'periodic', label: '周期' },
+              { value: 'scheduled', label: '定时' },
+            ]}
+            className="w-[116px] shrink-0"
+          />
+        </AegisFilterBottomRow>
+      </AegisComplexFilterContainer>
     );
   };
 
@@ -937,120 +922,97 @@ export function ScanTaskWorkspace({
     ];
 
     return (
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-[228px]">
-            <Search className="w-3.5 h-3.5 text-[var(--c-text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={keyword}
-              onChange={(e) => {
-                setKeyword(e.target.value);
+      <AegisComplexFilterContainer>
+        <AegisFilterTopRow
+          left={
+            <AegisFilterTabs
+              ariaLabel="按子任务状态筛选"
+              value={statusFilter}
+              onChange={(v) => {
+                setStatusFilter(v as 'all' | ScanTaskStatus);
                 setPage(1);
               }}
-              placeholder="搜索任务名称、扫描目标..."
-              className="w-full h-8 pl-8 pr-7 rounded-[var(--r-md)] border border-[var(--c-border)] hover:border-[var(--c-border-strong)] bg-[var(--c-bg-input)] text-[12px] text-[var(--c-text)] placeholder:text-[var(--c-text-muted)] transition-colors duration-150 focus:outline-none focus:border-[var(--c-primary)]"
+              items={statusSegments}
             />
-            {keyword && (
-              <button
-                type="button"
-                aria-label="清空搜索"
-                onClick={() => {
+          }
+          right={
+            <>
+              <HostAegisInput
+                value={keyword}
+                onChange={(e) => {
+                  setKeyword(e.target.value);
+                  setPage(1);
+                }}
+                onClear={() => {
                   setKeyword('');
                   setPage(1);
                 }}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--c-text-muted)] hover:text-[var(--c-text)] cursor-pointer"
+                placeholder="搜索任务名称、扫描目标..."
+                prefixIcon={<Search className="w-3.5 h-3.5" />}
+                containerClassName="w-[228px]"
+              />
+              <AegisButton
+                variant="outline"
+                size="sm"
+                loading={syncing}
+                leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
+                onClick={handleSync}
               >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+                刷新
+              </AegisButton>
+              <AegisButton
+                variant="primary"
+                size="sm"
+                leftIcon={<Plus className="w-3.5 h-3.5" />}
+                onClick={openCreate}
+              >
+                新建扫描任务
+              </AegisButton>
+            </>
+          }
+        />
 
-          <div
-            role="group"
-            aria-label="按子任务状态筛选"
-            className="inline-flex items-center p-0.5 rounded-[var(--r-md)] border border-[var(--c-border)] bg-[var(--c-bg-hover)]/60"
-          >
-            {statusSegments.map((seg) => {
-              const active = statusFilter === seg.id;
-              return (
-                <button
-                  key={seg.id}
-                  type="button"
-                  onClick={() => {
-                    setStatusFilter(seg.id);
-                    setPage(1);
-                  }}
-                  className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-[6px] text-[12px] transition-colors whitespace-nowrap cursor-pointer ${
-                    active
-                      ? 'bg-[var(--c-bg-card)] text-[var(--c-text)] font-medium shadow-[var(--shadow-sm)]'
-                      : 'text-[var(--c-text-muted)] hover:text-[var(--c-text)]'
-                  }`}
-                >
-                  <span>{seg.label}</span>
-                  <span className="font-mono text-[11px] tabular-nums opacity-75">{seg.count}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <AegisSelect
+        <AegisFilterBottomRow
+          countText={
+            hasActiveFilter
+              ? `命中 ${filteredTasks.length} / ${scanTasks.length}`
+              : `共 ${scanTasks.length} 条任务`
+          }
+          hasActiveFilters={hasActiveFilter}
+          activeCount={activeFilterCount}
+          onReset={resetFilters}
+        >
+          <HostAegisSelect
             value={typeFilter}
+            active={typeFilter !== 'all'}
             onChange={(v) => {
               setTypeFilter(v as 'all' | ScanTabType);
               setPage(1);
             }}
-            groupLabel="任务类型"
             options={[
               { value: 'all', label: '全部类型' },
               ...SCAN_CATEGORIES.map((c) => ({ value: c.id, label: c.label })),
             ]}
-            className="w-[148px]"
+            className="w-[148px] shrink-0"
           />
 
-          <AegisSelect
+          <HostAegisSelect
             value={modeFilter}
+            active={modeFilter !== 'all'}
             onChange={(v) => {
               setModeFilter(v);
               setPage(1);
             }}
-            groupLabel="扫描模式"
             options={[
               { value: 'all', label: '全部模式' },
               { value: 'manual', label: '手动' },
               { value: 'periodic', label: '周期' },
               { value: 'scheduled', label: '定时' },
             ]}
-            className="w-[108px]"
+            className="w-[116px] shrink-0"
           />
-
-          {hasActiveFilter && (
-            <AegisButton variant="ghost" size="sm" onClick={resetFilters}>
-              重置
-            </AegisButton>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <AegisButton
-            variant="outline"
-            size="sm"
-            loading={syncing}
-            leftIcon={<RefreshCw className="w-3.5 h-3.5" />}
-            onClick={handleSync}
-          >
-            刷新
-          </AegisButton>
-          <AegisButton
-            variant="primary"
-            size="sm"
-            leftIcon={<Plus className="w-3.5 h-3.5" />}
-            onClick={openCreate}
-          >
-            新建扫描任务
-          </AegisButton>
-        </div>
-      </div>
+        </AegisFilterBottomRow>
+      </AegisComplexFilterContainer>
     );
   };
 

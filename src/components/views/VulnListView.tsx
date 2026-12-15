@@ -19,9 +19,13 @@ import {
 import { PageHeader, VulnLevel } from '../common/SecurityPrimitives';
 import {
   AegisButton,
+  AegisComplexFilterContainer,
   AegisDateTimeField,
   AegisDrawer,
   AegisEmptyState,
+  AegisFilterBottomRow,
+  AegisFilterTabs,
+  AegisFilterTopRow,
   AegisInput,
   AegisModal,
   AegisPagination,
@@ -821,10 +825,26 @@ export function VulnListView() {
         </div>
       </section>
 
-      {/* 筛选工具栏 */}
-      <div className="shrink-0 rounded-2xl backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] bg-white/85 dark:bg-[#161F33]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] overflow-hidden">
-        <div className="px-4 py-2.5 flex flex-wrap items-center gap-2.5">
-          <div className="w-[200px] max-w-full">
+      {/* 统一双排清透磨砂筛选区 */}
+      <AegisComplexFilterContainer>
+        <AegisFilterTopRow
+          left={
+            <AegisFilterTabs
+              ariaLabel="按修复状态筛选漏洞"
+              value={statusFilter}
+              onChange={(v) => {
+                setStatusFilter(v as StatusFilter);
+                setPage(1);
+              }}
+              items={[
+                { id: 'all', label: '全部状态', count: kpiStats.total },
+                { id: 'unfixed', label: '未修复', count: kpiStats.unfixed },
+                { id: 'fixed', label: '已修复', count: kpiStats.fixed },
+                { id: 'ignored', label: '忽略', count: kpiStats.ignored },
+              ]}
+            />
+          }
+          right={
             <AegisInput
               prefixIcon={<Search className="w-3.5 h-3.5" />}
               placeholder="漏洞名称 / 编号"
@@ -837,39 +857,32 @@ export function VulnListView() {
                 setNameQuery('');
                 setPage(1);
               }}
+              containerClassName="w-full sm:w-64"
             />
-          </div>
-          <div className="w-[140px] max-w-full">
-            <AegisInput
-              placeholder="资产 IP"
-              value={ipQuery}
-              onChange={(e) => {
-                setIpQuery(e.target.value);
-                setPage(1);
-              }}
-              onClear={() => {
-                setIpQuery('');
-                setPage(1);
-              }}
-            />
-          </div>
-          <div className="w-[96px] max-w-full">
-            <AegisInput
-              placeholder="端口"
-              value={portQuery}
-              onChange={(e) => {
-                setPortQuery(e.target.value);
-                setPage(1);
-              }}
-              onClear={() => {
-                setPortQuery('');
-                setPage(1);
-              }}
-            />
-          </div>
-          <div className="w-[120px] max-w-full">
+          }
+        />
+
+        <AegisFilterBottomRow
+          rightExtra={
+            selectedIds.length > 0 ? (
+              <span className="font-mono text-xs tabular-nums text-violet-600 dark:text-violet-300 font-medium whitespace-nowrap">
+                已选 {selectedIds.length}
+              </span>
+            ) : undefined
+          }
+          countText={
+            activeFilterCount > 0
+              ? `命中 ${rows.length} / ${kpiStats.total}`
+              : `共 ${kpiStats.total} 条`
+          }
+          hasActiveFilters={activeFilterCount > 0}
+          activeCount={activeFilterCount}
+          onReset={resetFilters}
+        >
+          <div className="w-[120px] max-w-full shrink-0">
             <AegisSelect
               variant="standard"
+              active={levelFilter !== 'all'}
               value={levelFilter}
               onChange={(v) => {
                 setLevelFilter(v as LevelFilter);
@@ -878,41 +891,34 @@ export function VulnListView() {
               options={LEVEL_FILTER_OPTIONS}
             />
           </div>
-          <div className="w-[120px] max-w-full">
-            <AegisSelect
-              variant="standard"
-              value={statusFilter}
-              onChange={(v) => {
-                setStatusFilter(v as StatusFilter);
-                setPage(1);
-              }}
-              options={[
-                { value: 'all', label: '全部状态' },
-                { value: 'unfixed', label: '未修复' },
-                { value: 'fixed', label: '已修复' },
-                { value: 'ignored', label: '忽略' },
-              ]}
-            />
-          </div>
-          {selectedIds.length > 0 || activeFilterCount > 0 ? (
-            <div className="flex items-center gap-2.5 ml-auto text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              {selectedIds.length > 0 ? <span>已选 {selectedIds.length}</span> : null}
-              {activeFilterCount > 0 ? (
-                <>
-                  <span>命中 {rows.length}/{kpiStats.total}</span>
-                  <button
-                    type="button"
-                    onClick={resetFilters}
-                    className="font-sans text-[12px] font-medium text-violet-600 dark:text-violet-300 hover:underline cursor-pointer"
-                  >
-                    重置
-                  </button>
-                </>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-      </div>
+          <AegisInput
+            placeholder="资产 IP"
+            value={ipQuery}
+            onChange={(e) => {
+              setIpQuery(e.target.value);
+              setPage(1);
+            }}
+            onClear={() => {
+              setIpQuery('');
+              setPage(1);
+            }}
+            containerClassName="w-[140px] max-w-full"
+          />
+          <AegisInput
+            placeholder="端口"
+            value={portQuery}
+            onChange={(e) => {
+              setPortQuery(e.target.value);
+              setPage(1);
+            }}
+            onClear={() => {
+              setPortQuery('');
+              setPage(1);
+            }}
+            containerClassName="w-[96px] max-w-full"
+          />
+        </AegisFilterBottomRow>
+      </AegisComplexFilterContainer>
 
       {/* 列表 */}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-3">

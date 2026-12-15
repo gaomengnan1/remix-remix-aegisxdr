@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   Copy,
   Eye,
-  RotateCcw,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -26,7 +25,12 @@ import {
 import { PrimaryMenuId, SecondaryMenuId } from '../../../types/navigation';
 import {
   AegisButton,
+  AegisComplexFilterContainer,
   AegisEmptyState,
+  AegisFilterBottomRow,
+  AegisFilterFacetToggle,
+  AegisFilterTabs,
+  AegisFilterTopRow,
   AegisInput,
   AegisModal,
   AegisPagination,
@@ -891,19 +895,68 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
         </div>
       </section>
 
-      {/* 主工作区：筛选与列表 */}
+      {/* 主工作区：统一双排清透磨砂筛选区与列表 */}
       <div className="flex min-h-0 flex-1 flex-col gap-3">
-        <div className="shrink-0 rounded-2xl bg-white/86 dark:bg-[#172136]/80 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_8px_24px_-16px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_28px_-16px_rgba(0,0,0,0.55)] px-3 py-2.5 space-y-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex-1 min-w-[220px]">
-              <AegisInput
-                prefixIcon={<Search className="w-3.5 h-3.5" />}
-                placeholder="搜索告警名称、CVE、攻击源 IP、受害目的或主机名..."
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
+        <AegisComplexFilterContainer>
+          <AegisFilterTopRow
+            left={
+              <AegisFilterTabs
+                prefixLabel="分类："
+                ariaLabel="按告警分类筛选"
+                value={typeFilter}
+                onChange={(v) => setTypeFilter(v as 'all' | 'exploit' | 'scan')}
+                items={[
+                  { id: 'all', label: '全部告警', count: unifiedRows.length },
+                  { id: 'exploit', label: '漏洞利用', count: facetCounts.exploit },
+                  { id: 'scan', label: '扫描探测', count: facetCounts.scan },
+                ]}
               />
-            </div>
+            }
+            right={
+              <>
+                <AegisInput
+                  prefixIcon={<Search className="w-3.5 h-3.5" />}
+                  placeholder="搜索告警名称、CVE、攻击源 IP、受害目的或主机名..."
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                  onClear={() => setKeyword('')}
+                  containerClassName="w-full sm:w-72 lg:w-80"
+                />
 
+                {typeFilter !== 'exploit' && (
+                  <button
+                    type="button"
+                    onClick={() => setWhitelistDrawerOpen(true)}
+                    className="inline-flex items-center gap-1.5 h-[31px] px-3 rounded-xl border border-emerald-300/80 dark:border-emerald-500/35 bg-emerald-50/75 dark:bg-emerald-500/[0.10] hover:bg-emerald-50 dark:hover:bg-emerald-500/[0.18] text-xs font-medium text-emerald-700 dark:text-emerald-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span>防扫描白名单</span>
+                    <span className="font-mono tabular-nums text-[11px] opacity-85">
+                      {whitelist.length}
+                    </span>
+                  </button>
+                )}
+              </>
+            }
+          />
+
+          <AegisFilterBottomRow
+            countText={
+              hasActiveFilter
+                ? `命中 ${filteredRows.length} / ${
+                    statusFilter === 'all'
+                      ? unifiedRows.length
+                      : statusFilter === 'pending'
+                        ? facetCounts.pending
+                        : statusFilter === 'done'
+                          ? facetCounts.done
+                          : facetCounts.ignored
+                  }`
+                : `共 ${filteredRows.length} 条`
+            }
+            hasActiveFilters={hasActiveFilter}
+            onReset={resetFilters}
+          >
             <div className="w-32 shrink-0">
               <AegisSelect
                 variant="standard"
@@ -932,123 +985,19 @@ export function UnifiedThreatAlertsView({ onNavigate }: UnifiedThreatAlertsViewP
               />
             </div>
 
-            {typeFilter !== 'exploit' && (
-              <button
-                type="button"
-                onClick={() => setWhitelistDrawerOpen(true)}
-                className="inline-flex items-center gap-1.5 h-[31px] px-3 rounded-xl border border-emerald-300/80 dark:border-emerald-500/35 bg-emerald-50/75 dark:bg-emerald-500/[0.10] hover:bg-emerald-50 dark:hover:bg-emerald-500/[0.18] text-xs font-medium text-emerald-700 dark:text-emerald-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>防扫描白名单</span>
-                <span className="font-mono tabular-nums text-[11px] opacity-85">
-                  {whitelist.length}
-                </span>
-              </button>
-            )}
-          </div>
+            <span
+              aria-hidden="true"
+              className="hidden sm:inline-block w-px h-4 bg-slate-200/80 dark:bg-white/[0.1] mx-0.5"
+            />
 
-          <div className="pt-2.5 border-t border-slate-200/70 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 whitespace-nowrap mr-0.5">
-                告警分类
-              </span>
-              {(
-                [
-                  { id: 'exploit' as const, label: '漏洞利用', count: facetCounts.exploit },
-                  { id: 'scan' as const, label: '扫描探测', count: facetCounts.scan },
-                ] as const
-              ).map((facet) => {
-                const active = typeFilter === facet.id;
-                return (
-                  <button
-                    key={facet.id}
-                    type="button"
-                    role="checkbox"
-                    aria-checked={active}
-                    onClick={() => setTypeFilter((prev) => (prev === facet.id ? 'all' : facet.id))}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      active
-                        ? 'bg-violet-50/90 dark:bg-violet-500/15 border-violet-300 dark:border-violet-500/40 text-violet-800 dark:text-violet-200 font-medium'
-                        : 'bg-slate-50/70 dark:bg-white/[0.03] border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/[0.16]'
-                    }`}
-                  >
-                    <span
-                      className={`w-3.5 h-3.5 rounded-[4px] border flex items-center justify-center shrink-0 transition-colors ${
-                        active
-                          ? 'bg-violet-600 border-violet-600 text-white'
-                          : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800'
-                      }`}
-                    >
-                      {active && <Check className="w-2.5 h-2.5 stroke-[2.5]" />}
-                    </span>
-                    <span>{facet.label}</span>
-                    <span
-                      className={`font-mono text-[11px] tabular-nums ${
-                        active ? 'text-violet-600 dark:text-violet-300' : 'text-slate-400 dark:text-slate-500'
-                      }`}
-                    >
-                      {facet.count}
-                    </span>
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                role="checkbox"
-                aria-checked={onlyConvergeable}
-                onClick={() => setOnlyConvergeable((prev) => !prev)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  onlyConvergeable
-                    ? 'bg-violet-50/90 dark:bg-violet-500/15 border-violet-300 dark:border-violet-500/40 text-violet-800 dark:text-violet-200 font-medium'
-                    : 'bg-slate-50/70 dark:bg-white/[0.03] border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/[0.16]'
-                }`}
-              >
-                <span
-                  className={`w-3.5 h-3.5 rounded-[4px] border flex items-center justify-center shrink-0 transition-colors ${
-                    onlyConvergeable
-                      ? 'bg-violet-600 border-violet-600 text-white'
-                      : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800'
-                  }`}
-                >
-                  {onlyConvergeable && <Check className="w-2.5 h-2.5 stroke-[2.5]" />}
-                </span>
-                <span>可 Agent 收敛</span>
-                <span
-                  className={`font-mono text-[11px] tabular-nums ${
-                    onlyConvergeable ? 'text-violet-600 dark:text-violet-300' : 'text-slate-400 dark:text-slate-500'
-                  }`}
-                >
-                  {facetCounts.agentCapable}
-                </span>
-              </button>
-            </div>
-            <div className="flex items-center gap-2 text-[11px] shrink-0">
-              <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                {hasActiveFilter
-                  ? `命中 ${filteredRows.length}/${
-                      statusFilter === 'all'
-                        ? unifiedRows.length
-                        : statusFilter === 'pending'
-                        ? facetCounts.pending
-                        : statusFilter === 'done'
-                        ? facetCounts.done
-                        : facetCounts.ignored
-                    }`
-                  : `共 ${filteredRows.length} 条`}
-              </span>
-              {hasActiveFilter && (
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className="inline-flex items-center gap-1 font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap cursor-pointer"
-                >
-                  <RotateCcw className="w-3 h-3 shrink-0" />
-                  <span>重置</span>
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
+            <AegisFilterFacetToggle
+              label="可 Agent 收敛"
+              count={facetCounts.agentCapable}
+              active={onlyConvergeable}
+              onToggle={() => setOnlyConvergeable((prev) => !prev)}
+            />
+          </AegisFilterBottomRow>
+        </AegisComplexFilterContainer>
 
         {/* 磨砂表格 + 极光胶囊分页 */}
         {filteredRows.length === 0 ? (

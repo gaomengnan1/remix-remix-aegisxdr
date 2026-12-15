@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   Cpu,
   FlaskConical,
-  RotateCcw,
   Search,
   SlidersHorizontal,
   Upload,
@@ -17,6 +16,7 @@ import {
   AegisModal,
   AegisPagination,
   AegisSelect,
+  AegisSimpleFilterBar,
   AegisSwitch,
   AegisTable,
   AegisTableColumn,
@@ -427,71 +427,65 @@ export function ModelManagementView() {
         }
       />
 
-      {/* 磨砂过滤工具栏（无顶部概览卡片） */}
-      <div className="shrink-0 rounded-2xl bg-white/86 dark:bg-[#172136]/80 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_8px_24px_-16px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_28px_-16px_rgba(0,0,0,0.55)] p-3 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
-          <div className="flex-1 min-w-[220px] max-w-sm">
-            <AegisInput
-              prefixIcon={<Search className="w-3.5 h-3.5" />}
-              value={keyword}
-              onChange={(e) => {
-                setKeyword(e.target.value);
-                setPage(1);
-              }}
-              placeholder="搜索模型名称、能力域或版本..."
-            />
-          </div>
+      {/* 统一单排清透磨砂过滤条 */}
+      <AegisSimpleFilterBar
+        countText={
+          hasFilters
+            ? `命中 ${filteredModels.length} / ${models.length}`
+            : `共 ${models.length} 个模型`
+        }
+        hasActiveFilters={hasFilters}
+        onReset={resetFilters}
+      >
+        <AegisInput
+          prefixIcon={<Search className="w-3.5 h-3.5" />}
+          value={keyword}
+          onChange={(e) => {
+            setKeyword(e.target.value);
+            setPage(1);
+          }}
+          onClear={() => {
+            setKeyword('');
+            setPage(1);
+          }}
+          placeholder="搜索模型名称、能力域或版本..."
+          containerClassName="w-full sm:w-72"
+        />
 
-          <div className="w-32 shrink-0">
-            <AegisSelect
-              variant="standard"
-              active={statusFilter !== 'all'}
-              value={statusFilter}
-              onChange={(v) => {
-                setStatusFilter(v as 'all' | 'enabled' | 'disabled');
-                setPage(1);
-              }}
-              options={[
-                { value: 'all', label: '状态：全部' },
-                { value: 'enabled', label: '仅运行中' },
-                { value: 'disabled', label: '已停用' },
-              ]}
-            />
-          </div>
-
-          <div className="w-40 shrink-0">
-            <AegisSelect
-              variant="standard"
-              active={modeFilter !== 'all'}
-              value={modeFilter}
-              onChange={(v) => {
-                setModeFilter(v as 'all' | DetectionModelRecord['runtimeMode']);
-                setPage(1);
-              }}
-              options={[
-                { value: 'all', label: '模式：全部' },
-                { value: '本地推理引擎', label: '本地推理引擎' },
-                { value: '私有化大模型服务', label: '私有化大模型服务' },
-              ]}
-            />
-          </div>
-
-          {hasFilters && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="inline-flex items-center gap-1 h-[31px] px-2.5 text-[12px] font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap cursor-pointer"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>重置</span>
-            </button>
-          )}
+        <div className="w-32 shrink-0">
+          <AegisSelect
+            variant="standard"
+            active={statusFilter !== 'all'}
+            value={statusFilter}
+            onChange={(v) => {
+              setStatusFilter(v as 'all' | 'enabled' | 'disabled');
+              setPage(1);
+            }}
+            options={[
+              { value: 'all', label: '状态：全部' },
+              { value: 'enabled', label: '仅运行中' },
+              { value: 'disabled', label: '已停用' },
+            ]}
+          />
         </div>
 
-        <span className="font-mono text-[12px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
-          {hasFilters ? `命中 ${filteredModels.length} / ${models.length}` : `共 ${models.length} 个模型`}
-        </span>
-      </div>
+        <div className="w-40 shrink-0">
+          <AegisSelect
+            variant="standard"
+            active={modeFilter !== 'all'}
+            value={modeFilter}
+            onChange={(v) => {
+              setModeFilter(v as 'all' | DetectionModelRecord['runtimeMode']);
+              setPage(1);
+            }}
+            options={[
+              { value: 'all', label: '模式：全部' },
+              { value: '本地推理引擎', label: '本地推理引擎' },
+              { value: '私有化大模型服务', label: '私有化大模型服务' },
+            ]}
+          />
+        </div>
+      </AegisSimpleFilterBar>
 
       {/* 模型清单表 + 胶囊分页 */}
       <div className="flex-1 min-h-0 flex flex-col gap-3">

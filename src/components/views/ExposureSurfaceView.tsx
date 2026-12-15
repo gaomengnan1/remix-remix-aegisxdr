@@ -53,8 +53,13 @@ import { PageHeader, VULN_LEVEL_META, VulnLevel, VulnLevelText } from '../common
 import {
   AegisButton,
   AegisCheckbox,
+  AegisComplexFilterContainer,
   AegisDrawer,
   AegisEmptyState,
+  AegisFilterBottomRow,
+  AegisFilterFacetToggle,
+  AegisFilterTabs,
+  AegisFilterTopRow,
   AegisInput,
   AegisModal,
   AegisPagination,
@@ -2021,22 +2026,60 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
 
       {/* 2. 统一风险研判与闭环主工作区（筛选 + 可展开研判列表 + 分页） */}
       <div className="flex min-h-0 flex-1 flex-col gap-3">
-        {/* 结构化过滤工具栏：第一行精准检索与维度下拉，第二行多选复选排查与未闭环快筛 */}
-        <div className="shrink-0 rounded-2xl bg-white/82 dark:bg-[#172136]/75 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] p-3 space-y-2.5">
-          {/* 第一行：搜索 + 漏洞等级 / 闭环状态 / 来源 / 时间 */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex-1 min-w-[220px]">
+        {/* 结构化双排清透磨砂过滤区：第一排闭环状态快筛 + 主搜索，第二排维度下拉 + 两高一弱多选排查 + 计数与重置 */}
+        <AegisComplexFilterContainer>
+          <AegisFilterTopRow
+            left={
+              <AegisFilterTabs
+                ariaLabel="按闭环状态筛选"
+                value={remediationFilter}
+                onChange={(v) => setRemediationFilter(v as 'all' | RemediationStatus)}
+                items={[
+                  { id: 'all', label: '全部状态' },
+                  { id: 'pending', label: '待处置', count: pendingCount },
+                  { id: 'vuln-ticket', label: '已转工单' },
+                  { id: 'monitor-dispatched', label: '监控中' },
+                  { id: 'block-enforced', label: '已阻断' },
+                  { id: 'pentest-verified', label: '已验证' },
+                ]}
+              />
+            }
+            right={
               <AegisInput
                 prefixIcon={<Search className="w-3.5 h-3.5" />}
                 placeholder="搜索公网 / 内网 IP、端口、资产名、CVE 或组件..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                onClear={() => setSearchQuery('')}
+                containerClassName="w-full sm:w-72 lg:w-80"
               />
-            </div>
+            }
+          />
 
+          <AegisFilterBottomRow
+            countText={
+              hasActiveFilter
+                ? `命中 ${filteredAssets.length} / ${assets.length}`
+                : `共 ${assets.length} 条`
+            }
+            hasActiveFilters={hasActiveFilter}
+            onReset={resetFilters}
+            rightExtra={
+              <AegisFilterFacetToggle
+                label="仅看待处置"
+                count={pendingCount}
+                active={remediationFilter === 'pending'}
+                tone="amber"
+                onToggle={() =>
+                  setRemediationFilter((prev) => (prev === 'pending' ? 'all' : 'pending'))
+                }
+              />
+            }
+          >
             <div className="w-36 shrink-0">
               <AegisSelect
                 variant="standard"
+                active={severityFilter !== 'all'}
                 value={severityFilter}
                 onChange={(v) => setSeverityFilter(v as SeverityFilterValue)}
                 options={[
@@ -2051,25 +2094,10 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
               />
             </div>
 
-            <div className="w-32 shrink-0">
-              <AegisSelect
-                variant="standard"
-                value={remediationFilter}
-                onChange={(v) => setRemediationFilter(v as 'all' | RemediationStatus)}
-                options={[
-                  { value: 'all', label: '全部闭环状态' },
-                  { value: 'pending', label: '待处置' },
-                  { value: 'vuln-ticket', label: '已转工单' },
-                  { value: 'monitor-dispatched', label: '监控中' },
-                  { value: 'block-enforced', label: '已阻断' },
-                  { value: 'pentest-verified', label: '已验证' },
-                ]}
-              />
-            </div>
-
             <div className="w-28 shrink-0">
               <AegisSelect
                 variant="standard"
+                active={sourceFilter !== 'all'}
                 value={sourceFilter}
                 onChange={(v) => setSourceFilter(v as 'all' | DiscoverySource)}
                 options={[
@@ -2085,6 +2113,7 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
             <div className="w-28 shrink-0">
               <AegisSelect
                 variant="standard"
+                active={timeFilter !== 'all'}
                 value={timeFilter}
                 onChange={(v) => setTimeFilter(v as 'all' | '24h' | '7d' | '30d')}
                 options={[
@@ -2095,136 +2124,47 @@ export function ExposureSurfaceView({ onOpenIncident }: { onOpenIncident?: () =>
                 ]}
               />
             </div>
-          </div>
 
-          {/* 第二行：显式复选框式两高一弱排查 + 未闭环快筛 + 静默计数 */}
-          <div className="pt-2.5 border-t border-slate-200/70 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 whitespace-nowrap mr-0.5">
-                两高一弱排查
-              </span>
+            <span
+              aria-hidden="true"
+              className="hidden sm:inline-block w-px h-4 bg-slate-200/80 dark:bg-white/[0.1] mx-0.5"
+            />
 
-              {[
-                {
-                  id: 'high-port',
-                  label: '高危端口',
-                  count: facetCounts.highRiskPort,
-                  active: onlyHighRiskPort,
-                  toggle: () => setOnlyHighRiskPort((v) => !v),
-                },
-                {
-                  id: 'key-vuln',
-                  label: '关键漏洞',
-                  count: facetCounts.keyVuln,
-                  active: onlyKeyVuln,
-                  toggle: () => setOnlyKeyVuln((v) => !v),
-                },
-                {
-                  id: 'weak-pwd',
-                  label: '弱口令',
-                  count: facetCounts.weakPassword,
-                  active: onlyWeakPassword,
-                  toggle: () => setOnlyWeakPassword((v) => !v),
-                },
-              ].map((facet) => (
-                <button
-                  key={facet.id}
-                  type="button"
-                  role="checkbox"
-                  aria-checked={facet.active}
-                  onClick={facet.toggle}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs transition-colors whitespace-nowrap shrink-0 ${
-                    facet.active
-                      ? 'bg-violet-50/90 dark:bg-violet-500/15 border-violet-300 dark:border-violet-500/40 text-violet-800 dark:text-violet-200 font-medium'
-                      : 'bg-slate-50/70 dark:bg-white/[0.03] border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/[0.16]'
-                  }`}
-                >
-                  <span
-                    className={`w-3.5 h-3.5 rounded-[4px] border flex items-center justify-center shrink-0 transition-colors ${
-                      facet.active
-                        ? 'bg-violet-600 border-violet-600 text-white'
-                        : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800'
-                    }`}
-                  >
-                    {facet.active && <Check className="w-2.5 h-2.5 stroke-[2.5]" />}
-                  </span>
-                  <span>{facet.label}</span>
-                  <span
-                    className={`font-mono text-[11px] tabular-nums ${
-                      facet.active
-                        ? 'text-violet-600 dark:text-violet-300'
-                        : 'text-slate-400 dark:text-slate-500'
-                    }`}
-                  >
-                    {facet.count}
-                  </span>
-                </button>
-              ))}
+            <span className="text-xs text-slate-400 dark:text-slate-500 whitespace-nowrap">
+              两高一弱：
+            </span>
 
-              {activeRiskFacetCount >= 2 && (
-                <button
-                  type="button"
-                  onClick={() => setRiskMatchMode((m) => (m === 'any' ? 'all' : 'any'))}
-                  title="切换多项排查条件的交/并集匹配逻辑"
-                  className="px-2 py-1 rounded-lg border border-dashed border-violet-300 dark:border-violet-500/40 text-[11px] font-medium text-violet-700 dark:text-violet-300 hover:bg-violet-50/70 dark:hover:bg-violet-500/10 transition-colors whitespace-nowrap shrink-0"
-                >
-                  {riskMatchMode === 'any' ? '逻辑：满足任一' : '逻辑：同时满足'}
-                </button>
-              )}
-            </div>
+            <AegisFilterFacetToggle
+              label="高危端口"
+              count={facetCounts.highRiskPort}
+              active={onlyHighRiskPort}
+              onToggle={() => setOnlyHighRiskPort((v) => !v)}
+            />
+            <AegisFilterFacetToggle
+              label="关键漏洞"
+              count={facetCounts.keyVuln}
+              active={onlyKeyVuln}
+              onToggle={() => setOnlyKeyVuln((v) => !v)}
+            />
+            <AegisFilterFacetToggle
+              label="弱口令"
+              count={facetCounts.weakPassword}
+              active={onlyWeakPassword}
+              onToggle={() => setOnlyWeakPassword((v) => !v)}
+            />
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            {activeRiskFacetCount >= 2 && (
               <button
                 type="button"
-                role="checkbox"
-                aria-checked={remediationFilter === 'pending'}
-                onClick={() =>
-                  setRemediationFilter((prev) => (prev === 'pending' ? 'all' : 'pending'))
-                }
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs transition-colors whitespace-nowrap shrink-0 ${
-                  remediationFilter === 'pending'
-                    ? 'bg-amber-50/90 dark:bg-amber-500/15 border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-200 font-medium'
-                    : 'bg-slate-50/70 dark:bg-white/[0.03] border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-white/[0.16]'
-                }`}
+                onClick={() => setRiskMatchMode((m) => (m === 'any' ? 'all' : 'any'))}
+                title="切换多项排查条件的交/并集匹配逻辑"
+                className="h-[31px] px-2.5 rounded-xl border border-dashed border-violet-300 dark:border-violet-500/40 text-xs font-medium text-violet-700 dark:text-violet-300 hover:bg-violet-50/70 dark:hover:bg-violet-500/10 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <span
-                  className={`w-3.5 h-3.5 rounded-[4px] border flex items-center justify-center shrink-0 transition-colors ${
-                    remediationFilter === 'pending'
-                      ? 'bg-amber-600 border-amber-600 text-white'
-                      : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800'
-                  }`}
-                >
-                  {remediationFilter === 'pending' && <Check className="w-2.5 h-2.5 stroke-[2.5]" />}
-                </span>
-                <span>仅看待处置</span>
-                <span
-                  className={`font-mono text-[11px] tabular-nums ${
-                    remediationFilter === 'pending'
-                      ? 'text-amber-700 dark:text-amber-300'
-                      : 'text-slate-400 dark:text-slate-500'
-                  }`}
-                >
-                  {pendingCount}
-                </span>
+                {riskMatchMode === 'any' ? '逻辑：满足任一' : '逻辑：同时满足'}
               </button>
-
-              {hasActiveFilter && (
-                <div className="flex items-center gap-2 pl-2.5 border-l border-slate-200/80 dark:border-white/[0.08] text-[11px] shrink-0">
-                  <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                    命中 {filteredAssets.length}/{assets.length}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={resetFilters}
-                    className="font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap"
-                  >
-                    重置
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+            )}
+          </AegisFilterBottomRow>
+        </AegisComplexFilterContainer>
 
         {/* 批量选中悬浮操作条 */}
         <AnimatePresence>

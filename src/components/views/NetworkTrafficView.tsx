@@ -25,9 +25,16 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { AegisEmptyState } from '../aegis/AegisEmptyState';
-import { AegisSelect } from '../aegis/AegisSelect';
 import {
+  AEGIS_FILTER_SURFACE,
   AegisButton,
+  AegisComplexFilterContainer,
+  AegisFilterBottomRow,
+  AegisFilterResetButton,
+  AegisFilterTabs,
+  AegisFilterTopRow,
+  AegisInput,
+  AegisSelect,
   AegisTabs,
   AegisToastItem,
   AegisToastTone,
@@ -462,32 +469,6 @@ const QUICK_EXAMPLES: QuickExample[] = [
   },
 ];
 
-function FilterInput({
-  label,
-  value,
-  onChange,
-  placeholder,
-  className = '',
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-  className?: string;
-}) {
-  return (
-    <label className={`flex flex-col gap-1 ${className}`}>
-      <span className="text-[11px] text-[var(--c-text-muted)]">{label}</span>
-      <input
-        type="text"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="h-8 px-2.5 rounded-[var(--r-md)] border border-[var(--c-border)] bg-[var(--c-bg-input)] text-[12px] font-mono tabular-nums text-[var(--c-text)] placeholder:text-[var(--c-text-muted)] focus:outline-none focus:border-[var(--c-primary)]"
-      />
-    </label>
-  );
-}
 
 function VerdictBadge({ verdict }: { verdict: NetworkFlowRecord['verdict'] }) {
   const tone =
@@ -869,73 +850,54 @@ export function NetworkTrafficView() {
               e.preventDefault();
               executeGraphSearch(draftQuery);
             }}
-            className="shrink-0 rounded-[var(--r-lg)] border border-[var(--c-border)] bg-[var(--c-bg-card)] px-3.5 py-2.5"
+            className={`${AEGIS_FILTER_SURFACE} px-4 py-2.5`}
           >
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              {/* 查询方向分段切换 */}
+              <AegisFilterTabs
+                prefixLabel="查询方向"
+                ariaLabel="访问关系查询方向"
+                value={draftQuery.direction}
+                onChange={(dir) => handleSwitchDirection(dir)}
+                items={[
+                  { id: 'who_visited_it', label: '谁访问了它' },
+                  { id: 'who_it_visited', label: '它访问了谁' },
+                ]}
+              />
+
               <div className="flex items-center gap-2 shrink-0">
-                <span className="text-[12px] font-medium text-[var(--c-text-secondary)] whitespace-nowrap">
-                  查询方向
+                <span className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                  {draftQuery.direction === 'who_visited_it' ? '目的 IP' : '源 IP'}
                 </span>
-                <div className="inline-flex items-center rounded-full border border-[var(--c-border)] bg-[var(--c-bg-elevated)] p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => handleSwitchDirection('who_visited_it')}
-                    className={`h-7 px-3 rounded-full text-[12px] whitespace-nowrap transition-colors cursor-pointer ${
-                      draftQuery.direction === 'who_visited_it'
-                        ? 'bg-[var(--c-primary)] text-white font-semibold'
-                        : 'text-[var(--c-text-secondary)] hover:text-[var(--c-text)]'
-                    }`}
-                  >
-                    谁访问了它
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSwitchDirection('who_it_visited')}
-                    className={`h-7 px-3 rounded-full text-[12px] whitespace-nowrap transition-colors cursor-pointer ${
-                      draftQuery.direction === 'who_it_visited'
-                        ? 'bg-[var(--c-primary)] text-white font-semibold'
-                        : 'text-[var(--c-text-secondary)] hover:text-[var(--c-text)]'
-                    }`}
-                  >
-                    它访问了谁
-                  </button>
+                <div className="w-[164px]">
+                  <AegisInput
+                    value={draftQuery.ip}
+                    onChange={(e) => updateDraft('ip', e.target.value)}
+                    onClear={() => updateDraft('ip', '')}
+                    placeholder="如 10.24.18.14"
+                    className="font-mono tabular-nums text-[12.5px]"
+                  />
                 </div>
               </div>
 
-              {/* 目的 IP / 源 IP 输入框 */}
-              <label className="flex items-center gap-2 shrink-0">
-                <span className="text-[12px] font-medium text-[var(--c-text-secondary)] whitespace-nowrap">
-                  {draftQuery.direction === 'who_visited_it' ? '目的 IP' : '源 IP'}
-                </span>
-                <input
-                  type="text"
-                  value={draftQuery.ip}
-                  onChange={(e) => updateDraft('ip', e.target.value)}
-                  placeholder="如 10.24.18.14"
-                  className="h-8 w-[164px] px-2.5 rounded-[var(--r-md)] border border-[var(--c-border)] bg-[var(--c-bg-input)] text-[12.5px] font-mono tabular-nums text-[var(--c-text)] placeholder:text-[var(--c-text-muted)] focus:outline-none focus:border-[var(--c-primary)]"
-                />
-              </label>
-
-              {/* 仅「谁访问了它」显示可选目的端口 */}
               {draftQuery.direction === 'who_visited_it' && (
-                <label className="flex items-center gap-2 shrink-0">
-                  <span className="text-[12px] font-medium text-[var(--c-text-secondary)] whitespace-nowrap">
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
                     目的端口
                   </span>
-                  <input
-                    type="text"
-                    value={draftQuery.dstPort}
-                    onChange={(e) => updateDraft('dstPort', e.target.value)}
-                    placeholder="可选，如 443"
-                    className="h-8 w-[112px] px-2.5 rounded-[var(--r-md)] border border-[var(--c-border)] bg-[var(--c-bg-input)] text-[12.5px] font-mono tabular-nums text-[var(--c-text)] placeholder:text-[var(--c-text-muted)] focus:outline-none focus:border-[var(--c-primary)]"
-                  />
-                </label>
+                  <div className="w-[116px]">
+                    <AegisInput
+                      value={draftQuery.dstPort}
+                      onChange={(e) => updateDraft('dstPort', e.target.value)}
+                      onClear={() => updateDraft('dstPort', '')}
+                      placeholder="可选，如 443"
+                      className="font-mono tabular-nums text-[12.5px]"
+                    />
+                  </div>
+                </div>
               )}
 
-              {/* 时间范围 */}
               <div className="flex items-center gap-2 shrink-0">
-                <span className="text-[12px] font-medium text-[var(--c-text-secondary)] whitespace-nowrap">
+                <span className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
                   时间范围
                 </span>
                 <AegisSelect
@@ -948,13 +910,12 @@ export function NetworkTrafficView() {
                       setSelectedIp(null);
                     }
                   }}
-                  groupLabel="时间范围"
                   options={TIME_RANGE_OPTIONS}
+                  active={draftQuery.timeRange !== '7d'}
                   className="w-[118px]"
                 />
               </div>
 
-              {/* 操作按钮区 */}
               <div className="flex items-center gap-2 ml-auto shrink-0">
                 <AegisButton
                   type="submit"
@@ -964,15 +925,15 @@ export function NetworkTrafficView() {
                 >
                   查询
                 </AegisButton>
-                <AegisButton
-                  type="button"
-                  variant="default"
-                  size="default"
-                  leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
+                <AegisFilterResetButton
+                  disabled={
+                    !hasAccessQueryInput(draftQuery) &&
+                    draftQuery.timeRange === '7d' &&
+                    draftQuery.direction === 'who_visited_it' &&
+                    !committedQuery
+                  }
                   onClick={handleResetGraph}
-                >
-                  重置
-                </AegisButton>
+                />
 
                 {/* 导出下拉菜单（CSV 聚合关系 / 关系图 PNG） */}
                 <div ref={exportMenuRef} className="relative">
@@ -1752,109 +1713,111 @@ export function NetworkTrafficView() {
       ) : (
         /* 原始流量明细视图（保持原有完整筛选与表格能力） */
         <div className="flex-1 min-h-0 overflow-y-auto workspace-scroll space-y-3 pr-0.5">
-          <div className="rounded-[var(--r-lg)] border border-[var(--c-border)] bg-[var(--c-bg-card)] p-3.5 space-y-3">
-            <div className="flex flex-wrap items-end gap-2.5">
-              <label className="flex flex-col gap-1 w-[180px]">
-                <span className="text-[11px] text-[var(--c-text-muted)]">开始时间</span>
-                <input
-                  type="datetime-local"
-                  value={timeFilter.start}
-                  onChange={(e) => setTimeFilter((prev) => ({ ...prev, start: e.target.value }))}
-                  className="h-8 px-2.5 rounded-[var(--r-md)] border border-[var(--c-border)] bg-[var(--c-bg-input)] text-[12px] text-[var(--c-text)] focus:outline-none focus:border-[var(--c-primary)]"
+          <AegisComplexFilterContainer>
+            <AegisFilterTopRow
+              left={
+                <>
+                  <div className="w-[240px]">
+                    <AegisInput
+                      prefixIcon={<Search className="w-3.5 h-3.5" />}
+                      value={keyword}
+                      onChange={(e) => setKeyword(e.target.value)}
+                      onClear={() => setKeyword('')}
+                      placeholder="快速搜索时间 / 五元组..."
+                    />
+                  </div>
+                  <div className="w-[120px]">
+                    <AegisSelect
+                      value={rawFilter.protocol}
+                      onChange={(v) => updateRaw('protocol', v as ProtocolFilter)}
+                      active={rawFilter.protocol !== 'all'}
+                      options={[
+                        { value: 'all', label: '全部协议' },
+                        { value: 'TCP', label: 'TCP' },
+                        { value: 'UDP', label: 'UDP' },
+                        { value: 'ICMP', label: 'ICMP' },
+                      ]}
+                    />
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                      起止时间
+                    </span>
+                    <input
+                      type="datetime-local"
+                      aria-label="开始时间"
+                      value={timeFilter.start}
+                      onChange={(e) => setTimeFilter((prev) => ({ ...prev, start: e.target.value }))}
+                      className="h-[31px] w-[168px] px-2.5 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-slate-900/90 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:border-violet-500 dark:focus:border-violet-400"
+                    />
+                    <span className="text-xs text-slate-400 dark:text-slate-500">-</span>
+                    <input
+                      type="datetime-local"
+                      aria-label="结束时间"
+                      value={timeFilter.end}
+                      onChange={(e) => setTimeFilter((prev) => ({ ...prev, end: e.target.value }))}
+                      className="h-[31px] w-[168px] px-2.5 rounded-xl border border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-slate-900/90 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:border-violet-500 dark:focus:border-violet-400"
+                    />
+                  </div>
+                </>
+              }
+            />
+            <AegisFilterBottomRow
+              countText={`共 ${rawFlows.length} 条`}
+              hasActiveFilters={Boolean(
+                rawFilter.srcIp.trim() ||
+                  rawFilter.srcPort.trim() ||
+                  rawFilter.dstIp.trim() ||
+                  rawFilter.dstPort.trim() ||
+                  rawFilter.protocol !== 'all' ||
+                  timeFilter.start.trim() ||
+                  timeFilter.end.trim() ||
+                  keyword.trim()
+              )}
+              onReset={() => {
+                setRawFilter(EMPTY_TUPLE);
+                setTimeFilter(EMPTY_TIME);
+                setKeyword('');
+              }}
+            >
+              <div className="w-[144px]">
+                <AegisInput
+                  value={rawFilter.srcIp}
+                  onChange={(e) => updateRaw('srcIp', e.target.value)}
+                  onClear={() => updateRaw('srcIp', '')}
+                  placeholder="源 IP"
+                  className="font-mono tabular-nums text-xs"
                 />
-              </label>
-              <label className="flex flex-col gap-1 w-[180px]">
-                <span className="text-[11px] text-[var(--c-text-muted)]">结束时间</span>
-                <input
-                  type="datetime-local"
-                  value={timeFilter.end}
-                  onChange={(e) => setTimeFilter((prev) => ({ ...prev, end: e.target.value }))}
-                  className="h-8 px-2.5 rounded-[var(--r-md)] border border-[var(--c-border)] bg-[var(--c-bg-input)] text-[12px] text-[var(--c-text)] focus:outline-none focus:border-[var(--c-primary)]"
-                />
-              </label>
-              <FilterInput
-                label="源 IP"
-                value={rawFilter.srcIp}
-                onChange={(v) => updateRaw('srcIp', v)}
-                placeholder="源 IP"
-                className="w-[140px]"
-              />
-              <FilterInput
-                label="源端口"
-                value={rawFilter.srcPort}
-                onChange={(v) => updateRaw('srcPort', v)}
-                placeholder="源端口"
-                className="w-[96px]"
-              />
-              <FilterInput
-                label="目的 IP"
-                value={rawFilter.dstIp}
-                onChange={(v) => updateRaw('dstIp', v)}
-                placeholder="目的 IP"
-                className="w-[140px]"
-              />
-              <FilterInput
-                label="目的端口"
-                value={rawFilter.dstPort}
-                onChange={(v) => updateRaw('dstPort', v)}
-                placeholder="目的端口"
-                className="w-[96px]"
-              />
-              <label className="flex flex-col gap-1 w-[110px]">
-                <span className="text-[11px] text-[var(--c-text-muted)]">协议</span>
-                <AegisSelect
-                  value={rawFilter.protocol}
-                  onChange={(v) => updateRaw('protocol', v as ProtocolFilter)}
-                  groupLabel="协议"
-                  options={[
-                    { value: 'all', label: '全部' },
-                    { value: 'TCP', label: 'TCP' },
-                    { value: 'UDP', label: 'UDP' },
-                    { value: 'ICMP', label: 'ICMP' },
-                  ]}
-                  className="w-full"
-                />
-              </label>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="relative w-[260px]">
-                <Search className="w-3.5 h-3.5 text-[var(--c-text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={keyword}
-                  onChange={(e) => setKeyword(e.target.value)}
-                  placeholder="快速搜索时间 / 五元组"
-                  className="w-full h-8 pl-8 pr-7 rounded-[var(--r-md)] border border-[var(--c-border)] bg-[var(--c-bg-input)] text-[12px] text-[var(--c-text)] placeholder:text-[var(--c-text-muted)] focus:outline-none focus:border-[var(--c-primary)]"
-                />
-                {keyword ? (
-                  <button
-                    type="button"
-                    aria-label="清空搜索"
-                    onClick={() => setKeyword('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--c-text-muted)] hover:text-[var(--c-text)] cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                ) : null}
               </div>
-              <AegisButton
-                variant="default"
-                size="table"
-                leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
-                onClick={() => {
-                  setRawFilter(EMPTY_TUPLE);
-                  setTimeFilter(EMPTY_TIME);
-                  setKeyword('');
-                }}
-              >
-                重置过滤
-              </AegisButton>
-              <p className="ml-auto text-[12px] text-[var(--c-text-muted)]">
-                共 <span className="font-mono tabular-nums text-[var(--c-text)]">{rawFlows.length}</span> 条
-              </p>
-            </div>
-          </div>
+              <div className="w-[100px]">
+                <AegisInput
+                  value={rawFilter.srcPort}
+                  onChange={(e) => updateRaw('srcPort', e.target.value)}
+                  onClear={() => updateRaw('srcPort', '')}
+                  placeholder="源端口"
+                  className="font-mono tabular-nums text-xs"
+                />
+              </div>
+              <div className="w-[144px]">
+                <AegisInput
+                  value={rawFilter.dstIp}
+                  onChange={(e) => updateRaw('dstIp', e.target.value)}
+                  onClear={() => updateRaw('dstIp', '')}
+                  placeholder="目的 IP"
+                  className="font-mono tabular-nums text-xs"
+                />
+              </div>
+              <div className="w-[100px]">
+                <AegisInput
+                  value={rawFilter.dstPort}
+                  onChange={(e) => updateRaw('dstPort', e.target.value)}
+                  onClear={() => updateRaw('dstPort', '')}
+                  placeholder="目的端口"
+                  className="font-mono tabular-nums text-xs"
+                />
+              </div>
+            </AegisFilterBottomRow>
+          </AegisComplexFilterContainer>
 
           <div className="rounded-[var(--r-lg)] border border-[var(--c-border)] bg-[var(--c-bg-card)] overflow-hidden">
             <div className="overflow-x-auto">

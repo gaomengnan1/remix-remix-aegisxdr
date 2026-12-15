@@ -1,12 +1,14 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
-import { Link2, Pencil, Plus, Search, Shield, Trash2, X } from 'lucide-react';
+import { Link2, Pencil, Plus, Search, Shield, Trash2 } from 'lucide-react';
 import { PageHeader } from '../common/SecurityPrimitives';
 import { AegisEmptyState } from '../aegis/AegisEmptyState';
 import {
   AegisButton,
+  AegisInput,
   AegisModal,
   AegisPagination,
   AegisRadioGroup,
+  AegisSimpleFilterBar,
   AegisTable,
   AegisTableColumn,
   AegisToastItem,
@@ -28,39 +30,6 @@ interface ObjectsViewProps {
   activeSubId: SecondaryMenuId;
 }
 
-function SearchInput({
-  value,
-  onChange,
-  placeholder,
-  className = 'w-[220px]',
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  placeholder: string;
-  className?: string;
-}) {
-  return (
-    <div className={`relative ${className}`}>
-      <Search className="w-3.5 h-3.5 text-[var(--c-text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-      <input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="w-full h-8 pl-8 pr-7 rounded-[var(--r-md)] border border-[var(--c-border)] bg-[var(--c-bg-input)] text-[12px] text-[var(--c-text)] placeholder:text-[var(--c-text-muted)] focus:outline-none focus:border-[var(--c-primary)]"
-      />
-      {value ? (
-        <button
-          type="button"
-          aria-label="清空"
-          onClick={() => onChange('')}
-          className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--c-text-muted)] hover:text-[var(--c-text)] cursor-pointer"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
-      ) : null}
-    </div>
-  );
-}
 
 interface SubnetFormState {
   zone: string;
@@ -322,19 +291,33 @@ function AssetSubnetPage() {
         />
       </div>
 
-      <div className="shrink-0 rounded-[var(--r-lg)] border border-[var(--c-border)] bg-[var(--c-bg-card)] p-3 shadow-[0_1px_0_rgba(15,23,42,0.02)]">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <SearchInput value={nameQ} onChange={setNameQ} placeholder="搜索子网名称..." />
-          <SearchInput value={zoneQ} onChange={setZoneQ} placeholder="搜索安全域..." />
-          <p className="ml-auto text-[12px] text-[var(--c-text-muted)]">
-            共{' '}
-            <span className="font-mono tabular-nums font-semibold text-[var(--c-text)]">
-              {rows.length}
-            </span>{' '}
-            条
-          </p>
+      <AegisSimpleFilterBar
+        countText={`共 ${rows.length} 条`}
+        hasActiveFilters={Boolean(nameQ.trim() || zoneQ.trim())}
+        onReset={() => {
+          setNameQ('');
+          setZoneQ('');
+        }}
+      >
+        <div className="w-[220px]">
+          <AegisInput
+            prefixIcon={<Search className="w-3.5 h-3.5" />}
+            value={nameQ}
+            onChange={(e) => setNameQ(e.target.value)}
+            onClear={() => setNameQ('')}
+            placeholder="搜索子网名称..."
+          />
         </div>
-      </div>
+        <div className="w-[220px]">
+          <AegisInput
+            prefixIcon={<Search className="w-3.5 h-3.5" />}
+            value={zoneQ}
+            onChange={(e) => setZoneQ(e.target.value)}
+            onClear={() => setZoneQ('')}
+            placeholder="搜索安全域..."
+          />
+        </div>
+      </AegisSimpleFilterBar>
 
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {rows.length === 0 ? (

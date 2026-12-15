@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Check,
   Columns3,
   Eye,
   Filter,
@@ -13,11 +12,9 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Play,
-  RotateCcw,
   Search,
   ShieldAlert,
   Table2,
-  X,
 } from 'lucide-react';
 import {
   TriageConclusion,
@@ -30,7 +27,13 @@ import { PendingVerifyVuln } from '../../../data/workbenchData';
 import { SeverityLevel } from '../../../types/aegis';
 import {
   AegisButton as HostAegisButton,
+  AegisComplexFilterContainer,
   AegisEmptyState,
+  AegisFilterBottomRow,
+  AegisFilterFacetToggle,
+  AegisFilterTabs,
+  AegisFilterTopRow,
+  AegisFilterViewSwitch,
   AegisInput,
   AegisPagination,
   AegisSelect,
@@ -455,72 +458,22 @@ export function VulnIntelSplitWorkspace({
       aria-label="漏洞情报分块工作区"
       className="flex-1 min-h-0 flex flex-col gap-3.5"
     >
-      {/* ==================== 1. 独立标签与双排筛选控制卡 ==================== */}
-      <div className={`relative z-20 shrink-0 ${GLASS_CARD_SURFACE}`}>
-        {/* 第一排：业务标签切换 + 计数 + 搜索 / 视图切换 / 条件排查 */}
-        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-            <div
-              role="tablist"
-              aria-label="漏洞情报工作区标签"
-              className="inline-flex items-center p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-900/75 border border-slate-200/75 dark:border-white/[0.07]"
-            >
-              {(
-                [
-                  {
-                    id: 'intel-db' as const,
-                    label: '漏洞情报库',
-                    count: intelList.length,
-                  },
-                  {
-                    id: 'triage-queue' as const,
-                    label: '待处置漏洞',
-                    count: pendingVerifyCount,
-                  },
-                ] as const
-              ).map((tab) => {
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`h-[29px] px-3 rounded-[9px] text-xs inline-flex items-center gap-1.5 transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/40 ${
-                      active
-                        ? 'bg-white dark:bg-[#1E293B] text-violet-700 dark:text-violet-300 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/25 dark:ring-violet-400/35'
-                        : 'text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-white/[0.04]'
-                    }`}
-                  >
-                    <span>{tab.label}</span>
-                    <span
-                      className={`font-mono text-[11px] tabular-nums ${
-                        active
-                          ? 'text-violet-600 dark:text-violet-300'
-                          : 'text-slate-400 dark:text-slate-500'
-                      }`}
-                    >
-                      {tab.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <span className="text-xs text-slate-400 dark:text-slate-500 tabular-nums whitespace-nowrap">
-              {activeTab === 'intel-db'
-                ? hasIntelFilters
-                  ? `已筛 ${displayIntel.length} / ${intelList.length} 条`
-                  : `共 ${displayIntel.length} 条`
-                : hasPendingFilters
-                  ? `已筛 ${pendingFilteredCount} / ${pendingVerifyCount} 条`
-                  : `共 ${pendingVerifyCount} 条`}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {activeTab === 'intel-db' ? (
+      {/* ==================== 1. 独立标签与双排清透磨砂控制卡 ==================== */}
+      <AegisComplexFilterContainer className="relative z-20">
+        <AegisFilterTopRow
+          left={
+            <AegisFilterTabs
+              ariaLabel="漏洞情报工作区标签"
+              value={activeTab}
+              onChange={setActiveTab}
+              items={[
+                { id: 'intel-db', label: '漏洞情报库', count: intelList.length },
+                { id: 'triage-queue', label: '待处置漏洞', count: pendingVerifyCount },
+              ]}
+            />
+          }
+          right={
+            activeTab === 'intel-db' ? (
               <>
                 <AegisInput
                   value={intelKeyword}
@@ -537,43 +490,31 @@ export function VulnIntelSplitWorkspace({
                   containerClassName="w-56 sm:w-64"
                 />
 
-                {/* View Mode Switcher: 卡片 | 等级分组 | 表格 */}
-                <div
-                  role="tablist"
-                  aria-label="漏洞情报库展示方式"
-                  className="inline-flex items-center h-8 p-0.5 rounded-[10px] border border-slate-200/85 dark:border-white/[0.08] bg-slate-100/85 dark:bg-slate-900/70"
-                >
-                  {(
-                    [
-                      { id: 'card', label: '卡片', icon: <LayoutGrid className="w-3.5 h-3.5" /> },
-                      {
-                        id: 'severity-group',
-                        label: '等级分组',
-                        icon: <Layers className="w-3.5 h-3.5" />,
-                      },
-                      { id: 'table', label: '表格', icon: <Table2 className="w-3.5 h-3.5" /> },
-                    ] as const
-                  ).map((mode) => {
-                    const active = intelViewMode === mode.id;
-                    return (
-                      <button
-                        key={mode.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setIntelViewMode(mode.id)}
-                        className={`h-7 px-2.5 rounded-[8px] inline-flex items-center gap-1.5 text-[12px] font-medium transition-all cursor-pointer whitespace-nowrap ${
-                          active
-                            ? 'bg-white dark:bg-[#1E293B] text-slate-900 dark:text-white shadow-xs'
-                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                        }`}
-                      >
-                        {mode.icon}
-                        <span>{mode.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <AegisFilterViewSwitch
+                  ariaLabel="漏洞情报库展示方式"
+                  value={intelViewMode}
+                  onChange={setIntelViewMode}
+                  items={[
+                    {
+                      id: 'card',
+                      label: '卡片',
+                      showLabel: true,
+                      icon: <LayoutGrid className="w-3.5 h-3.5" />,
+                    },
+                    {
+                      id: 'severity-group',
+                      label: '等级分组',
+                      showLabel: true,
+                      icon: <Layers className="w-3.5 h-3.5" />,
+                    },
+                    {
+                      id: 'table',
+                      label: '表格',
+                      showLabel: true,
+                      icon: <Table2 className="w-3.5 h-3.5" />,
+                    },
+                  ]}
+                />
 
                 <HostAegisButton
                   variant="primary"
@@ -593,187 +534,117 @@ export function VulnIntelSplitWorkspace({
                 onClear={() => setPendingKeyword('')}
                 containerClassName="w-56 sm:w-64"
               />
-            )}
-          </div>
-        </div>
+            )
+          }
+        />
 
-        {/* 第二排：上下文多维筛选与调度条 */}
-        <div className="px-4 py-2.5 border-t border-slate-200/70 dark:border-white/[0.06] bg-slate-50/45 dark:bg-white/[0.015] rounded-b-2xl flex flex-wrap items-center justify-between gap-2.5">
-          {activeTab === 'intel-db' ? (
-            <>
-              <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <div
-                  role="group"
-                  aria-label="风险等级筛选"
-                  className="inline-flex items-center p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-900/75 border border-slate-200/75 dark:border-white/[0.07]"
-                >
-                  {(
-                    [
-                      { id: 'all', label: '全部等级' },
-                      { id: 'critical', label: '紧急' },
-                      { id: 'high', label: '高危' },
-                      { id: 'medium', label: '中危' },
-                      { id: 'low', label: '低危' },
-                    ] as const
-                  ).map((sev) => {
-                    const active = intelSeverity === sev.id;
-                    return (
-                      <button
-                        key={sev.id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => {
-                          setIntelSeverity(sev.id);
-                          setIntelPage(1);
-                        }}
-                        className={`h-[27px] px-2.5 rounded-[9px] text-xs inline-flex items-center transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
-                          active
-                            ? 'bg-white dark:bg-[#1E293B] text-violet-700 dark:text-violet-300 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/25 dark:ring-violet-400/35'
-                            : 'text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-white/[0.04]'
-                        }`}
-                      >
-                        {sev.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <span className="hidden sm:block h-4 w-px bg-slate-200/85 dark:bg-white/[0.08] mx-0.5" />
-
-                <AegisSelect
-                  value={intelLifecycleFilter}
-                  active={intelLifecycleFilter !== 'all'}
-                  onChange={(v) => {
-                    setIntelLifecycleFilter(v as 'all' | 'active' | 'offline');
-                    setIntelPage(1);
-                  }}
-                  variant="standard"
-                  options={[
-                    { value: 'all', label: '全部情报' },
-                    { value: 'active', label: '有效情报' },
-                    { value: 'offline', label: '云端已下线' },
-                  ]}
-                  className="w-[118px]"
-                />
-
-                <button
-                  type="button"
-                  aria-pressed={onlyHasPoc}
-                  onClick={() => {
-                    setOnlyHasPoc((prev) => !prev);
-                    setIntelPage(1);
-                  }}
-                  className={`h-[31px] px-2.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
-                    onlyHasPoc
-                      ? 'bg-violet-50/80 dark:bg-violet-500/15 border-violet-400/75 dark:border-violet-400/50 text-violet-700 dark:text-violet-200'
-                      : 'bg-white dark:bg-slate-900/90 border-slate-200/90 dark:border-slate-700/80 text-slate-600 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  {onlyHasPoc && <Check className="w-3 h-3 shrink-0" />}
-                  <span>仅看含 POC</span>
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {selectedIntelIds.length > 0 && (
-                  <>
-                    <HostAegisButton
-                      variant="primary"
-                      size="table"
-                      leftIcon={<Play className="w-3 h-3" />}
-                      onClick={onBatchEnqueue}
-                    >
-                      批量发起验证 ({selectedIntelIds.length})
-                    </HostAegisButton>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedIntelIds([])}
-                      className="text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 whitespace-nowrap cursor-pointer"
-                    >
-                      取消勾选
-                    </button>
-                  </>
-                )}
-
-                {hasIntelFilters && (
+        {activeTab === 'intel-db' ? (
+          <AegisFilterBottomRow
+            countText={
+              hasIntelFilters
+                ? `命中 ${displayIntel.length} / ${intelList.length}`
+                : `共 ${displayIntel.length} 条`
+            }
+            hasActiveFilters={hasIntelFilters}
+            activeCount={intelFilterCount}
+            onReset={resetIntelFilters}
+            rightExtra={
+              selectedIntelIds.length > 0 ? (
+                <div className="flex items-center gap-2">
+                  <HostAegisButton
+                    variant="primary"
+                    size="table"
+                    leftIcon={<Play className="w-3 h-3" />}
+                    onClick={onBatchEnqueue}
+                  >
+                    批量发起验证 ({selectedIntelIds.length})
+                  </HostAegisButton>
                   <button
                     type="button"
-                    onClick={resetIntelFilters}
-                    className="h-[31px] px-2.5 rounded-xl text-xs font-medium inline-flex items-center gap-1 text-slate-500 hover:text-violet-700 dark:text-slate-400 dark:hover:text-violet-300 hover:bg-violet-500/[0.08] transition-colors whitespace-nowrap shrink-0 tabular-nums cursor-pointer"
+                    onClick={() => setSelectedIntelIds([])}
+                    className="text-xs text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 whitespace-nowrap cursor-pointer"
                   >
-                    <RotateCcw className="w-3 h-3 shrink-0" />
-                    <span>{intelFilterCount > 1 ? `重置 (${intelFilterCount})` : '重置'}</span>
+                    取消勾选
                   </button>
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <div
-                  role="tablist"
-                  aria-label="待验证状态筛选"
-                  className="inline-flex items-center p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-900/75 border border-slate-200/75 dark:border-white/[0.07]"
-                >
-                  {(
-                    [
-                      { key: 'all', label: '全部', count: pendingFilterCounts.all },
-                      { key: 'unverified', label: '待验证', count: pendingFilterCounts.unverified },
-                      { key: 'verified', label: '已验证', count: pendingFilterCounts.verified },
-                      { key: 'exists', label: '验证存在', count: pendingFilterCounts.exists },
-                      { key: 'not_exists', label: '验证不存在', count: pendingFilterCounts.not_exists },
-                      { key: 'no_poc', label: '无 POC', count: pendingFilterCounts.no_poc },
-                    ] as const
-                  ).map((item) => {
-                    const active = pendingFilterKey === item.key;
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setPendingFilterKey(item.key)}
-                        className={`h-[27px] px-2.5 rounded-[9px] text-xs inline-flex items-center gap-1 transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
-                          active
-                            ? 'bg-white dark:bg-[#1E293B] text-violet-700 dark:text-violet-300 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/25 dark:ring-violet-400/35'
-                            : 'text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-slate-100 hover:bg-white/60 dark:hover:bg-white/[0.04]'
-                        }`}
-                      >
-                        <span>{item.label}</span>
-                        <span
-                          className={`font-mono text-[11px] tabular-nums ${
-                            active
-                              ? 'text-violet-600 dark:text-violet-300'
-                              : 'text-slate-400 dark:text-slate-500'
-                          }`}
-                        >
-                          {item.count}
-                        </span>
-                      </button>
-                    );
-                  })}
                 </div>
-              </div>
+              ) : undefined
+            }
+          >
+            <AegisFilterTabs
+              ariaLabel="风险等级筛选"
+              value={intelSeverity}
+              onChange={(sev) => {
+                setIntelSeverity(sev);
+                setIntelPage(1);
+              }}
+              items={[
+                { id: 'all', label: '全部等级' },
+                { id: 'critical', label: '紧急' },
+                { id: 'high', label: '高危' },
+                { id: 'medium', label: '中危' },
+                { id: 'low', label: '低危' },
+              ]}
+            />
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <span className="text-[12px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                  有 POC 验证存在后确认入库，不存在可忽略误报 · 无 POC 不可验证，可直接入库
-                </span>
-                {hasPendingFilters && (
-                  <button
-                    type="button"
-                    onClick={resetPendingFilters}
-                    className="h-[31px] px-2.5 rounded-xl text-xs font-medium inline-flex items-center gap-1 text-slate-500 hover:text-violet-700 dark:text-slate-400 dark:hover:text-violet-300 hover:bg-violet-500/[0.08] transition-colors whitespace-nowrap shrink-0 tabular-nums cursor-pointer"
-                  >
-                    <RotateCcw className="w-3 h-3 shrink-0" />
-                    <span>{pendingFilterCount > 1 ? `重置 (${pendingFilterCount})` : '重置'}</span>
-                  </button>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-      </div>
+            <span className="hidden sm:block h-4 w-px bg-slate-200/85 dark:bg-white/[0.08] mx-0.5" />
+
+            <AegisSelect
+              value={intelLifecycleFilter}
+              active={intelLifecycleFilter !== 'all'}
+              onChange={(v) => {
+                setIntelLifecycleFilter(v as 'all' | 'active' | 'offline');
+                setIntelPage(1);
+              }}
+              variant="standard"
+              options={[
+                { value: 'all', label: '全部情报' },
+                { value: 'active', label: '有效情报' },
+                { value: 'offline', label: '云端已下线' },
+              ]}
+              className="w-[118px] shrink-0"
+            />
+
+            <AegisFilterFacetToggle
+              label="仅看含 POC"
+              active={onlyHasPoc}
+              onToggle={() => {
+                setOnlyHasPoc((prev) => !prev);
+                setIntelPage(1);
+              }}
+            />
+          </AegisFilterBottomRow>
+        ) : (
+          <AegisFilterBottomRow
+            countText={
+              hasPendingFilters
+                ? `命中 ${pendingFilteredCount} / ${pendingVerifyCount}`
+                : `共 ${pendingVerifyCount} 条`
+            }
+            hasActiveFilters={hasPendingFilters}
+            activeCount={pendingFilterCount}
+            onReset={resetPendingFilters}
+            rightExtra={
+              <span className="hidden xl:inline text-xs text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                有 POC 验证存在后确认入库 · 无 POC 可直接入库
+              </span>
+            }
+          >
+            <AegisFilterTabs
+              ariaLabel="待验证状态筛选"
+              value={pendingFilterKey}
+              onChange={setPendingFilterKey}
+              items={[
+                { id: 'all', label: '全部', count: pendingFilterCounts.all },
+                { id: 'unverified', label: '待验证', count: pendingFilterCounts.unverified },
+                { id: 'verified', label: '已验证', count: pendingFilterCounts.verified },
+                { id: 'exists', label: '验证存在', count: pendingFilterCounts.exists },
+                { id: 'not_exists', label: '验证不存在', count: pendingFilterCounts.not_exists },
+                { id: 'no_poc', label: '无 POC', count: pendingFilterCounts.no_poc },
+              ]}
+            />
+          </AegisFilterBottomRow>
+        )}
+      </AegisComplexFilterContainer>
 
       {/* ==================== 2. 漏洞情报库分块内容区（中间滚动，分页始终固定底部） ==================== */}
       {activeTab === 'intel-db' && (

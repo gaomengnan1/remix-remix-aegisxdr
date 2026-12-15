@@ -23,6 +23,13 @@ import { AegisDrawer } from '../../aegis/AegisDrawer';
 import { AegisEmptyState } from '../../aegis/AegisEmptyState';
 import { useAegisToast } from '../../aegis/AegisToast';
 import {
+  AegisComplexFilterContainer,
+  AegisFilterBottomRow,
+  AegisFilterTabs,
+  AegisFilterTopRow,
+  AegisInput,
+} from '../../ui';
+import {
   buildPendingIngestRecord as buildIngestRecord,
   buildPocOutcome,
   formatVerifyTimestamp as formatNowTime,
@@ -717,53 +724,44 @@ export function PendingVerifyVulnsTab({
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-3">
       {/* Toolbar: Search + Status Filter + Policy Hint */}
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[280px]">
-          <div className="relative min-w-[220px] flex-1 max-w-sm">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-[var(--c-text-muted)] pointer-events-none" />
-            <input
+      <AegisComplexFilterContainer>
+        <AegisFilterTopRow
+          left={
+            <AegisFilterTabs
+              ariaLabel="待验证状态筛选"
+              value={filterKey}
+              onChange={(v) => setFilterKey(v)}
+              items={filterTabs.map((tab) => ({
+                id: tab.key,
+                label: tab.label,
+                count: tab.count,
+              }))}
+            />
+          }
+          right={
+            <AegisInput
+              prefixIcon={<Search className="w-3.5 h-3.5" />}
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
+              onClear={() => setKeyword('')}
               placeholder="搜索名称 / CVE / IP / 指纹 / 版本"
-              className="w-full h-9 pl-9 pr-3 rounded-xl border border-[var(--c-border)] bg-[var(--c-bg-card)] text-[12.5px] text-[var(--c-text)] placeholder:text-[var(--c-text-muted)] outline-none focus:border-[var(--c-primary)]/55"
+              containerClassName="w-full sm:w-72"
             />
-          </div>
-
-          <div
-            role="tablist"
-            aria-label="待验证状态筛选"
-            className="inline-flex items-center p-0.5 rounded-xl bg-[var(--c-bg-hover)] border border-[var(--c-border-light)]"
-          >
-            {filterTabs.map((tab) => {
-              const active = filterKey === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setFilterKey(tab.key)}
-                  className={`h-7 px-2.5 rounded-[9px] text-[12px] inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    active
-                      ? 'bg-[var(--c-bg-card)] text-[var(--c-primary)] font-semibold shadow-xs'
-                      : 'text-[var(--c-text-secondary)] hover:text-[var(--c-text)]'
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  <span className="font-mono text-[11px] tabular-nums opacity-75">
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <p className="text-[12px] text-[var(--c-text-muted)] whitespace-nowrap">
-          共 <span className="font-mono tabular-nums text-[var(--c-text)] font-medium">{rows.length}</span> 条待处理
-          · 有 POC 验证存在后确认入库，不存在可忽略误报 · 无 POC 可直接入库或向厂商反馈
-        </p>
-      </div>
+          }
+        />
+        <AegisFilterBottomRow
+          countText={`共 ${rows.length} 条待处理`}
+          hasActiveFilters={Boolean(keyword.trim() || filterKey !== 'all')}
+          onReset={() => {
+            setKeyword('');
+            setFilterKey('all');
+          }}
+        >
+          <span className="text-xs text-slate-400 dark:text-slate-500">
+            有 POC 验证存在后确认入库，不存在可忽略误报 · 无 POC 可直接入库或向厂商反馈
+          </span>
+        </AegisFilterBottomRow>
+      </AegisComplexFilterContainer>
 
       {/* Pending List */}
       <div className="flex-1 min-h-0 overflow-y-auto workspace-scroll pr-0.5">

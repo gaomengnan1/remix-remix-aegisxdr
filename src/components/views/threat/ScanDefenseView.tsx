@@ -27,9 +27,15 @@ import {
 import { PrimaryMenuId, SecondaryMenuId } from '../../../types/navigation';
 import { PageHeader } from '../../common/SecurityPrimitives';
 import {
+  AEGIS_FILTER_SURFACE,
   AegisButton,
+  AegisComplexFilterContainer,
   AegisDrawer,
   AegisEmptyState,
+  AegisFilterBottomRow,
+  AegisFilterTabs,
+  AegisFilterTopRow,
+  AegisFilterViewSwitch,
   AegisInput,
   AegisPagination,
   AegisTabs,
@@ -800,178 +806,147 @@ export function ScanDefenseView({
         />
       )}
 
-      {/* 统一告警工作区容器：按源 IP 实时聚合 */}
-      <div className="rounded-2xl bg-white/95 dark:bg-[#172136]/80 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] overflow-hidden">
-        {/* 顶部标题与四字段检索栏 */}
-        <div className="px-5 pt-4 pb-3 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-[14px] font-semibold text-slate-900 dark:text-white">
-                防扫描告警
-              </h2>
-              <span className="text-xs font-mono text-slate-400 dark:text-slate-500 tabular-nums">
-                按源 IP 聚合 · 共 {filteredAggregatedAlerts.length} 条
-              </span>
-              {activeDrilldown && (
-                <span className="inline-flex items-center gap-1.5 text-xs text-violet-600 dark:text-violet-400">
-                  <span>·</span>
-                  <span>
-                    已筛选 <strong className="font-mono font-medium">{activeDrilldown.label}</strong>
+      {/* 独立筛选区 + 告警展示区（遵循方案一清透磨砂独立区规范） */}
+      <div className="space-y-3">
+        <AegisComplexFilterContainer>
+          <AegisFilterTopRow
+            left={
+              <>
+                <h2 className="text-[13.5px] font-semibold text-slate-900 dark:text-white whitespace-nowrap">
+                  防扫描告警
+                </h2>
+                <span
+                  aria-hidden="true"
+                  className="h-3.5 w-px bg-slate-200 dark:bg-white/10 shrink-0"
+                />
+                <AegisFilterTabs
+                  ariaLabel="按防扫描处置状态筛选"
+                  value={statusFilter}
+                  onChange={setStatusFilter}
+                  items={[
+                    { id: 'all', label: '全部', count: statusCounts.all },
+                    { id: 'pending', label: '未处理', count: statusCounts.pending },
+                    { id: 'banned', label: '已封禁', count: statusCounts.banned },
+                    { id: 'whitelisted', label: '已加白', count: statusCounts.whitelisted },
+                    { id: 'ignored', label: '已忽略', count: statusCounts.ignored },
+                  ]}
+                />
+                {activeDrilldown && (
+                  <span className="inline-flex items-center gap-1.5 text-xs text-violet-600 dark:text-violet-400">
+                    <span>·</span>
+                    <span>
+                      已筛选 <strong className="font-mono font-medium">{activeDrilldown.label}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="清除下钻筛选"
+                      onClick={resetFilters}
+                      className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
                   </span>
-                  <button
-                    type="button"
-                    aria-label="清除下钻筛选"
-                    onClick={resetFilters}
-                    className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </span>
-              )}
-            </div>
-
-            {selectedSrcIps.length > 0 && (
-              <div className="flex items-center gap-2 text-xs">
-                <span className="text-slate-600 dark:text-slate-300 font-mono tabular-nums">
-                  已选 {selectedSrcIps.length} 个源 IP
-                </span>
-                <AegisButton variant="default" onClick={handleBatchIgnore}>
-                  批量忽略
-                </AegisButton>
-                <AegisButton variant="text" onClick={() => setSelectedSrcIps([])}>
-                  取消
-                </AegisButton>
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex-1 min-w-[200px]">
+                )}
+              </>
+            }
+            right={
+              <>
+                <AegisFilterViewSwitch
+                  ariaLabel="切换防扫描告警视图"
+                  value={displayStyle}
+                  onChange={setDisplayStyle}
+                  items={[
+                    {
+                      id: 'cards',
+                      label: '独立卡片',
+                      icon: <LayoutGrid className="w-3.5 h-3.5 shrink-0" />,
+                      showLabel: true,
+                    },
+                    {
+                      id: 'table',
+                      label: '标准表格',
+                      icon: <Table2 className="w-3.5 h-3.5 shrink-0" />,
+                      showLabel: true,
+                    },
+                  ]}
+                />
+                <span aria-hidden="true" className="h-4 w-px bg-slate-200 dark:bg-white/10" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddWlForm(false);
+                    setConfirmRemoveWlId(null);
+                    setWhitelistDrawerOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 h-[31px] px-3 rounded-xl text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-white dark:bg-white/[0.04] border border-slate-200/90 dark:border-white/[0.12] hover:border-emerald-300 dark:hover:border-emerald-500/40 hover:bg-emerald-50/50 dark:hover:bg-emerald-500/10 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>防扫描白名单</span>
+                  <span className="font-mono text-[11px] tabular-nums text-emerald-600/80 dark:text-emerald-400/80">
+                    {whitelist.length}
+                  </span>
+                </button>
+              </>
+            }
+          />
+          <AegisFilterBottomRow
+            countText={`按源 IP · 共 ${filteredAggregatedAlerts.length} 条`}
+            hasActiveFilters={hasFilters || Boolean(activeDrilldown)}
+            onReset={resetFilters}
+            rightExtra={
+              selectedSrcIps.length > 0 ? (
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="text-slate-600 dark:text-slate-300 font-mono tabular-nums whitespace-nowrap">
+                    已选 {selectedSrcIps.length} 个源 IP
+                  </span>
+                  <AegisButton variant="default" size="table" onClick={handleBatchIgnore}>
+                    批量忽略
+                  </AegisButton>
+                  <AegisButton variant="text" size="table" onClick={() => setSelectedSrcIps([])}>
+                    取消
+                  </AegisButton>
+                </div>
+              ) : undefined
+            }
+          >
+            <div className="w-[220px] sm:w-[240px]">
               <AegisInput
                 prefixIcon={<Search className="w-3.5 h-3.5" />}
                 placeholder="搜索告警名称..."
                 value={ruleKeyword}
                 onChange={(e) => setRuleKeyword(e.target.value)}
+                onClear={() => setRuleKeyword('')}
               />
             </div>
-            <div className="w-36 sm:w-40 shrink-0">
+            <div className="w-36 shrink-0">
               <AegisInput
                 placeholder="搜索源 IP..."
                 value={srcIpQuery}
                 onChange={(e) => setSrcIpQuery(e.target.value)}
+                onClear={() => setSrcIpQuery('')}
               />
             </div>
-            <div className="w-36 sm:w-40 shrink-0">
+            <div className="w-36 shrink-0">
               <AegisInput
                 placeholder="搜索目的 IP..."
                 value={dstIpQuery}
                 onChange={(e) => setDstIpQuery(e.target.value)}
+                onClear={() => setDstIpQuery('')}
               />
             </div>
-            <div className="w-28 sm:w-32 shrink-0">
+            <div className="w-28 shrink-0">
               <AegisInput
                 placeholder="目的端口..."
                 value={dstPortQuery}
                 onChange={(e) => setDstPortQuery(e.target.value)}
+                onClear={() => setDstPortQuery('')}
               />
             </div>
-            {hasFilters && (
-              <AegisButton variant="text" onClick={resetFilters}>
-                重置
-              </AegisButton>
-            )}
-          </div>
-        </div>
+          </AegisFilterBottomRow>
+        </AegisComplexFilterContainer>
 
-        {/* 状态筛选栏（5 态）+ 右侧样式切换与「防扫描白名单」入口 */}
-        <div className="px-5 border-t border-b border-slate-200/75 dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-6 overflow-x-auto">
-            {(
-              [
-                { id: 'all', label: '全部', count: statusCounts.all },
-                { id: 'pending', label: '未处理', count: statusCounts.pending },
-                { id: 'banned', label: '已封禁', count: statusCounts.banned },
-                { id: 'whitelisted', label: '已加白', count: statusCounts.whitelisted },
-                { id: 'ignored', label: '已忽略', count: statusCounts.ignored },
-              ] as { id: StatusFilterKey; label: string; count: number }[]
-            ).map((tab) => {
-              const active = statusFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setStatusFilter(tab.id)}
-                  className={`relative py-2.5 text-[13px] whitespace-nowrap transition-colors inline-flex items-center gap-1.5 ${
-                    active
-                      ? 'text-violet-700 dark:text-violet-300 font-semibold'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                  }`}
-                >
-                  <span>{tab.label}</span>
-                  <span
-                    className={`font-mono text-[11px] tabular-nums ${
-                      active
-                        ? 'text-violet-600 dark:text-violet-300'
-                        : 'text-slate-400 dark:text-slate-500'
-                    }`}
-                  >
-                    {tab.count}
-                  </span>
-                  {active && (
-                    <span className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-violet-600 dark:bg-violet-400" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center gap-2.5 py-1.5">
-            <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100/85 dark:bg-white/[0.04] border border-slate-200/75 dark:border-white/[0.08]">
-              {(
-                [
-                  { id: 'cards', label: '独立卡片', icon: LayoutGrid },
-                  { id: 'table', label: '标准表格', icon: Table2 },
-                ] as const
-              ).map((mode) => {
-                const Icon = mode.icon;
-                const active = displayStyle === mode.id;
-                return (
-                  <button
-                    key={mode.id}
-                    type="button"
-                    onClick={() => setDisplayStyle(mode.id)}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs whitespace-nowrap transition-colors ${
-                      active
-                        ? 'bg-white dark:bg-slate-800 text-violet-700 dark:text-violet-300 font-medium shadow-xs'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{mode.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <span aria-hidden="true" className="h-4 w-px bg-slate-200 dark:bg-white/10" />
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowAddWlForm(false);
-                setConfirmRemoveWlId(null);
-                setWhitelistDrawerOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-emerald-700 dark:text-emerald-300 bg-white dark:bg-white/[0.04] border border-slate-200/90 dark:border-white/[0.12] hover:border-emerald-300 dark:hover:border-emerald-500/40 hover:bg-emerald-50/50 dark:hover:bg-emerald-500/10 transition-colors whitespace-nowrap"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>防扫描白名单</span>
-              <span className="font-mono text-[11px] tabular-nums text-emerald-600/80 dark:text-emerald-400/80">
-                {whitelist.length}
-              </span>
-            </button>
-          </div>
-        </div>
+        {/* 统一告警工作区容器：按源 IP 实时聚合 */}
+        <div className={`${AEGIS_FILTER_SURFACE} overflow-hidden`}>
 
         {/* 主内容区 */}
         {activeLogs.length === 0 ? (
@@ -1334,6 +1309,7 @@ export function ScanDefenseView({
             />
           </div>
         )}
+        </div>
       </div>
 
       {/* 源 IP 扫描详情抽屉 */}

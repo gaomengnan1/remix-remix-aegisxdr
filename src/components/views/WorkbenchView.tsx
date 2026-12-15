@@ -76,6 +76,7 @@ import type { VulnerabilityRecord } from '../../types/aegis';
 import {
   AegisButton,
   AegisDrawer,
+  AegisInput,
   AegisPagination,
   AegisSelect,
   AegisSplitButton,
@@ -5390,17 +5391,19 @@ export function WorkbenchView({
               </div>
 
               <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                <div className="relative flex-1 sm:flex-none min-w-[180px]">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
+                <div className="flex-1 sm:flex-none w-full sm:w-60 xl:w-64">
+                  <AegisInput
+                    prefixIcon={<Search className="w-3.5 h-3.5" />}
                     value={queueSearch}
                     onChange={(e) => {
                       setQueueSearch(e.target.value);
                       setCurrentPage(1);
                     }}
+                    onClear={() => {
+                      setQueueSearch('');
+                      setCurrentPage(1);
+                    }}
                     placeholder={activeMeta.searchPlaceholder}
-                    className="h-8 w-full sm:w-60 xl:w-64 pl-8 pr-3 rounded-xl bg-white/85 dark:bg-[#0E131D] border border-slate-200/85 dark:border-white/[0.10] text-[12.5px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-violet-500 dark:focus:border-violet-400"
                   />
                 </div>
 
@@ -5432,7 +5435,7 @@ export function WorkbenchView({
                       setQuickFilterOnly((v) => !v);
                       setCurrentPage(1);
                     }}
-                    className={`h-8 px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-colors border cursor-pointer ${
+                    className={`h-[31px] px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-colors border cursor-pointer ${
                       quickFilterOnly
                         ? 'border-violet-600 bg-violet-600 text-white shadow-xs'
                         : 'border-slate-200/85 dark:border-white/[0.10] bg-white/85 dark:bg-[#0E131D] text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-white/[0.06] hover:text-slate-900 dark:hover:text-white'
@@ -5523,16 +5526,13 @@ export function WorkbenchView({
         }
       >
         <div className="space-y-3">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={liveBlockSearch}
-              onChange={(e) => setLiveBlockSearch(e.target.value)}
-              placeholder="按源/目的 IP、端口或阻断原因筛选..."
-              className="w-full h-9 pl-9 pr-3 rounded-xl bg-slate-100/80 dark:bg-slate-900/60 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500/30"
-            />
-          </div>
+          <AegisInput
+            prefixIcon={<Search className="w-3.5 h-3.5" />}
+            value={liveBlockSearch}
+            onChange={(e) => setLiveBlockSearch(e.target.value)}
+            onClear={() => setLiveBlockSearch('')}
+            placeholder="按源/目的 IP、端口或阻断原因筛选..."
+          />
 
           {liveBlocks.filter((b) =>
             !liveBlockSearch.trim()

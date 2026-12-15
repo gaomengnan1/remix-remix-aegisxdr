@@ -12,10 +12,8 @@ import {
   FileDown,
   Globe,
   KeyRound,
-  ListFilter,
   MessageSquarePlus,
   Network,
-  RotateCcw,
   Search,
   Server,
   ShieldAlert,
@@ -27,7 +25,11 @@ import {
 import { VulnLevel } from '../common/SecurityPrimitives';
 import {
   AegisButton,
+  AegisComplexFilterContainer,
   AegisEmptyState,
+  AegisFilterBottomRow,
+  AegisFilterTabs,
+  AegisFilterTopRow,
   AegisInput,
   AegisPagination,
   AegisSelect,
@@ -333,345 +335,206 @@ export function TwoHighOneWeakListSection({
       aria-label="风险资产总览独立单条治理列表"
       className="flex min-h-0 flex-1 flex-col gap-3"
     >
-      {/* 顶部主控制栏：标题 + 3 维度独立 Tab + 搜索排序 + Tab 专属筛选条 */}
-      <div className="shrink-0 relative z-20 rounded-2xl bg-white/92 dark:bg-[#161F33]/88 backdrop-blur-xl border border-slate-200/90 dark:border-white/[0.08]">
-        {/* 第一排：3 个独立风险维度 Tab + 搜索与排序 */}
-        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3 min-w-0">
-            {/* 三个独立风险维度 Tab（默认关键漏洞） */}
-            <div
-              role="tablist"
-              aria-label="两高一弱独立风险维度切换"
-              className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100/90 dark:bg-slate-900/75 border border-slate-200/75 dark:border-white/[0.06]"
-            >
-              {tabMetaList.map((tab) => {
-                const isActive = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    onClick={() => onChangeTab(tab.id)}
-                    className={`inline-flex items-center gap-1.5 h-[30px] px-3 rounded-lg text-xs transition-all whitespace-nowrap ${
-                      isActive
-                        ? 'bg-white dark:bg-[#1E293B] text-slate-900 dark:text-white font-semibold shadow-xs border border-slate-200/80 dark:border-white/[0.1]'
-                        : 'text-slate-500 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-slate-200 border border-transparent'
-                    }`}
-                  >
-                    <span className={isActive ? 'text-slate-700 dark:text-slate-200' : 'text-slate-400 dark:text-slate-500'}>
-                      {tab.icon}
-                    </span>
-                    <span>{tab.label}</span>
-                    <span
-                      className={`font-mono text-[11px] tabular-nums ${
-                        isActive
-                          ? 'text-slate-500 dark:text-slate-300'
-                          : 'text-slate-400 dark:text-slate-500'
-                      }`}
-                    >
-                      {tab.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 flex-1 sm:flex-initial justify-end">
-            <AegisInput
-              value={search}
-              onChange={(e) => onSearchChange(e.target.value)}
-              onClear={() => onSearchChange('')}
-              placeholder={searchPlaceholder}
-              prefixIcon={<Search className="w-3.5 h-3.5" />}
-              containerClassName="w-full sm:w-[260px] lg:w-[290px]"
+      {/* 顶部双排清透磨砂控制栏：3 维度 Tab + 搜索排序 + 处置切换 + Tab 专属筛选 + 计数与重置 */}
+      <AegisComplexFilterContainer className="relative z-20">
+        <AegisFilterTopRow
+          left={
+            <AegisFilterTabs
+              ariaLabel="两高一弱独立风险维度切换"
+              value={activeTab}
+              onChange={onChangeTab}
+              items={tabMetaList.map((tab) => ({
+                id: tab.id,
+                label: tab.label,
+                count: tab.count,
+                icon: tab.icon,
+              }))}
             />
-
-            {activeTab === 'key-vuln' && (
-              <AegisSelect
-                value={vulnSortBy}
-                onChange={(val) =>
-                  onVulnSortByChange(val as 'severity' | 'no-rule-first' | 'has-rule-first' | 'ip')
-                }
-                options={VULN_SORT_OPTIONS}
-                className="w-[152px] shrink-0"
+          }
+          right={
+            <>
+              <AegisInput
+                value={search}
+                onChange={(e) => onSearchChange(e.target.value)}
+                onClear={() => onSearchChange('')}
+                placeholder={searchPlaceholder}
+                prefixIcon={<Search className="w-3.5 h-3.5" />}
+                containerClassName="w-full sm:w-[250px] lg:w-[270px]"
               />
-            )}
 
-            {activeTab === 'high-port' && (
-              <AegisSelect
-                value={portSortBy}
-                onChange={(val) =>
-                  onPortSortByChange(val as 'linked-vulns' | 'public-first' | 'port')
-                }
-                options={PORT_SORT_OPTIONS}
-                className="w-[160px] shrink-0"
-              />
-            )}
-
-            {activeTab === 'weak-pwd' && (
-              <AegisSelect
-                value={weakSortBy}
-                onChange={(val) => onWeakSortByChange(val as 'unnotified-first' | 'ip')}
-                options={WEAK_SORT_OPTIONS}
-                className="w-[160px] shrink-0"
-              />
-            )}
-          </div>
-        </div>
-
-        {/* 第二排：各 Tab 专属筛选条 + 待处置/已处置切换 + 计数与重置 */}
-        <div className="px-4 py-2.5 border-t border-slate-200/75 dark:border-white/[0.06] bg-slate-50/55 dark:bg-white/[0.015] rounded-b-2xl flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 dark:text-slate-500 shrink-0 mr-0.5">
-              <ListFilter className="w-3.5 h-3.5" />
-              <span>筛选</span>
-            </span>
-
-            {/* 关键漏洞专属筛选：先按有无规则，再在已有规则下细分阻断 / 告警 */}
-            {activeTab === 'key-vuln' && (() => {
-              const isHasRuleScope =
-                vulnRuleFilter === 'has-rule' ||
-                vulnRuleFilter === 'block' ||
-                vulnRuleFilter === 'alert';
-
-              return (
-                <div className="inline-flex flex-wrap items-center gap-2">
-                  <div
-                    role="group"
-                    aria-label="按防护规则状态筛选关键漏洞"
-                    className="inline-flex flex-wrap items-center gap-0.5 p-0.5 rounded-xl bg-white dark:bg-slate-900/75 border border-slate-200/80 dark:border-white/[0.08]"
-                  >
-                    {(
-                      [
-                        {
-                          id: 'all',
-                          label: '全部',
-                          count: vulnRuleFilterCounts.all,
-                          active: vulnRuleFilter === 'all',
-                        },
-                        {
-                          id: 'no-rule',
-                          label: '暂无规则',
-                          count: vulnRuleFilterCounts.noRule,
-                          active: vulnRuleFilter === 'no-rule',
-                        },
-                        {
-                          id: 'has-rule',
-                          label: '已有规则',
-                          count: vulnRuleFilterCounts.hasRule,
-                          active: isHasRuleScope,
-                        },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => onVulnRuleFilterChange(opt.id)}
-                        className={`inline-flex items-center gap-1 h-[26px] px-2.5 rounded-lg text-[11.5px] transition-colors whitespace-nowrap ${
-                          opt.active
-                            ? 'bg-slate-100 dark:bg-white/[0.1] text-slate-900 dark:text-white font-semibold'
-                            : 'text-slate-500 dark:text-slate-400 font-medium hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.04]'
-                        }`}
-                      >
-                        <span>{opt.label}</span>
-                        <span className="font-mono text-[10.5px] text-slate-400 dark:text-slate-500 tabular-nums">
-                          {opt.count}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-
-                  {isHasRuleScope && (
-                    <div
-                      role="group"
-                      aria-label="按规则执行动作细分筛选"
-                      className="inline-flex flex-wrap items-center gap-0.5 p-0.5 rounded-xl bg-white dark:bg-slate-900/75 border border-slate-200/80 dark:border-white/[0.08]"
-                    >
-                      {(
-                        [
-                          {
-                            id: 'has-rule',
-                            label: '全部动作',
-                            count: vulnRuleFilterCounts.hasRule,
-                            icon: null,
-                          },
-                          {
-                            id: 'block',
-                            label: '阻断',
-                            count: vulnRuleFilterCounts.block,
-                            icon: <ShieldBan className="w-3 h-3 text-rose-500 dark:text-rose-400 shrink-0" />,
-                          },
-                          {
-                            id: 'alert',
-                            label: '告警',
-                            count: vulnRuleFilterCounts.alert,
-                            icon: <BellRing className="w-3 h-3 text-amber-500 dark:text-amber-400 shrink-0" />,
-                          },
-                        ] as const
-                      ).map((sub) => {
-                        const active = vulnRuleFilter === sub.id;
-                        return (
-                          <button
-                            key={sub.id}
-                            type="button"
-                            onClick={() => onVulnRuleFilterChange(sub.id)}
-                            className={`inline-flex items-center gap-1 h-[26px] px-2.5 rounded-lg text-[11.5px] transition-colors whitespace-nowrap ${
-                              active
-                                ? 'bg-slate-100 dark:bg-white/[0.1] text-slate-900 dark:text-white font-semibold'
-                                : 'text-slate-500 dark:text-slate-400 font-medium hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.04]'
-                            }`}
-                          >
-                            {sub.icon}
-                            <span>{sub.label}</span>
-                            <span className="font-mono text-[10.5px] text-slate-400 dark:text-slate-500 tabular-nums">
-                              {sub.count}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
-
-            {/* 高危端口专属筛选：端口类型 + 暴露状态 + Agent 状态 */}
-            {activeTab === 'high-port' && (
-              <>
+              {activeTab === 'key-vuln' && (
                 <AegisSelect
-                  value={portTypeFilter}
-                  onChange={(val) => onPortTypeFilterChange(val as 'all' | PortTypeOption)}
-                  options={PORT_TYPE_SELECT_OPTIONS}
-                  active={portTypeFilter !== 'all'}
-                  className="w-[136px] shrink-0"
+                  value={vulnSortBy}
+                  active={vulnSortBy !== 'severity'}
+                  onChange={(val) =>
+                    onVulnSortByChange(val as 'severity' | 'no-rule-first' | 'has-rule-first' | 'ip')
+                  }
+                  options={VULN_SORT_OPTIONS}
+                  className="w-[152px] shrink-0"
+                />
+              )}
+
+              {activeTab === 'high-port' && (
+                <AegisSelect
+                  value={portSortBy}
+                  active={portSortBy !== 'linked-vulns'}
+                  onChange={(val) =>
+                    onPortSortByChange(val as 'linked-vulns' | 'public-first' | 'port')
+                  }
+                  options={PORT_SORT_OPTIONS}
+                  className="w-[160px] shrink-0"
+                />
+              )}
+
+              {activeTab === 'weak-pwd' && (
+                <AegisSelect
+                  value={weakSortBy}
+                  active={weakSortBy !== 'unnotified-first'}
+                  onChange={(val) => onWeakSortByChange(val as 'unnotified-first' | 'ip')}
+                  options={WEAK_SORT_OPTIONS}
+                  className="w-[160px] shrink-0"
+                />
+              )}
+
+              <span
+                aria-hidden="true"
+                className="hidden sm:inline-block w-px h-4 bg-slate-200/80 dark:bg-white/[0.1]"
+              />
+
+              <AegisFilterTabs
+                ariaLabel="处置状态筛选"
+                value={dispositionFilter}
+                onChange={onDispositionFilterChange}
+                items={[
+                  { id: 'pending', label: '待处置' },
+                  {
+                    id: 'resolved',
+                    label: '已处置',
+                    icon: <CheckCircle2 className="w-3 h-3 shrink-0" />,
+                  },
+                ]}
+              />
+            </>
+          }
+        />
+
+        <AegisFilterBottomRow
+          countText={`共 ${currentTabTotal} 条`}
+          hasActiveFilters={hasFilters}
+          activeCount={activeFilterCount}
+          onReset={onResetFilters}
+        >
+          {/* 关键漏洞专属筛选：先按有无规则，再在已有规则下细分阻断 / 告警 */}
+          {activeTab === 'key-vuln' && (() => {
+            const isHasRuleScope =
+              vulnRuleFilter === 'has-rule' ||
+              vulnRuleFilter === 'block' ||
+              vulnRuleFilter === 'alert';
+
+            return (
+              <div className="inline-flex flex-wrap items-center gap-2">
+                <AegisFilterTabs
+                  prefixLabel="规则："
+                  ariaLabel="按防护规则状态筛选关键漏洞"
+                  value={isHasRuleScope ? 'has-rule' : vulnRuleFilter}
+                  onChange={onVulnRuleFilterChange}
+                  items={[
+                    { id: 'all', label: '全部', count: vulnRuleFilterCounts.all },
+                    { id: 'no-rule', label: '暂无规则', count: vulnRuleFilterCounts.noRule },
+                    { id: 'has-rule', label: '已有规则', count: vulnRuleFilterCounts.hasRule },
+                  ]}
                 />
 
-                <div
-                  role="group"
-                  aria-label="按暴露状态筛选高危端口"
-                  className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-white dark:bg-slate-900/75 border border-slate-200/80 dark:border-white/[0.08]"
-                >
-                  {(
-                    [
-                      { id: 'all', label: '全部暴露' },
-                      { id: 'public', label: '互联网暴露' },
-                    ] as const
-                  ).map((opt) => {
-                    const active = portExposureFilter === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => onPortExposureFilterChange(opt.id)}
-                        className={`h-[26px] px-2.5 rounded-lg text-[11.5px] transition-colors whitespace-nowrap ${
-                          active
-                            ? 'bg-slate-100 dark:bg-white/[0.1] text-slate-900 dark:text-white font-semibold'
-                            : 'text-slate-500 dark:text-slate-400 font-medium hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.04]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
+                {isHasRuleScope && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="hidden sm:inline-block w-px h-4 bg-slate-200/80 dark:bg-white/[0.1]"
+                    />
+                    <AegisFilterTabs
+                      ariaLabel="按规则执行动作细分筛选"
+                      value={vulnRuleFilter}
+                      onChange={onVulnRuleFilterChange}
+                      items={[
+                        { id: 'has-rule', label: '全部动作', count: vulnRuleFilterCounts.hasRule },
+                        {
+                          id: 'block',
+                          label: '阻断',
+                          count: vulnRuleFilterCounts.block,
+                          icon: <ShieldBan className="w-3 h-3 text-rose-500 dark:text-rose-400 shrink-0" />,
+                        },
+                        {
+                          id: 'alert',
+                          label: '告警',
+                          count: vulnRuleFilterCounts.alert,
+                          icon: <BellRing className="w-3 h-3 text-amber-500 dark:text-amber-400 shrink-0" />,
+                        },
+                      ]}
+                    />
+                  </>
+                )}
+              </div>
+            );
+          })()}
 
-                <div
-                  role="group"
-                  aria-label="按 Agent 状态筛选高危端口"
-                  className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-white dark:bg-slate-900/75 border border-slate-200/80 dark:border-white/[0.08]"
-                >
-                  {(
-                    [
-                      { id: 'all', label: '全部 Agent' },
-                      { id: 'installed', label: '已装 Agent' },
-                      { id: 'uninstalled', label: '未装 Agent' },
-                    ] as const
-                  ).map((opt) => {
-                    const active = agentFilter === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => onAgentFilterChange(opt.id)}
-                        className={`h-[26px] px-2.5 rounded-lg text-[11.5px] transition-colors whitespace-nowrap ${
-                          active
-                            ? 'bg-slate-100 dark:bg-white/[0.1] text-slate-900 dark:text-white font-semibold'
-                            : 'text-slate-500 dark:text-slate-400 font-medium hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.04]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            )}
+          {/* 高危端口专属筛选：端口类型 + 暴露状态 + Agent 状态 */}
+          {activeTab === 'high-port' && (
+            <>
+              <AegisSelect
+                value={portTypeFilter}
+                onChange={(val) => onPortTypeFilterChange(val as 'all' | PortTypeOption)}
+                options={PORT_TYPE_SELECT_OPTIONS}
+                active={portTypeFilter !== 'all'}
+                className="w-[136px] shrink-0"
+              />
 
-            {/* 弱口令待处置提示 */}
-            {activeTab === 'weak-pwd' && dispositionFilter === 'pending' && (
-              <span className="text-[11.5px] text-slate-500 dark:text-slate-400">
-                支持生成工单、导出整改通知单或发起复测验证
-              </span>
-            )}
+              <span
+                aria-hidden="true"
+                className="hidden sm:inline-block w-px h-4 bg-slate-200/80 dark:bg-white/[0.1]"
+              />
 
-            {activeTab === 'weak-pwd' && dispositionFilter === 'resolved' && (
-              <span className="text-[11.5px] text-slate-500 dark:text-slate-400">
-                已通过验证（不存在弱口令）的闭环记录
-              </span>
-            )}
-          </div>
+              <AegisFilterTabs
+                ariaLabel="按暴露状态筛选高危端口"
+                value={portExposureFilter}
+                onChange={onPortExposureFilterChange}
+                items={[
+                  { id: 'all', label: '全部暴露' },
+                  { id: 'public', label: '互联网暴露' },
+                ]}
+              />
 
-          {/* 右侧：统计 + 待处置/已处置切换 + 重置 */}
-          <div className="flex items-center gap-2.5 text-xs">
-            <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
-              共 <strong className="text-slate-800 dark:text-slate-100">{currentTabTotal}</strong> 条
+              <span
+                aria-hidden="true"
+                className="hidden sm:inline-block w-px h-4 bg-slate-200/80 dark:bg-white/[0.1]"
+              />
+
+              <AegisFilterTabs
+                ariaLabel="按 Agent 状态筛选高危端口"
+                value={agentFilter}
+                onChange={onAgentFilterChange}
+                items={[
+                  { id: 'all', label: '全部 Agent' },
+                  { id: 'installed', label: '已装 Agent' },
+                  { id: 'uninstalled', label: '未装 Agent' },
+                ]}
+              />
+            </>
+          )}
+
+          {/* 弱口令待处置提示 */}
+          {activeTab === 'weak-pwd' && dispositionFilter === 'pending' && (
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              支持生成工单、导出整改通知单或发起复测验证
             </span>
+          )}
 
-            <div
-              role="group"
-              aria-label="处置状态筛选"
-              className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-white dark:bg-slate-900/75 border border-slate-200/80 dark:border-white/[0.08]"
-            >
-              <button
-                type="button"
-                onClick={() => onDispositionFilterChange('pending')}
-                className={`h-[26px] px-2.5 rounded-lg text-[11.5px] font-medium transition-colors whitespace-nowrap ${
-                  dispositionFilter === 'pending'
-                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                待处置
-              </button>
-              <button
-                type="button"
-                onClick={() => onDispositionFilterChange('resolved')}
-                className={`inline-flex items-center gap-1 h-[26px] px-2.5 rounded-lg text-[11.5px] font-medium transition-colors whitespace-nowrap ${
-                  dispositionFilter === 'resolved'
-                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                }`}
-              >
-                <CheckCircle2 className="w-3 h-3 shrink-0" />
-                <span>已处置</span>
-              </button>
-            </div>
-
-            {hasFilters && (
-              <button
-                type="button"
-                onClick={onResetFilters}
-                className="inline-flex items-center gap-1 h-[28px] px-2 rounded-lg text-[11.5px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.06] transition-colors whitespace-nowrap"
-              >
-                <RotateCcw className="w-3 h-3 shrink-0" />
-                <span>重置 ({activeFilterCount})</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
+          {activeTab === 'weak-pwd' && dispositionFilter === 'resolved' && (
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              已通过验证（不存在弱口令）的闭环记录
+            </span>
+          )}
+        </AegisFilterBottomRow>
+      </AegisComplexFilterContainer>
 
       {/* 独立单条列表主体 + 底部常驻分页（参考暴露面 fillHeight 样式） */}
       {currentTabTotal === 0 ? (

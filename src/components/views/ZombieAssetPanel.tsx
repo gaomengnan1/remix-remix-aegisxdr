@@ -18,7 +18,7 @@ import {
   getAssetRiskMeta,
   ZombieConfig,
 } from '../../data/assetListData';
-import { AegisButton } from '../ui';
+import { AegisButton, AegisFilterTabs, AegisInput } from '../ui';
 import { ZombieStatusBadge } from './ZombieStatusBadge';
 
 type CauseFilter = 'all' | 'inactive_port' | 'no_access_only';
@@ -207,51 +207,27 @@ export function ZombieAssetPanel({
                 className="hidden sm:inline-block w-px h-4 bg-slate-200 dark:bg-white/[0.1]"
               />
 
-              <div className="inline-flex items-center p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-900/80 border border-slate-200/80 dark:border-white/[0.08]">
-                {causeOptions.map((opt) => {
-                  const active = causeFilter === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setCauseFilter(opt.id)}
-                      className={`inline-flex items-center gap-1 h-[25px] px-2.5 rounded-lg text-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                        active
-                          ? 'bg-white dark:bg-[#1E293B] text-violet-700 dark:text-violet-300 font-semibold shadow-xs ring-1 ring-violet-500/20'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                      }`}
-                    >
-                      <span>{opt.label}</span>
-                      <span className="font-mono text-[11px] tabular-nums opacity-75">
-                        {opt.count}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              <AegisFilterTabs
+                value={causeFilter}
+                onChange={setCauseFilter}
+                ariaLabel="僵尸资产成因筛选"
+                items={causeOptions.map((opt) => ({
+                  id: opt.id,
+                  label: opt.label,
+                  count: opt.count,
+                }))}
+              />
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0 ml-auto">
-              <div className="relative w-48">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={panelSearch}
-                  onChange={(e) => setPanelSearch(e.target.value)}
-                  placeholder="搜索 IP / 名称"
-                  className="w-full h-[26px] pl-8 pr-6 rounded-lg border border-slate-200/90 dark:border-white/[0.1] bg-slate-50/85 dark:bg-slate-900/70 text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-violet-500"
-                />
-                {panelSearch && (
-                  <button
-                    type="button"
-                    aria-label="清空搜索"
-                    onClick={() => setPanelSearch('')}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
+              <AegisInput
+                prefixIcon={<Search className="w-3.5 h-3.5" />}
+                value={panelSearch}
+                onChange={(e) => setPanelSearch(e.target.value)}
+                onClear={() => setPanelSearch('')}
+                placeholder="搜索 IP / 名称"
+                containerClassName="w-48"
+              />
 
               <AegisButton
                 variant="default"

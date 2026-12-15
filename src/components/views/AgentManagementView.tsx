@@ -6,7 +6,6 @@ import {
   PackagePlus,
   RefreshCw,
   Rocket,
-  RotateCcw,
   Search,
   Trash2,
   XCircle,
@@ -22,6 +21,7 @@ import {
   AegisModal,
   AegisPagination,
   AegisSelect,
+  AegisSimpleFilterBar,
   AegisTable,
   AegisTableColumn,
   AegisTabs,
@@ -563,125 +563,115 @@ export function AgentManagementView() {
         ]}
       />
 
-      <div className="shrink-0 rounded-2xl bg-white/86 dark:bg-[#172136]/80 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_8px_24px_-16px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_28px_-16px_rgba(0,0,0,0.55)] px-3 py-2.5 flex flex-wrap items-center gap-2">
-          {tab === 'packages' ? (
-            <>
-              <div className="flex-1 min-w-[220px] max-w-sm">
-                <AegisInput
-                  prefixIcon={<Search className="w-3.5 h-3.5" />}
-                  value={nameFilter}
-                  onChange={(e) => {
-                    setNameFilter(e.target.value);
-                    setPkgPage(1);
-                  }}
-                  placeholder="搜索包名或 SHA256 摘要..."
-                />
-              </div>
+      {tab === 'packages' ? (
+        <AegisSimpleFilterBar
+          countText={
+            hasPackageFilters
+              ? `命中 ${filteredPackages.length} / ${packages.length}`
+              : `共 ${filteredPackages.length} 个升级包`
+          }
+          hasActiveFilters={hasPackageFilters}
+          onReset={resetPackageFilters}
+        >
+          <AegisInput
+            prefixIcon={<Search className="w-3.5 h-3.5" />}
+            value={nameFilter}
+            onChange={(e) => {
+              setNameFilter(e.target.value);
+              setPkgPage(1);
+            }}
+            onClear={() => {
+              setNameFilter('');
+              setPkgPage(1);
+            }}
+            placeholder="搜索包名或 SHA256 摘要..."
+            containerClassName="w-full sm:w-72"
+          />
 
-              <div className="w-36 shrink-0">
-                <AegisSelect
-                  variant="standard"
-                  active={Boolean(versionFilter)}
-                  value={versionFilter}
-                  onChange={(v) => {
-                    setVersionFilter(v);
-                    setPkgPage(1);
-                  }}
-                  options={versionOptions}
-                />
-              </div>
+          <div className="w-36 shrink-0">
+            <AegisSelect
+              variant="standard"
+              active={Boolean(versionFilter)}
+              value={versionFilter}
+              onChange={(v) => {
+                setVersionFilter(v);
+                setPkgPage(1);
+              }}
+              options={versionOptions}
+            />
+          </div>
 
-              <div className="w-40 shrink-0">
-                <AegisSelect
-                  variant="standard"
-                  active={platformFilter !== 'all'}
-                  value={platformFilter}
-                  onChange={(v) => {
-                    setPlatformFilter(v);
-                    setPkgPage(1);
-                  }}
-                  options={PLATFORM_OPTIONS}
-                />
-              </div>
-
-              {hasPackageFilters && (
-                <button
-                  type="button"
-                  onClick={resetPackageFilters}
-                  className="inline-flex items-center gap-1 h-[31px] px-2.5 text-[12px] font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap cursor-pointer"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>重置</span>
-                </button>
-              )}
-
-              <span className="ml-auto font-mono text-[12px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                {hasPackageFilters
-                  ? `命中 ${filteredPackages.length} / ${packages.length}`
-                  : `共 ${filteredPackages.length} 个升级包`}
+          <div className="w-40 shrink-0">
+            <AegisSelect
+              variant="standard"
+              active={platformFilter !== 'all'}
+              value={platformFilter}
+              onChange={(v) => {
+                setPlatformFilter(v);
+                setPkgPage(1);
+              }}
+              options={PLATFORM_OPTIONS}
+            />
+          </div>
+        </AegisSimpleFilterBar>
+      ) : (
+        <AegisSimpleFilterBar
+          countText={
+            hasOperationFilters
+              ? `命中 ${filteredOperations.length} / ${operations.length}`
+              : `共 ${filteredOperations.length} 条任务`
+          }
+          hasActiveFilters={hasOperationFilters}
+          onReset={resetOperationFilters}
+          rightExtra={
+            <div className="hidden lg:flex items-center gap-2.5 text-xs text-slate-500 dark:text-slate-400">
+              <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                控制通道已连接
               </span>
-            </>
-          ) : (
-            <>
-              <div className="flex-1 min-w-[220px] max-w-sm">
-                <AegisInput
-                  prefixIcon={<Search className="w-3.5 h-3.5" />}
-                  value={opKeyword}
-                  onChange={(e) => {
-                    setOpKeyword(e.target.value);
-                    setOpPage(1);
-                  }}
-                  placeholder="搜索操作 ID、平台或目标 Agent..."
-                />
-              </div>
+              <span className="text-slate-300 dark:text-slate-700">|</span>
+              <span className="font-mono tabular-nums whitespace-nowrap">
+                核心 v1.1.34 · linux-amd64
+              </span>
+              <span className="text-slate-300 dark:text-slate-700">|</span>
+            </div>
+          }
+        >
+          <AegisInput
+            prefixIcon={<Search className="w-3.5 h-3.5" />}
+            value={opKeyword}
+            onChange={(e) => {
+              setOpKeyword(e.target.value);
+              setOpPage(1);
+            }}
+            onClear={() => {
+              setOpKeyword('');
+              setOpPage(1);
+            }}
+            placeholder="搜索操作 ID、平台或目标 Agent..."
+            containerClassName="w-full sm:w-72"
+          />
 
-              <div className="w-32 shrink-0">
-                <AegisSelect
-                  variant="standard"
-                  active={opStatusFilter !== 'all'}
-                  value={opStatusFilter}
-                  onChange={(v) => {
-                    setOpStatusFilter(v as 'all' | UpgradeOperation['status']);
-                    setOpPage(1);
-                  }}
-                  options={[
-                    { value: 'all', label: '状态：全部' },
-                    { value: 'pending', label: '待执行' },
-                    { value: 'running', label: '进行中' },
-                    { value: 'success', label: '成功' },
-                    { value: 'failed', label: '失败' },
-                  ]}
-                />
-              </div>
-
-              {hasOperationFilters && (
-                <button
-                  type="button"
-                  onClick={resetOperationFilters}
-                  className="inline-flex items-center gap-1 h-[31px] px-2.5 text-[12px] font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap cursor-pointer"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>重置</span>
-                </button>
-              )}
-
-              <div className="ml-auto flex flex-wrap items-center gap-3 text-[12px] text-slate-500 dark:text-slate-400">
-                <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium whitespace-nowrap">
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                  控制通道已连接
-                </span>
-                <span className="hidden sm:inline text-slate-300 dark:text-slate-700">|</span>
-                <span className="font-mono tabular-nums whitespace-nowrap">
-                  核心 v1.1.34 · linux-amd64
-                </span>
-                <span className="hidden sm:inline text-slate-300 dark:text-slate-700">|</span>
-                <span className="font-mono tabular-nums whitespace-nowrap">
-                  共 {filteredOperations.length} 条任务
-                </span>
-              </div>
-            </>
-          )}
-      </div>
+          <div className="w-32 shrink-0">
+            <AegisSelect
+              variant="standard"
+              active={opStatusFilter !== 'all'}
+              value={opStatusFilter}
+              onChange={(v) => {
+                setOpStatusFilter(v as 'all' | UpgradeOperation['status']);
+                setOpPage(1);
+              }}
+              options={[
+                { value: 'all', label: '状态：全部' },
+                { value: 'pending', label: '待执行' },
+                { value: 'running', label: '进行中' },
+                { value: 'success', label: '成功' },
+                { value: 'failed', label: '失败' },
+              ]}
+            />
+          </div>
+        </AegisSimpleFilterBar>
+      )}
 
       {tab === 'packages' ? (
         <div className="flex-1 min-h-0 flex flex-col gap-3">

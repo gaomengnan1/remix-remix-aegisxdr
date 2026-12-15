@@ -21,6 +21,7 @@ import {
   AegisInput,
   AegisPagination,
   AegisSelect,
+  AegisSimpleFilterBar,
   AegisTable,
   AegisTableColumn,
 } from '../ui';
@@ -309,66 +310,57 @@ export function PolicyTableView() {
         </div>
       </section>
 
-      <div className="shrink-0 rounded-2xl backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] bg-white/85 dark:bg-[#161F33]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] overflow-hidden">
-        <div className="px-4 py-2.5 flex flex-wrap items-center gap-2.5">
-          <div className="w-[200px] max-w-full">
-            <AegisInput
-              prefixIcon={<Search className="w-3.5 h-3.5" />}
-              placeholder="源 / 目的 IP"
-              value={ipQuery}
-              onChange={(e) => {
-                setIpQuery(e.target.value);
-                setPage(1);
-              }}
-              onClear={() => {
-                setIpQuery('');
-                setPage(1);
-              }}
-            />
-          </div>
-          <div className="w-[112px] max-w-full">
-            <AegisInput
-              placeholder="目的端口"
-              value={portQuery}
-              onChange={(e) => {
-                setPortQuery(e.target.value);
-                setPage(1);
-              }}
-              onClear={() => {
-                setPortQuery('');
-                setPage(1);
-              }}
-            />
-          </div>
-          <div className="w-[112px] max-w-full">
-            <AegisSelect
-              variant="standard"
-              value={actionFilter}
-              onChange={(v) => {
-                setActionFilter(v as ActionFilter);
-                setPage(1);
-              }}
-              options={[
-                { value: 'all', label: '全部动作' },
-                { value: '允许', label: '允许' },
-                { value: '拒绝', label: '拒绝' },
-              ]}
-            />
-          </div>
-          {activeFilterCount > 0 ? (
-            <div className="flex items-center gap-2.5 ml-auto text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              <span>命中 {rows.length}/{kpiStats.total}</span>
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="font-sans text-[12px] font-medium text-violet-600 dark:text-violet-300 hover:underline cursor-pointer"
-              >
-                重置
-              </button>
-            </div>
-          ) : null}
+      <AegisSimpleFilterBar
+        countText={
+          activeFilterCount > 0 ? `命中 ${rows.length} / ${kpiStats.total}` : `共 ${kpiStats.total} 条`
+        }
+        hasActiveFilters={activeFilterCount > 0}
+        onReset={resetFilters}
+      >
+        <AegisInput
+          prefixIcon={<Search className="w-3.5 h-3.5" />}
+          placeholder="源 / 目的 IP"
+          value={ipQuery}
+          onChange={(e) => {
+            setIpQuery(e.target.value);
+            setPage(1);
+          }}
+          onClear={() => {
+            setIpQuery('');
+            setPage(1);
+          }}
+          containerClassName="w-[200px] max-w-full"
+        />
+        <AegisInput
+          placeholder="目的端口"
+          value={portQuery}
+          onChange={(e) => {
+            setPortQuery(e.target.value);
+            setPage(1);
+          }}
+          onClear={() => {
+            setPortQuery('');
+            setPage(1);
+          }}
+          containerClassName="w-[112px] max-w-full"
+        />
+        <div className="w-[112px] max-w-full shrink-0">
+          <AegisSelect
+            variant="standard"
+            active={actionFilter !== 'all'}
+            value={actionFilter}
+            onChange={(v) => {
+              setActionFilter(v as ActionFilter);
+              setPage(1);
+            }}
+            options={[
+              { value: 'all', label: '全部动作' },
+              { value: '允许', label: '允许' },
+              { value: '拒绝', label: '拒绝' },
+            ]}
+          />
         </div>
-      </div>
+      </AegisSimpleFilterBar>
 
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-3">
         {rows.length === 0 ? (

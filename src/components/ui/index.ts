@@ -82,3 +82,19 @@ export {
   AegisToastViewport,
 } from './AegisToast';
 export type { AegisToastItem, AegisToastTone, AegisToastVariant } from './AegisToast';
+
+export {
+  AEGIS_FILTER_RESET_BUTTON,
+  AEGIS_FILTER_SURFACE,
+  AegisComplexFilterContainer,
+  AegisFilterBottomRow,
+  AegisFilterCount,
+  AegisFilterFacetToggle,
+  AegisFilterResetButton,
+  AegisFilterTabs,
+  AegisFilterTopRow,
+  AegisFilterViewSwitch,
+  AegisSimpleFilterBar,
+} from './AegisListFilter';
+export type { AegisFilterTabOption, AegisFilterViewSwitchOption } from './AegisListFilter';
+

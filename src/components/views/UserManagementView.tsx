@@ -5,7 +5,6 @@ import {
   KeyRound,
   Lock,
   Plus,
-  RotateCcw,
   Search,
   Shield,
   ShieldCheck,
@@ -22,6 +21,7 @@ import {
   AegisModal,
   AegisPagination,
   AegisSelect,
+  AegisSimpleFilterBar,
   AegisSwitch,
   AegisTable,
   AegisTableColumn,
@@ -652,72 +652,66 @@ export function UserManagementView() {
       />
 
       {activeTab === 'users' ? (
-        <div className="shrink-0 rounded-2xl bg-white/86 dark:bg-[#172136]/80 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_8px_24px_-16px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_28px_-16px_rgba(0,0,0,0.55)] px-3 py-2.5 flex flex-wrap items-center gap-2">
-            <div className="flex-1 min-w-[220px] max-w-sm">
-              <AegisInput
-                prefixIcon={<Search className="w-3.5 h-3.5" />}
-                value={keyword}
-                onChange={(e) => {
-                  setKeyword(e.target.value);
-                  setPage(1);
-                }}
-                placeholder="搜索账号、姓名、部门或手机号..."
-              />
-            </div>
+        <AegisSimpleFilterBar
+          countText={
+            hasUserFilters
+              ? `命中 ${filteredUsers.length} / ${users.length}`
+              : `共 ${filteredUsers.length} 个账号`
+          }
+          hasActiveFilters={hasUserFilters}
+          onReset={resetUserFilters}
+        >
+          <AegisInput
+            prefixIcon={<Search className="w-3.5 h-3.5" />}
+            value={keyword}
+            onChange={(e) => {
+              setKeyword(e.target.value);
+              setPage(1);
+            }}
+            onClear={() => {
+              setKeyword('');
+              setPage(1);
+            }}
+            placeholder="搜索账号、姓名、部门或手机号..."
+            containerClassName="w-full sm:w-72"
+          />
 
-            <div className="w-36 shrink-0">
-              <AegisSelect
-                variant="standard"
-                active={roleFilter !== 'all'}
-                value={roleFilter}
-                onChange={(v) => {
-                  setRoleFilter(v as 'all' | SystemRoleName);
-                  setPage(1);
-                }}
-                options={[
-                  { value: 'all', label: '角色：全部' },
-                  { value: '超级管理员', label: '超级管理员' },
-                  { value: '系统管理员', label: '系统管理员' },
-                  { value: '安全管理员', label: '安全管理员' },
-                  { value: '审计管理员', label: '审计管理员' },
-                ]}
-              />
-            </div>
+          <div className="w-36 shrink-0">
+            <AegisSelect
+              variant="standard"
+              active={roleFilter !== 'all'}
+              value={roleFilter}
+              onChange={(v) => {
+                setRoleFilter(v as 'all' | SystemRoleName);
+                setPage(1);
+              }}
+              options={[
+                { value: 'all', label: '角色：全部' },
+                { value: '超级管理员', label: '超级管理员' },
+                { value: '系统管理员', label: '系统管理员' },
+                { value: '安全管理员', label: '安全管理员' },
+                { value: '审计管理员', label: '审计管理员' },
+              ]}
+            />
+          </div>
 
-            <div className="w-32 shrink-0">
-              <AegisSelect
-                variant="standard"
-                active={statusFilter !== 'all'}
-                value={statusFilter}
-                onChange={(v) => {
-                  setStatusFilter(v as 'all' | 'enabled' | 'disabled');
-                  setPage(1);
-                }}
-                options={[
-                  { value: 'all', label: '状态：全部' },
-                  { value: 'enabled', label: '仅启用' },
-                  { value: 'disabled', label: '已停用' },
-                ]}
-              />
-            </div>
-
-            {hasUserFilters && (
-              <button
-                type="button"
-                onClick={resetUserFilters}
-                className="inline-flex items-center gap-1 h-[31px] px-2.5 text-[12px] font-medium text-violet-600 dark:text-violet-400 hover:underline whitespace-nowrap cursor-pointer"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>重置</span>
-              </button>
-            )}
-
-            <span className="ml-auto font-mono text-[12px] tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
-              {hasUserFilters
-                ? `命中 ${filteredUsers.length} / ${users.length}`
-                : `共 ${filteredUsers.length} 个账号`}
-            </span>
-        </div>
+          <div className="w-32 shrink-0">
+            <AegisSelect
+              variant="standard"
+              active={statusFilter !== 'all'}
+              value={statusFilter}
+              onChange={(v) => {
+                setStatusFilter(v as 'all' | 'enabled' | 'disabled');
+                setPage(1);
+              }}
+              options={[
+                { value: 'all', label: '状态：全部' },
+                { value: 'enabled', label: '仅启用' },
+                { value: 'disabled', label: '已停用' },
+              ]}
+            />
+          </div>
+        </AegisSimpleFilterBar>
       ) : (
         <div className="shrink-0 text-[12px] text-slate-500 dark:text-slate-400">
           三权分立权限矩阵 · 当前：

@@ -18,7 +18,6 @@ import {
   Pencil,
   Plus,
   Radar,
-  RotateCcw,
   Search,
   Server,
   ShieldAlert,
@@ -30,7 +29,11 @@ import {
 } from 'lucide-react';
 import {
   AegisButton,
+  AegisComplexFilterContainer,
   AegisEmptyState,
+  AegisFilterBottomRow,
+  AegisFilterTabs,
+  AegisFilterTopRow,
   AegisInput,
   AegisModal,
   AegisPagination,
@@ -1324,94 +1327,77 @@ export function AssetListView() {
       />
 
       <div ref={tableContainerRef} className="relative flex min-h-0 flex-1 flex-col gap-3">
-      {/* 资产台账筛选工具栏（含是否僵尸资产过滤） */}
-      <div className="shrink-0 rounded-2xl backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] bg-white/85 dark:bg-[#161F33]/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] overflow-hidden">
-        {/* 第一排：风险分层快筛 + 搜索 */}
-        <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex items-center p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-900/75 border border-slate-200/75 dark:border-white/[0.07]">
-            {(
-              [
-                { id: 'all', label: '全部风险' },
-                { id: 'high', label: '高风险' },
-                { id: 'medium', label: '中风险' },
-                { id: 'low', label: '低风险' },
-              ] as { id: RiskLevelFilter; label: string }[]
-            ).map((opt) => {
-              const active = riskLevelFilter === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => {
-                    setRiskLevelFilter(opt.id);
-                    setPage(1);
-                  }}
-                  className={`inline-flex items-center h-[27px] px-2.5 rounded-[9px] text-xs transition-colors whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'bg-white dark:bg-[#1E293B] text-violet-700 dark:text-violet-300 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/25 dark:ring-violet-400/35'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="w-[260px] ml-auto">
-            <AegisInput
-                prefixIcon={<Search className="w-3.5 h-3.5" />}
-                placeholder="搜索 IP、名称、安全域、操作系统..."
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
+      {/* 资产台账双排清透磨砂过滤区（含是否僵尸资产过滤） */}
+      <AegisComplexFilterContainer>
+        <AegisFilterTopRow
+          left={
+            <>
+              <AegisFilterTabs
+                prefixLabel="风险："
+                ariaLabel="按风险等级筛选"
+                value={riskLevelFilter}
+                onChange={(id) => {
+                  setRiskLevelFilter(id);
                   setPage(1);
                 }}
+                items={[
+                  { id: 'all', label: '全部风险' },
+                  { id: 'high', label: '高风险' },
+                  { id: 'medium', label: '中风险' },
+                  { id: 'low', label: '低风险' },
+                ]}
+              />
+
+              <span aria-hidden="true" className="hidden sm:inline-block w-px h-4 bg-slate-200/80 dark:bg-white/[0.1]" />
+
+              <AegisFilterTabs
+                ariaLabel="按重要等级筛选"
+                value={criticalityFilter}
+                onChange={(id) => {
+                  setCriticalityFilter(id);
+                  setPage(1);
+                }}
+                items={[
+                  { id: 'all', label: '全部等级' },
+                  { id: '核心', label: '核心' },
+                  { id: '重要', label: '重要' },
+                  { id: '一般', label: '一般' },
+                ]}
+              />
+            </>
+          }
+          right={
+            <AegisInput
+              prefixIcon={<Search className="w-3.5 h-3.5" />}
+              placeholder="搜索 IP、名称、安全域、操作系统..."
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
               onClear={() => {
                 setSearchQuery('');
                 setPage(1);
               }}
+              containerClassName="w-full sm:w-[260px]"
             />
-          </div>
-        </div>
+          }
+        />
 
-        {/* 第二排：重要等级 + 安全域 + 操作系统 + Agent 状态 + 发现时间 + 重置 */}
-        <div className="px-4 py-2 border-t border-slate-200/75 dark:border-white/[0.07] bg-slate-50/55 dark:bg-white/[0.02] flex flex-wrap items-center gap-2.5">
-          <div className="inline-flex items-center p-0.5 rounded-xl bg-slate-100/90 dark:bg-slate-900/75 border border-slate-200/75 dark:border-white/[0.07]">
-            {(
-              [
-                { id: 'all', label: '全部等级' },
-                { id: '核心', label: '核心' },
-                { id: '重要', label: '重要' },
-                { id: '一般', label: '一般' },
-              ] as { id: CriticalityFilter; label: string }[]
-            ).map((opt) => {
-              const active = criticalityFilter === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => {
-                    setCriticalityFilter(opt.id);
-                    setPage(1);
-                  }}
-                  className={`inline-flex items-center h-[27px] px-2.5 rounded-[9px] text-xs transition-colors whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'bg-white dark:bg-[#1E293B] text-violet-700 dark:text-violet-300 font-semibold shadow-[0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-violet-500/25 dark:ring-violet-400/35'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <span aria-hidden="true" className="w-px h-4 bg-slate-200/80 dark:bg-white/[0.1]" />
-
-          <div className="w-[164px]">
+        <AegisFilterBottomRow
+          countText={
+            activeFilterCount > 0
+              ? `命中 ${filteredAssets.length} / ${kpiStats.total}`
+              : `共 ${kpiStats.total} 台`
+          }
+          hasActiveFilters={activeFilterCount > 0}
+          activeCount={activeFilterCount}
+          onReset={resetFilters}
+        >
+          <div className="w-[164px] shrink-0">
             <AegisSelect
               variant="standard"
+              active={subnetFilter !== 'all'}
               value={subnetFilter}
               onChange={(v) => {
                 setSubnetFilter(v);
@@ -1424,9 +1410,10 @@ export function AssetListView() {
             />
           </div>
 
-          <div className="w-[184px]">
+          <div className="w-[184px] shrink-0">
             <AegisSelect
               variant="standard"
+              active={osFilter !== 'all'}
               value={osFilter}
               onChange={(v) => {
                 setOsFilter(v);
@@ -1439,9 +1426,10 @@ export function AssetListView() {
             />
           </div>
 
-          <div className="w-[146px]">
+          <div className="w-[146px] shrink-0">
             <AegisSelect
               variant="standard"
+              active={agentInstallFilter !== 'all'}
               value={agentInstallFilter}
               onChange={(v) => {
                 setAgentInstallFilter(v as AgentInstallFilter);
@@ -1457,9 +1445,10 @@ export function AssetListView() {
             />
           </div>
 
-          <div className="w-[144px]">
+          <div className="w-[144px] shrink-0">
             <AegisSelect
               variant="standard"
+              active={zombieFilter !== 'all'}
               value={zombieFilter}
               onChange={(v) => {
                 setZombieFilter(v as ZombieFilter);
@@ -1473,9 +1462,10 @@ export function AssetListView() {
             />
           </div>
 
-          <div className="w-[126px]">
+          <div className="w-[126px] shrink-0">
             <AegisSelect
               variant="standard"
+              active={timeFilter !== 'all'}
               value={timeFilter}
               onChange={(v) => {
                 setTimeFilter(v as TimeFilter);
@@ -1489,18 +1479,8 @@ export function AssetListView() {
               ]}
             />
           </div>
-
-          <button
-            type="button"
-            onClick={resetFilters}
-            disabled={activeFilterCount === 0}
-            className="ml-auto inline-flex items-center gap-1.5 h-[27px] px-2.5 rounded-lg text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-violet-700 dark:hover:text-violet-300 hover:bg-violet-500/[0.08] disabled:opacity-45 disabled:pointer-events-none transition-colors whitespace-nowrap shrink-0"
-          >
-            <RotateCcw className="w-3 h-3" />
-            <span>重置筛选{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
-          </button>
-        </div>
-      </div>
+        </AegisFilterBottomRow>
+      </AegisComplexFilterContainer>
 
       {selectionMode && (
         <div className="shrink-0 rounded-xl border border-violet-300/70 dark:border-violet-400/25 bg-violet-50/70 dark:bg-violet-500/[0.08] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5">

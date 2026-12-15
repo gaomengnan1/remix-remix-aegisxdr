@@ -13,6 +13,7 @@ import {
   AegisEmptyState,
   AegisInput,
   AegisPagination,
+  AegisSimpleFilterBar,
   AegisTable,
   AegisTableColumn,
   AegisTableRowAction,
@@ -384,37 +385,43 @@ function PolicyLogsSection({
         </div>
       </section>
 
-      {/* 两层磨砂过滤工具栏 + 表格 + 胶囊分页 */}
+      {/* 统一单排清透磨砂过滤条 + 表格 + 胶囊分页 */}
       <div className="flex min-h-0 flex-1 flex-col gap-3">
-        <div className="shrink-0 rounded-2xl bg-white/86 dark:bg-[#172136]/80 backdrop-blur-xl border border-slate-200/85 dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.92),0_8px_24px_-16px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_28px_-16px_rgba(0,0,0,0.55)] p-3 space-y-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex-1 min-w-[180px]">
-              <AegisInput
-                prefixIcon={<Search className="w-3.5 h-3.5" />}
-                placeholder="策略名称或阻断原因"
-                aria-label="搜索策略名称或阻断原因"
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-              />
-            </div>
-            <div className="w-[168px] shrink-0">
-              <AegisInput
-                placeholder="源 IP"
-                aria-label="搜索攻击源 IP"
-                value={srcQuery}
-                onChange={(e) => setSrcQuery(e.target.value)}
-              />
-            </div>
-            <div className="w-[188px] shrink-0">
-              <AegisInput
-                placeholder="目的 IP 或端口"
-                aria-label="搜索受访目的 IP 或端口"
-                value={dstQuery}
-                onChange={(e) => setDstQuery(e.target.value)}
-              />
-            </div>
-          </div>
-        </div>
+        <AegisSimpleFilterBar
+          countText={
+            hasActiveFilter
+              ? `命中 ${filteredRows.length} / ${POLICY_BLOCK_LOGS.length}`
+              : `共 ${filteredRows.length} 条`
+          }
+          hasActiveFilters={hasActiveFilter}
+          onReset={resetFilters}
+        >
+          <AegisInput
+            prefixIcon={<Search className="w-3.5 h-3.5" />}
+            placeholder="策略名称或阻断原因"
+            aria-label="搜索策略名称或阻断原因"
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            onClear={() => setKeyword('')}
+            containerClassName="w-full sm:w-64"
+          />
+          <AegisInput
+            placeholder="源 IP"
+            aria-label="搜索攻击源 IP"
+            value={srcQuery}
+            onChange={(e) => setSrcQuery(e.target.value)}
+            onClear={() => setSrcQuery('')}
+            containerClassName="w-[168px] shrink-0"
+          />
+          <AegisInput
+            placeholder="目的 IP 或端口"
+            aria-label="搜索受访目的 IP 或端口"
+            value={dstQuery}
+            onChange={(e) => setDstQuery(e.target.value)}
+            onClear={() => setDstQuery('')}
+            containerClassName="w-[188px] shrink-0"
+          />
+        </AegisSimpleFilterBar>
 
         {filteredRows.length === 0 ? (
           <div className="flex min-h-0 flex-1 flex-col justify-center">
