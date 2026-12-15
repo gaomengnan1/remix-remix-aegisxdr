@@ -860,13 +860,11 @@ export function ScanDefenseView({
                       id: 'cards',
                       label: '独立卡片',
                       icon: <LayoutGrid className="w-3.5 h-3.5 shrink-0" />,
-                      showLabel: true,
                     },
                     {
                       id: 'table',
                       label: '标准表格',
                       icon: <Table2 className="w-3.5 h-3.5 shrink-0" />,
-                      showLabel: true,
                     },
                   ]}
                 />

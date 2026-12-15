@@ -104,17 +104,32 @@ export function AegisFilterTopRow({
   left,
   right,
   className = '',
+  pinBaseline = false,
 }: {
   left: React.ReactNode;
   right?: React.ReactNode;
   className?: string;
+  /** 左侧是底部指示线页签时，把指示线贴在这一行的底边上。 */
+  pinBaseline?: boolean;
 }) {
   return (
     <div
-      className={`px-4 py-2.5 border-b border-slate-200/70 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-3 ${className}`}
+      className={`px-4 border-b border-slate-200/70 dark:border-white/[0.06] flex flex-wrap justify-between gap-3 ${
+        pinBaseline ? 'min-h-[52px] items-stretch' : 'items-center py-2.5'
+      } ${className}`}
     >
-      <div className="flex flex-wrap items-center gap-2.5 min-w-0">{left}</div>
-      {right && <div className="flex flex-wrap items-center gap-2.5 ml-auto shrink-0">{right}</div>}
+      <div
+        className={`flex flex-wrap min-w-0 ${
+          pinBaseline ? 'items-stretch self-stretch' : 'items-center gap-2.5'
+        }`}
+      >
+        {left}
+      </div>
+      {right && (
+        <div className="flex flex-wrap items-center gap-2.5 ml-auto shrink-0 self-center">
+          {right}
+        </div>
+      )}
     </div>
   );
 }
@@ -180,7 +195,7 @@ export function AegisFilterTabs<T extends string>({
 }) {
   return (
     <div
-      role={ariaLabel ? 'tablist' : undefined}
+      role="group"
       aria-label={ariaLabel}
       className={`flex flex-wrap items-center gap-1.5 ${className}`}
     >
@@ -195,8 +210,7 @@ export function AegisFilterTabs<T extends string>({
           <button
             key={tab.id}
             type="button"
-            role={ariaLabel ? 'tab' : undefined}
-            aria-selected={ariaLabel ? active : undefined}
+            aria-pressed={active}
             onClick={() => onChange(tab.id)}
             className={`h-[27px] px-2.5 rounded-lg text-xs inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
               active

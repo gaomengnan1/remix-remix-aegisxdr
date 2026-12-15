@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Columns3,
   Eye,
-  Filter,
   Info,
   Layers,
   LayoutGrid,
@@ -37,6 +36,7 @@ import {
   AegisInput,
   AegisPagination,
   AegisSelect,
+  AegisTabs,
 } from '../../ui';
 import { AegisButton } from '../../aegis/AegisButton';
 import { AegisSeverityBadge } from '../../aegis/AegisBadge';
@@ -135,7 +135,6 @@ export interface VulnIntelSplitWorkspaceProps {
     allScannedNotDetected: boolean;
   };
   onBatchEnqueue: () => void;
-  onOpenConditionModal: () => void;
   onOpenIntelDetail: (id: string) => void;
   onOpenFeedbackModal: (record: VulnIntelRecord) => void;
   onTriggerSingleFromIntel: (record: VulnIntelRecord) => void;
@@ -203,7 +202,6 @@ export function VulnIntelSplitWorkspace({
   getTaskIngestStats,
   getTaskBlindSpotStats,
   onBatchEnqueue,
-  onOpenConditionModal,
   onOpenIntelDetail,
   onOpenFeedbackModal,
   onTriggerSingleFromIntel,
@@ -461,8 +459,11 @@ export function VulnIntelSplitWorkspace({
       {/* ==================== 1. 独立标签与双排清透磨砂控制卡 ==================== */}
       <AegisComplexFilterContainer className="relative z-20">
         <AegisFilterTopRow
+          pinBaseline
           left={
-            <AegisFilterTabs
+            <AegisTabs
+              variant="underline"
+              className="!border-b-0 gap-6 h-full [&_button]:h-full"
               ariaLabel="漏洞情报工作区标签"
               value={activeTab}
               onChange={setActiveTab}
@@ -498,32 +499,20 @@ export function VulnIntelSplitWorkspace({
                     {
                       id: 'card',
                       label: '卡片',
-                      showLabel: true,
                       icon: <LayoutGrid className="w-3.5 h-3.5" />,
                     },
                     {
                       id: 'severity-group',
                       label: '等级分组',
-                      showLabel: true,
                       icon: <Layers className="w-3.5 h-3.5" />,
                     },
                     {
                       id: 'table',
                       label: '表格',
-                      showLabel: true,
                       icon: <Table2 className="w-3.5 h-3.5" />,
                     },
                   ]}
                 />
-
-                <HostAegisButton
-                  variant="primary"
-                  size="table"
-                  leftIcon={<Filter className="w-3.5 h-3.5" />}
-                  onClick={onOpenConditionModal}
-                >
-                  按条件发起验证
-                </HostAegisButton>
               </>
             ) : (
               <AegisInput

@@ -502,7 +502,7 @@ export function SpecManualDrawer({ open, onClose }: SpecManualDrawerProps) {
                   <strong>表格与看板联动</strong>：表格「漏洞名称 / CVE」为主弹性宽列，「比对结果」定宽且严格单行不换行，通过 Portal 挂载的 <code className="font-mono">CellHoverTooltip</code> 展示完整明细防 overflow 裁切；看板「已完成」列内结论快筛切到表格时自动同步至全局结论筛选。
                 </li>
                 <li>
-                  <strong>浮层严格互斥</strong>：<code className="font-mono">detailIntelId / detailTaskId / syncDrawerOpen / specDrawerOpen / condModalOpen / feedbackTarget / rerunConfirmTask</code> 打开任一浮层自动关闭其他浮层。
+                  <strong>浮层严格互斥</strong>：<code className="font-mono">detailIntelId / detailTaskId / syncDrawerOpen / specDrawerOpen / feedbackTarget / rerunConfirmTask</code> 打开任一浮层自动关闭其他浮层。
                 </li>
               </ul>
             </div>

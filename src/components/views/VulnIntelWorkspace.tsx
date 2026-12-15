@@ -193,11 +193,6 @@ export function VulnIntelWorkspace({
   const [blindSpotSearch, setBlindSpotSearch] = useState('');
 
   // Condition-based Triage Modal (1.1.7 入口二)
-  const [condModalOpen, setCondModalOpen] = useState(false);
-  const [condKeyword, setCondKeyword] = useState('');
-  const [condComponent, setCondComponent] = useState('all');
-  const [condFingerprint, setCondFingerprint] = useState('');
-  const [condTriggerNowIfOff, setCondTriggerNowIfOff] = useState(true);
 
   // Feedback Modal
   const [feedbackTarget, setFeedbackTarget] = useState<VulnIntelRecord | null>(null);
@@ -235,7 +230,6 @@ export function VulnIntelWorkspace({
     setSpecDrawerOpen(false);
     setDetailIntelId(null);
     setDetailTaskId(null);
-    setCondModalOpen(false);
     setFeedbackTarget(null);
     setRerunConfirmTask(null);
   };
@@ -259,7 +253,6 @@ export function VulnIntelWorkspace({
     setSyncDrawerOpen(false);
     setSpecDrawerOpen(false);
     setDetailIntelId(null);
-    setCondModalOpen(false);
     setFeedbackTarget(null);
     setRerunConfirmTask(null);
     if (assetTab) {
@@ -270,15 +263,6 @@ export function VulnIntelWorkspace({
 
   const closeTaskDetailDrawer = () => {
     setDetailTaskId(null);
-  };
-
-  const openConditionModal = () => {
-    closeAllOverlays();
-    setCondKeyword('');
-    setCondComponent('all');
-    setCondFingerprint('');
-    setCondTriggerNowIfOff(true);
-    setCondModalOpen(true);
   };
 
   const openFeedbackModal = (record: VulnIntelRecord) => {
@@ -1170,11 +1154,6 @@ export function VulnIntelWorkspace({
   };
 
   // ==================== Filtered Lists & Derived Counts ====================
-  const componentOptions = useMemo(() => {
-    const uniq = Array.from(new Set(intelList.map((i) => i.component)));
-    return [{ value: 'all', label: '全部组件' }, ...uniq.map((c) => ({ value: c, label: c }))];
-  }, [intelList]);
-
   const filteredIntel = useMemo(() => {
     const q = intelKeyword.trim().toLowerCase();
     return intelList.filter((item) => {
@@ -1190,19 +1169,6 @@ export function VulnIntelWorkspace({
       return mQ && mSev && mLife;
     });
   }, [intelList, intelKeyword, intelSeverity, intelLifecycleFilter]);
-
-  const condMatchedIntel = useMemo(() => {
-    const kw = condKeyword.trim().toLowerCase();
-    const fp = condFingerprint.trim().toLowerCase();
-    return intelList.filter((item) => {
-      if (item.lifecycleStatus === 'offline') return false;
-      const mKw =
-        !kw || item.title.toLowerCase().includes(kw) || item.cveId.toLowerCase().includes(kw);
-      const mComp = condComponent === 'all' || item.component === condComponent;
-      const mFp = !fp || item.fingerprint.toLowerCase().includes(fp);
-      return mKw && mComp && mFp;
-    });
-  }, [intelList, condKeyword, condComponent, condFingerprint]);
 
   const filteredQueue = useMemo(() => {
     const q = queueKeyword.trim().toLowerCase();
@@ -2214,12 +2180,6 @@ export function VulnIntelWorkspace({
 
   const latestSyncLog = syncLogs[0];
 
-  const handleSubmitConditionTriage = () => {
-    if (condMatchedIntel.length === 0) return;
-    setCondModalOpen(false);
-    executeFingerprintVerification(condMatchedIntel, '条件发起', true);
-  };
-
   const handleSubmitFeedback = () => {
     if (!feedbackTarget) return;
     if (!feedbackComment.trim()) {
@@ -2402,22 +2362,8 @@ export function VulnIntelWorkspace({
       {/* ==================== DRAWER 4: 二期需求文档与前后端统一口径手册 ==================== */}
       <SpecManualDrawer open={specDrawerOpen} onClose={() => setSpecDrawerOpen(false)} />
 
-      {/* ==================== MODALS: 条件排查 / 反馈 / 重新排查二次确认 ==================== */}
+      {/* ==================== MODALS: 反馈 / 重新排查二次确认 ==================== */}
       <VulnIntelModals
-        condModalOpen={condModalOpen}
-        onCloseCondModal={() => setCondModalOpen(false)}
-        condKeyword={condKeyword}
-        setCondKeyword={setCondKeyword}
-        condComponent={condComponent}
-        setCondComponent={setCondComponent}
-        condFingerprint={condFingerprint}
-        setCondFingerprint={setCondFingerprint}
-        condTriggerNowIfOff={condTriggerNowIfOff}
-        setCondTriggerNowIfOff={setCondTriggerNowIfOff}
-        componentOptions={componentOptions}
-        condMatchedIntel={condMatchedIntel}
-        autoTriageEnabled={autoTriageEnabled}
-        onSubmitConditionTriage={handleSubmitConditionTriage}
         feedbackTarget={feedbackTarget}
         onCloseFeedbackModal={() => setFeedbackTarget(null)}
         feedbackType={feedbackType}
@@ -2534,7 +2480,6 @@ export function VulnIntelWorkspace({
         getTaskIngestStats={getTaskIngestStats}
         getTaskBlindSpotStats={getTaskBlindSpotStats}
         onBatchEnqueue={handleBatchEnqueue}
-        onOpenConditionModal={openConditionModal}
         onOpenIntelDetail={openIntelDetail}
         onOpenFeedbackModal={openFeedbackModal}
         onTriggerSingleFromIntel={handleTriggerSingleFromIntel}

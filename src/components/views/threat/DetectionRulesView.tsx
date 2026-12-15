@@ -715,7 +715,6 @@ export function DetectionRulesView() {
       items={DISPLAY_STYLE_OPTIONS.map(({ id, label, icon: Icon }) => ({
         id,
         label,
-        showLabel: true,
         icon: <Icon className="w-3.5 h-3.5 shrink-0" />,
       }))}
     />
@@ -2091,8 +2090,11 @@ export function DetectionRulesView() {
       <div className="min-h-0 flex-1 flex flex-col gap-3">
         <AegisComplexFilterContainer>
           <AegisFilterTopRow
+            pinBaseline
             left={
-              <AegisFilterTabs
+              <AegisTabs
+                variant="underline"
+                className="!border-b-0 gap-6 h-full [&_button]:h-full"
                 ariaLabel="规则类别切换"
                 value={activeTab}
                 onChange={setActiveTab}
